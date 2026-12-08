@@ -1,0 +1,387 @@
+// 右の本体を、タブと分割（ペイン）で出す。並びの計算は panes.ts。
+// - URL は、選んでいるペインの、選んでいるタブを表す。ファイルを開く・戻る・進むは、選んでいるペインで動く
+// - ほかのペインを押すと、そのペインを選ぶ（URL もそのタブに変わる）
+// - タブ: 開いただけのタブは仮（斜体）。ほかを開くと入れ替わる。ダブルクリックで残す。中ボタンか × で閉じる。右クリックでメニュー
+// - タブはドラッグで並べ替え・ほかのペインへ移せる。ペインの右端・下端に落とすと、分けて開く
+// - ⇧← / ⇧→ で、となりのタブへ。境目のドラッグで幅・高さを変える（ダブルクリックで半分ずつ）
+// - 並びはプロジェクトごとにブラウザに覚える（icv.layout.<id>）。スクロールの位置は scroll-memory.ts が覚える
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { navigate, sameRouteListeners, type Route } from "../../app/route.ts";
+import { WROTE_EVENT } from "../../api/client.ts";
+import { useStored } from "../../lib/stored.ts";
+import { FileIcon } from "../files/FileIcon.tsx";
+import { useWorkspace } from "./context.ts";
+import { PaneContext } from "./pane-context.ts";
+import {
+  allPanes,
+  closePane,
+  closeTabs,
+  focused,
+  focusPane,
+  HOME,
+  keyOfRoute,
+  MAX_PANES,
+  MDPREV,
+  moveTab,
+  neighborTab,
+  openTab,
+  paneOf,
+  parseLayout,
+  pinTab,
+  openBeside,
+  OPEN_BESIDE_EVENT,
+  closable,
+  CHANGES,
+  ensureTab,
+  MDSIDE_EVENT,
+  PIN_EVENT,
+  resizeCols,
+  resizeRows,
+  routeOfKey,
+  split,
+  unsplit,
+  type Layout,
+  type Pane,
+} from "./panes.ts";
+
+type ProjectRoute = Extract<Route, { page: "project" }>;
+type Lines = ProjectRoute["lines"];
+
+const MAP_NAMES: Record<string, string> = { changes: "変更", overview: "全体の地図", all: "機能の地図（全部）", join: "つないだ地図", "join-lite": "つないだ地図（入口の線なし）" };
+const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+
+/** ドラッグ中のタブ（dragover では dataTransfer の中身を読めないので、ここに置く） */
+let dragging: { pane: string; key: string } | null = null;
+
+type Menu = { x: number; y: number; pane: string; key: string };
+
+export function Panes({ route, render }: { route: ProjectRoute; render: (key: string, lines: Lines, md: string | null, mdBeside: boolean) => ComponentChildren }) {
+  const ws = useWorkspace();
+  const [stored, setStored] = useStored<Layout>(`icv.layout.${route.id}`, parseLayout, (v) => JSON.stringify(v));
+  const ref = useRef(stored);
+  ref.current = stored;
+  /** 1 度だけ付けるキーの受け口からも、今のプロジェクトの保存先に書くため */
+  const save = useRef(setStored);
+  save.current = setStored;
+  const idRef = useRef(route.id);
+  idRef.current = route.id;
+  /** 今の並びが表している URL のタブ。URL がこれと違えば、選んでいるペインで開く */
+  const synced = useRef<string | null>(null);
+  const routeKey = keyOfRoute(route);
+  const routeRef = useRef(routeKey);
+  routeRef.current = routeKey;
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [drag, setDrag] = useState(false);
+
+  const update = (fn: (l: Layout) => Layout, push = false) => {
+    const next = fn(ref.current);
+    if (next === ref.current) return;
+    ref.current = next;
+    save.current(next);
+    // 選んでいるペインのタブを URL にする（Markdown のプレビューのタブは URL にしない）
+    const k = focused(next).active ?? HOME;
+    if (k === MDPREV) return;
+    synced.current = k;
+    if (k !== routeRef.current) navigate({ page: "project", id: idRef.current, ...routeOfKey(k), lines: null }, { replace: !push });
+  };
+
+  // URL が変わったら（ファイルを開いた・戻る・進む）、選んでいるペインで開く。
+  // 仮のタブにするのはファイルだけ（地図・トップなどは残す）
+  useEffect(() => {
+    if (routeKey === synced.current) return;
+    synced.current = routeKey;
+    const next = openTab(ref.current, routeKey, { pin: !routeKey.startsWith("file:") });
+    ref.current = next;
+    save.current(next);
+  }, [routeKey]);
+
+  // 今と同じ URL を開こうとしたとき（タブを全部閉じたあとの「全体に質問」、プレビューのペインを選んでいるときなど）、
+  // 選んでいるペインにそのタブが無ければ開く
+  useEffect(() => {
+    const again = () => {
+      const k = routeRef.current;
+      if (focused(ref.current).active === k) return;
+      synced.current = k;
+      const next = openTab(ref.current, k, { pin: !k.startsWith("file:") });
+      ref.current = next;
+      save.current(next);
+    };
+    sameRouteListeners.add(again);
+    return () => void sameRouteListeners.delete(again);
+  }, []);
+
+  // 仮のタブで質問・メモを書いたら、そのタブを残す（次に開いたファイルと入れ替わって見えなくならないように）。
+  // ツリーで同じファイルをもう一度押したときも残す（PIN_EVENT）
+  useEffect(() => {
+    const onWrote = (e: Event) => {
+      const path = (e as CustomEvent<string | null>).detail;
+      const f = focused(ref.current);
+      const key = path ? `file:${path}` : f.active;
+      if (!key) return;
+      let next = ref.current;
+      for (const p of allPanes(next)) if (p.preview === key) next = pinTab(next, p.id, key);
+      if (next !== ref.current) (ref.current = next), save.current(next);
+    };
+    addEventListener(WROTE_EVENT, onWrote);
+    addEventListener(PIN_EVENT, onWrote);
+    return () => (removeEventListener(WROTE_EVENT, onWrote), removeEventListener(PIN_EVENT, onWrote));
+  }, []);
+
+  // ブランチ・PR/MR を見ているときは、「変更」タブをいつも置いておく（前に閉じていても、開き直したら戻す）。
+  // 初めて開いたときは「変更」から始める
+  const fresh = useRef(localStorage.getItem(`icv.layout.${route.id}`) === null);
+  const hasChanges = !!ws.changes;
+  useEffect(() => {
+    if (!hasChanges) return;
+    const first = fresh.current;
+    fresh.current = false;
+    if (first && routeRef.current === HOME) {
+      navigate({ page: "project", id: idRef.current, ...routeOfKey(CHANGES), lines: null }, { replace: true });
+      return;
+    }
+    const next = ensureTab(ref.current, CHANGES);
+    if (next !== ref.current) (ref.current = next), save.current(next);
+  }, [hasChanges]);
+
+  // 見出しの「横にプレビュー」: 出ていればしまい、無ければ選んでいるペインの右に出す
+  useEffect(() => {
+    const on = () =>
+      update((x) => {
+        const side = allPanes(x).find((p) => p.active === MDPREV);
+        if (side) return closePane(x, side.id);
+        if (allPanes(x).length >= MAX_PANES) return x;
+        return { ...split(x, x.focus, "right", MDPREV), focus: x.focus };
+      });
+    addEventListener(MDSIDE_EVENT, on);
+    return () => removeEventListener(MDSIDE_EVENT, on);
+  }, []);
+
+  // 関係する文書などを、右のペインで開く
+  useEffect(() => {
+    const on = (e: Event) => update((l) => openBeside(l, `file:${(e as CustomEvent<string>).detail}`), true);
+    addEventListener(OPEN_BESIDE_EVENT, on);
+    return () => removeEventListener(OPEN_BESIDE_EVENT, on);
+  }, []);
+
+  // ⇧← / ⇧→ で、となりのタブへ
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+      if ((e.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]")) return;
+      const k = neighborTab(ref.current, e.key === "ArrowLeft" ? -1 : 1);
+      if (!k) return;
+      e.preventDefault();
+      update((l) => select(l, l.focus, k), true);
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    const end = () => (dragging = null, setDrag(false));
+    addEventListener("dragend", end);
+    addEventListener("drop", end);
+    return () => (removeEventListener("dragend", end), removeEventListener("drop", end));
+  }, []);
+
+  const l = stored;
+  const multi = allPanes(l).length > 1;
+  /** 横に Markdown のプレビューを出しているか。出していれば、ほかのペインの .md はコードで見せる（VS Code と同じ） */
+  const mdBeside = allPanes(l).some((p) => p.active === MDPREV);
+  const label = (k: string) => {
+    // 名前（全体の質問・流れ: GET /x・画面の流れ: /x・地図: ワーカー X）
+    if (k === HOME) return "全体の質問";
+    if (k === MDPREV) return l.mdFollow ? `プレビュー: ${base(l.mdFollow)}` : "プレビュー";
+    const { file, map } = routeOfKey(k);
+    if (file) return base(file);
+    if (map!.startsWith("flow:SCREEN ")) return `画面の流れ: ${map!.slice(12)}`;
+    if (map!.startsWith("flow:")) return `流れ: ${map!.slice(5)}`;
+    const f = ws.featureList?.find((x) => x.id === map);
+    return MAP_NAMES[map!] ?? `地図: ${f ? `${f.kindLabel} ${f.name}` : map}`;
+  };
+  const title = (k: string) => (k.startsWith("file:") ? k.slice(5) : k === MDPREV ? "最後に開いた .md のプレビュー（開く .md を追う）" : label(k));
+
+  /** タブに落としたとき（その前に入れる）・タブの帯に落としたとき（最後に入れる） */
+  const dropOn = (pane: string, index?: number) => (e: DragEvent) => {
+    if (!dragging) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const d = dragging;
+    update((x) => (paneOf(x, d.pane)?.tabs.includes(d.key) ? moveTab(x, d.pane, d.key, pane, index) : x), true);
+  };
+  /** ペインの右端・下端に落としたら、分けて開く */
+  const dropSplit = (pane: string, dir: "left" | "right" | "up" | "down") => (e: DragEvent) => {
+    if (!dragging) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const d = dragging;
+    const from = paneOf(ref.current, d.pane);
+    if (d.pane === pane && from?.tabs.length === 1) return;
+    update((x) => {
+      const y = split(x, pane, dir, d.key);
+      return y === x ? x : { ...closeTabs(y, d.pane, [d.key]), focus: y.focus };
+    }, true);
+  };
+
+  /** 境目のドラッグ */
+  const startResize = (e: PointerEvent, apply: (frac: number) => (l: Layout) => Layout, axis: "x" | "y") => {
+    e.preventDefault();
+    const bar = e.currentTarget as HTMLElement;
+    const a = (bar.previousElementSibling as HTMLElement).getBoundingClientRect();
+    const b = (bar.nextElementSibling as HTMLElement).getBoundingClientRect();
+    const move = (m: PointerEvent) => {
+      const frac = axis === "x" ? (m.clientX - a.left) / (b.right - a.left) : (m.clientY - a.top) / (b.bottom - a.top);
+      update(apply(frac));
+    };
+    const up = () => {
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", up);
+      document.body.classList.remove("resizing", "resizing-y");
+    };
+    document.body.classList.add(axis === "x" ? "resizing" : "resizing-y");
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up);
+  };
+
+  const paneView = (p: Pane) => {
+    const isFocus = p.id === l.focus;
+    const active = p.active;
+    const activeMd = active?.startsWith("file:") && /\.(md|markdown)$/i.test(active);
+    return (
+      <div key={p.id} class={`pane ${isFocus && multi ? "focused" : ""}`} style={{ flex: `${p.h} 1 0` }} onPointerDownCapture={() => update((x) => focusPane(x, p.id))}>
+        <div class="pane-tabs" onDragOver={(e) => dragging && e.preventDefault()} onDrop={dropOn(p.id)}>
+          <div class="pane-tablist" role="tablist">
+            {p.tabs.map((k, i) => (
+              <div
+                key={k}
+                role="tab"
+                aria-selected={k === active}
+                class={`ptab ${k === p.preview ? "preview" : ""}`}
+                title={title(k)}
+                draggable
+                onDragStart={(e) => {
+                  dragging = { pane: p.id, key: k };
+                  e.dataTransfer?.setData("text/plain", title(k));
+                  requestAnimationFrame(() => setDrag(true));
+                }}
+                onDragOver={(e) => dragging && e.preventDefault()}
+                onDrop={dropOn(p.id, i)}
+                onClick={() => update((x) => select(x, p.id, k), true)}
+                onDblClick={() => update((x) => pinTab(x, p.id, k))}
+                onAuxClick={(e) => e.button === 1 && (e.preventDefault(), update((x) => closeTabs(x, p.id, [k])))}
+                onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, pane: p.id, key: k }))}
+              >
+                {k.startsWith("file:") && <FileIcon path={k.slice(5)} />}
+                <span class="ptab-name">{label(k)}</span>
+                <button
+                  class="ptab-x"
+                  aria-label="閉じる"
+                  title="閉じる（中ボタンでも）"
+                  onClick={(e) => (e.stopPropagation(), update((x) => closeTabs(x, p.id, [k])))}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+          <span class="pane-btns">
+            {activeMd && (
+              <button class="icon-btn" title="この .md のプレビューを右に出す（あとから開いた .md も追う）" onClick={() => update((x) => ({ ...split(x, p.id, "right", MDPREV), focus: x.focus }))} disabled={allPanes(l).length >= MAX_PANES}>
+                MD
+              </button>
+            )}
+            <button class="icon-btn" title="右に分ける" aria-label="右に分ける" disabled={allPanes(l).length >= MAX_PANES} onClick={() => update((x) => split(x, p.id, "right"))}>
+              ◫
+            </button>
+            <button class="icon-btn" title="下に分ける" aria-label="下に分ける" disabled={allPanes(l).length >= MAX_PANES} onClick={() => update((x) => split(x, p.id, "down"))}>
+              ⊟
+            </button>
+            {multi && (
+              <button class="icon-btn" title="分けるのをやめる（タブを 1 つにまとめる）" aria-label="分けるのをやめる" onClick={() => update(unsplit)}>
+                ▢
+              </button>
+            )}
+            <button class="icon-btn" title={multi ? "このペインを閉じる" : "タブを全部閉じる"} aria-label={multi ? "このペインを閉じる" : "タブを全部閉じる"} onClick={() => update((x) => (multi ? closePane(x, p.id) : closeTabs(x, p.id, closable(p.tabs))))}>
+              ✕
+            </button>
+          </span>
+        </div>
+        <PaneContext.Provider value={{ id: p.id, focused: isFocus }}>
+          <section class="main pane-body">
+            {active ? render(active, isFocus && active === routeKey ? route.lines : null, l.mdFollow, mdBeside) : <p class="pane-empty">タブがありません。左のファイルを押すと、ここで開きます。</p>}
+            {drag && (
+              <div class="pane-drop">
+                <div class="pd-center" onDragOver={(e) => e.preventDefault()} onDrop={dropOn(p.id)} />
+                <div class="pd-left" title="左に分けて開く" onDragOver={(e) => e.preventDefault()} onDrop={dropSplit(p.id, "left")} />
+                <div class="pd-right" title="右に分けて開く" onDragOver={(e) => e.preventDefault()} onDrop={dropSplit(p.id, "right")} />
+                <div class="pd-up" title="上に分けて開く" onDragOver={(e) => e.preventDefault()} onDrop={dropSplit(p.id, "up")} />
+                <div class="pd-down" title="下に分けて開く" onDragOver={(e) => e.preventDefault()} onDrop={dropSplit(p.id, "down")} />
+              </div>
+            )}
+          </section>
+        </PaneContext.Provider>
+      </div>
+    );
+  };
+
+  return (
+    <div class="panes">
+      {l.cols.map((c, ci) => [
+        ci > 0 && <div key={`cr${ci}`} class="pane-resize-x" title="ドラッグで幅を変える（ダブルクリックで半分ずつ）" onPointerDown={(e) => startResize(e, (f) => (x) => resizeCols(x, ci, f), "x")} onDblClick={() => update((x) => resizeCols(x, ci, 0.5))} />,
+        <div key={`c${ci}`} class="pane-col" style={{ flex: `${c.w} 1 0` }}>
+          {c.panes.map((p, pi) => [
+            pi > 0 && <div key={`rr${p.id}`} class="pane-resize-y" title="ドラッグで高さを変える（ダブルクリックで半分ずつ）" onPointerDown={(e) => startResize(e, (f) => (x) => resizeRows(x, ci, pi, f), "y")} onDblClick={() => update((x) => resizeRows(x, ci, pi, 0.5))} />,
+            paneView(p),
+          ])}
+        </div>,
+      ])}
+      {menu && <TabMenu menu={menu} layout={l} onClose={() => setMenu(null)} update={update} />}
+    </div>
+  );
+}
+
+/** ペインを選び、そのタブを選ぶ */
+function select(l: Layout, paneId: string, key: string): Layout {
+  const f = focusPane(l, paneId);
+  const p = paneOf(f, paneId);
+  if (!p || p.active === key) return f;
+  return { ...f, cols: f.cols.map((c) => ({ ...c, panes: c.panes.map((q) => (q.id === paneId ? { ...q, active: key } : q)) })) };
+}
+
+function TabMenu({ menu, layout, onClose, update }: { menu: Menu; layout: Layout; onClose: () => void; update: (fn: (l: Layout) => Layout, push?: boolean) => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onDown = (e: MouseEvent) => !(e.target as HTMLElement).closest(".tab-menu") && onClose();
+    addEventListener("keydown", onKey);
+    addEventListener("mousedown", onDown);
+    return () => (removeEventListener("keydown", onKey), removeEventListener("mousedown", onDown));
+  }, []);
+  const p = paneOf(layout, menu.pane);
+  if (!p) return null;
+  const i = p.tabs.indexOf(menu.key);
+  const full = allPanes(layout).length >= MAX_PANES;
+  const item = (text: string, fn: (l: Layout) => Layout, disabled = false) => (
+    <button disabled={disabled} onClick={() => (update(fn, true), onClose())}>
+      {text}
+    </button>
+  );
+  // まとめて閉じるときは、全体の質問・全体の地図を残す
+  const others = closable(p.tabs.filter((k) => k !== menu.key));
+  const right = closable(p.tabs.slice(i + 1));
+  const all = closable(p.tabs);
+  const multi = allPanes(layout).length > 1;
+  return (
+    <div class="tab-menu" style={{ left: `${menu.x}px`, top: `${menu.y}px` }}>
+      {item("このタブを閉じる", (l) => closeTabs(l, menu.pane, [menu.key]))}
+      {item(`ほかのタブを閉じる（${others.length}）`, (l) => closeTabs(l, menu.pane, others), !others.length)}
+      {item(`右のタブを閉じる（${right.length}）`, (l) => closeTabs(l, menu.pane, right), !right.length)}
+      {multi ? item(`全部閉じる（${p.tabs.length}）。ペインも閉じる`, (l) => closePane(l, menu.pane)) : item(`全部閉じる（${all.length}）`, (l) => closeTabs(l, menu.pane, all), !all.length)}
+      {p.preview === menu.key && item("このタブを残す（仮のタブにしない）", (l) => pinTab(l, menu.pane, menu.key))}
+      <hr />
+      {item("右に分割して開く", (l) => split(l, menu.pane, "right", menu.key), full)}
+      {item("下に分割して開く", (l) => split(l, menu.pane, "down", menu.key), full)}
+      {multi && item("分割をやめて 1 つに戻す", (l) => unsplit({ ...l, focus: menu.pane }))}
+    </div>
+  );
+}

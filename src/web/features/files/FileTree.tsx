@@ -1,0 +1,304 @@
+// 左のファイルツリー。上の欄に文字を入れると、パスにその文字を含むファイルだけにする。
+// - 開いているファイルのフォルダは、自動で開く。開け閉めしたフォルダは覚える（プロジェクトごと）
+// - 「すべて開く」「すべて閉じる」。差分があれば「変わったファイルだけ」で、変わったファイルだけの木にする
+// - フォルダの中身は、開いているときだけ作る（大きなリポジトリでも重くしないため）
+// - 読んだファイルは薄く出し ✓ を付ける。フォルダには「読んだ数/ファイル数」
+// - 未解決の質問の数を、ファイルにもフォルダ（中の合計）にも出す
+// - 日本語訳: 訳のあるファイルに「訳」（作っている途中は「訳…」、古いものは「訳 古」）、フォルダには訳のある数
+// - 「機能で絞る」で、その機能のファイルだけの木にし、上に読む順を出す（feature-scope/）
+// - 比べる元から変わったファイルには A・M・R の印、その中のファイルが変わったフォルダには点を出す
+import { PIN_EVENT } from "../workspace/panes.ts";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { REVEAL_DIR_EVENT } from "../../lib/handoff.ts";
+import { useStored } from "../../lib/stored.ts";
+import { useWorkspace } from "../workspace/context.ts";
+import { FileIcon } from "./FileIcon.tsx";
+import { FeatureMenu, ReadOrder } from "../feature-scope/FeatureMenu.tsx";
+import { buildTree, type TreeNode } from "./tree.ts";
+
+type DirCount = { read: number; total: number; ja: number; questions: number };
+type Shared = {
+  current: string | null;
+  /** ファイルの未解決の質問の数 */
+  counts: Map<string, number>;
+  /** フォルダのパス → 中のファイルの数（読んだ・訳のある・質問） */
+  dirCounts: Map<string, DirCount>;
+  /** 中のファイルが変わったフォルダ */
+  changedDirs: Set<string>;
+  open: Set<string>;
+  toggle: (path: string) => void;
+};
+
+const CHANGE_MARK = { added: "A", modified: "M", deleted: "D", renamed: "R" } as const;
+const JA_MARK = { done: ["訳", "日本語訳あり"], stale: ["訳 古", "ファイルが変わったので、訳が古い"], pending: ["訳…", "日本語訳を作っています"], error: ["訳 ⚠", "日本語訳を作れませんでした"] } as const;
+
+const dirsOf = (path: string) => {
+  const parts = path.split("/");
+  return parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join("/"));
+};
+
+/** フォルダごとに、読んだファイル・訳のあるファイル・未解決の質問の数を数える */
+function countDirs(files: string[], reads: Record<string, string>, ja: Record<string, string>, counts: Map<string, number>): Map<string, DirCount> {
+  const m = new Map<string, DirCount>();
+  for (const f of files) {
+    for (const dir of dirsOf(f)) {
+      const c = m.get(dir) ?? { read: 0, total: 0, ja: 0, questions: 0 };
+      c.total++;
+      if (reads[f]) c.read++;
+      if (ja[f] === "done") c.ja++;
+      c.questions += counts.get(f) ?? 0;
+      m.set(dir, c);
+    }
+  }
+  return m;
+}
+
+/** ファイルの行の右の印（質問の数・訳・読んだ・変わった） */
+function FileMarks({ path, n }: { path: string; n: number | undefined }) {
+  const ws = useWorkspace();
+  const ch = ws.changedFiles.get(path);
+  const ja = ws.jaStates[path];
+  return (
+    <>
+      {n ? (
+        <span class="count" title="未解決の質問">
+          {n}
+        </span>
+      ) : null}
+      {ja && (
+        <span class={`ja-mark ${ja}`} title={JA_MARK[ja][1]}>
+          {JA_MARK[ja][0]}
+        </span>
+      )}
+      {ws.reads[path] && (
+        <span class="read-mark" title="読んだ">
+          ✓
+        </span>
+      )}
+      {ch && (
+        <span class={`chg-mark ${ch.status}`} title={`比べる元から ${ch.added} 行足し、${ch.removed} 行消した`}>
+          {CHANGE_MARK[ch.status]}
+        </span>
+      )}
+    </>
+  );
+}
+
+function FileRow({ node, depth, s }: { node: TreeNode; depth: number; s: Shared }) {
+  const ws = useWorkspace();
+  return (
+    <button
+      class={`tree-row ${s.current === node.path ? "current" : ""} ${ws.reads[node.path] ? "read" : ""}`}
+      style={{ "--depth": depth }}
+      onClick={() => (s.current === node.path ? dispatchEvent(new CustomEvent(PIN_EVENT, { detail: node.path })) : ws.openFile(node.path))}
+      onDblClick={() => dispatchEvent(new CustomEvent(PIN_EVENT, { detail: node.path }))}
+      title={[node.path, ws.layout.fileRule(node.path)].filter(Boolean).join("\n")}
+    >
+      <span class="chev" />
+      <FileIcon path={node.path} />
+      <span class="name">{node.name}</span>
+      <FileMarks path={node.path} n={s.counts.get(node.path)} />
+    </button>
+  );
+}
+
+function FolderRow({ node, depth, s }: { node: TreeNode; depth: number; s: Shared }) {
+  const ws = useWorkspace();
+  const open = s.open.has(node.path);
+  // フォルダの役目（置き場所）。中のファイルのパスで決める
+  const layer = ws.layout.layerOf(`${node.path}/_`);
+  const c = s.dirCounts.get(node.path);
+  return (
+    <div>
+      <button class="tree-row folder" data-dir={node.path} style={{ "--depth": depth }} aria-expanded={open} onClick={() => s.toggle(node.path)} title={layer ? `${node.path}/\n${layer.name}: ${layer.desc}` : node.path}>
+        <span class="chev">›</span>
+        <FileIcon path={node.path} kind="folder" open={open} />
+        <span class="name">{node.name}</span>
+        {c && c.questions > 0 && (
+          <span class="count" title="中の未解決の質問">
+            {c.questions}
+          </span>
+        )}
+        {c && c.ja > 0 && (
+          <span class="ja-count" title="日本語訳のあるファイルの数">
+            訳 {c.ja}
+          </span>
+        )}
+        {c && c.read > 0 && (
+          <span class={`read-count ${c.read === c.total ? "done" : ""}`} title="読んだファイルの数 / ファイルの数">
+            {c.read}/{c.total}
+          </span>
+        )}
+        {s.changedDirs.has(node.path) && <span class="chg-dot" title="中のファイルが変わった" />}
+      </button>
+      {open && node.children!.map((ch) => <Node key={ch.path} node={ch} depth={depth + 1} s={s} />)}
+    </div>
+  );
+}
+
+function Node({ node, depth, s }: { node: TreeNode; depth: number; s: Shared }) {
+  return node.children ? <FolderRow node={node} depth={depth} s={s} /> : <FileRow node={node} depth={depth} s={s} />;
+}
+
+export function FileTree({ current }: { current: string | null }) {
+  const ws = useWorkspace();
+  const [filter, setFilter] = useState("");
+  const [onlyChanged, setOnlyChanged] = useStored("icv.treeOnlyChanged", (raw) => raw === "1", (v) => (v ? "1" : "0"));
+  const [openList, setOpenList] = useStored<string[]>(
+    `icv.treeOpen.${ws.id}`,
+    (raw) => {
+      try {
+        const v = JSON.parse(raw ?? "[]");
+        return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+      } catch {
+        return [];
+      }
+    },
+    (v) => JSON.stringify(v),
+  );
+  const open = useMemo(() => new Set(openList), [openList]);
+  const changedOnly = onlyChanged && ws.changedFiles.size > 0;
+  const featureFiles = useMemo(() => (ws.feature ? new Set(ws.feature.files) : null), [ws.feature]);
+  const base = useMemo(
+    () => ws.files.filter((p) => (!changedOnly || ws.changedFiles.has(p)) && (!featureFiles || featureFiles.has(p))),
+    [ws.files, ws.changedFiles, changedOnly, featureFiles],
+  );
+  /** 機能・変わったファイルで絞っているか。絞ったら中のフォルダを開く（あとから閉じられる） */
+  const narrowed = changedOnly || !!featureFiles;
+  // 名前の絞り込みは、機能・変わったファイルの絞りに関係なく、全部のファイルから探す
+  const shown = useMemo(() => {
+    const f = filter.trim().toLowerCase();
+    return f ? ws.files.filter((p) => p.toLowerCase().includes(f)) : base;
+  }, [base, ws.files, filter]);
+  const tree = useMemo(() => buildTree(base, ws.feature?.order.map((o) => o.path)), [base, ws.feature]);
+  const counts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const t of ws.threads) if (t.path && !t.resolved) m.set(t.path, (m.get(t.path) ?? 0) + 1);
+    return m;
+  }, [ws.threads]);
+  const dirCounts = useMemo(() => countDirs(ws.files, ws.reads, ws.jaStates, counts), [ws.files, ws.reads, ws.jaStates, counts]);
+  const changedDirs = useMemo(() => new Set([...ws.changedFiles.keys()].flatMap(dirsOf)), [ws.changedFiles]);
+  const allDirs = useMemo(() => [...new Set(base.flatMap(dirsOf))], [base]);
+  /** 絞っている間の、フォルダの開け閉め（絞りを変えたら、全部開き直す） */
+  const [narrowOpen, setNarrowOpen] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (narrowed) setNarrowOpen(new Set(allDirs));
+  }, [narrowed, ws.feature?.id, changedOnly, allDirs.length]);
+
+  // 開いたファイルのフォルダは開く
+  useEffect(() => {
+    if (!current) return;
+    const need = dirsOf(current).filter((d) => !open.has(d));
+    if (need.length) setOpenList([...openList, ...need]);
+  }, [current]);
+
+  // Markdown のフォルダへのリンク: そのフォルダまで開いて、見えるところへ動かして光らせる
+  const openRef = useRef({ openList, setOpenList });
+  openRef.current = { openList, setOpenList };
+  useEffect(() => {
+    const reveal = (e: Event) => {
+      const dir = (e as CustomEvent<string>).detail;
+      const { openList: cur, setOpenList: set } = openRef.current;
+      const need = [...dirsOf(`${dir}/x`)].filter((d) => !cur.includes(d));
+      setFilter("");
+      setOnlyChanged(false);
+      ws.setFeature(null);
+      if (need.length) set([...cur, ...need]);
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const el = document.querySelector<HTMLElement>(`.tree-row.folder[data-dir="${CSS.escape(dir)}"]`);
+          if (!el) return;
+          el.scrollIntoView({ block: "center" });
+          el.animate([{ background: "#bd93f966" }, { background: "transparent" }], 1600);
+        }),
+      );
+    };
+    addEventListener(REVEAL_DIR_EVENT, reveal);
+    return () => removeEventListener(REVEAL_DIR_EVENT, reveal);
+  }, []);
+
+  const s: Shared = {
+    current,
+    counts,
+    dirCounts,
+    changedDirs,
+    open: narrowed ? narrowOpen : open,
+    toggle: (p) =>
+      narrowed
+        ? setNarrowOpen((o) => {
+            const n = new Set(o);
+            if (n.has(p)) n.delete(p);
+            else n.add(p);
+            return n;
+          })
+        : setOpenList(open.has(p) ? openList.filter((x) => x !== p) : [...openList, p]),
+  };
+  const f = filter.trim();
+  // 絞り込みを消したら、ツリーのスクロールの位置を戻す
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const treeTop = useRef(0);
+  const hadFilter = useRef(false);
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    if (f && !hadFilter.current) el.scrollTop = 0;
+    else if (!f && hadFilter.current) requestAnimationFrame(() => (el.scrollTop = treeTop.current));
+    hadFilter.current = !!f;
+  }, [!!f]);
+  const LIMIT = 300;
+
+  return (
+    <div class="tree">
+      <input
+        class="tree-filter"
+        value={filter}
+        placeholder="ファイル名で絞り込み"
+        onInput={(e) => {
+          if (!f && bodyRef.current) treeTop.current = bodyRef.current.scrollTop;
+          setFilter(e.currentTarget.value);
+        }}
+      />
+      {/* 絞り込み中は、道具の行と読む順を隠す */}
+      <div class="tree-tools" hidden={!!f}>
+        <FeatureMenu />
+        <button class="link" onClick={() => (narrowed ? setNarrowOpen(new Set(allDirs)) : setOpenList(allDirs))} title="すべてのフォルダを開く">
+          すべて開く
+        </button>
+        <button class="link" onClick={() => (narrowed ? setNarrowOpen(new Set()) : setOpenList([]))} title="すべてのフォルダを閉じる">
+          すべて閉じる
+        </button>
+        {ws.changedFiles.size > 0 && (
+          <label class="tree-only-changed" title="比べる元から変わったファイルだけを出す">
+            <input type="checkbox" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.currentTarget.checked)} />
+            変わったファイルだけ
+          </label>
+        )}
+      </div>
+      {!f && <ReadOrder current={current} count={base.length} changedOnly={changedOnly} />}
+      <div class="tree-body" ref={bodyRef}>
+        {f && shown.length > LIMIT && <p class="sub tree-more">{shown.length} 件のうち、はじめの {LIMIT} 件を出しています</p>}
+        {f ? (
+          shown.length ? (
+            shown.slice(0, LIMIT).map((p) => {
+              const slash = p.lastIndexOf("/");
+              return (
+                <button key={p} class={`tree-row ${current === p ? "current" : ""} ${ws.reads[p] ? "read" : ""}`} style={{ "--depth": 0 }} onClick={() => ws.openFile(p)} title={p}>
+                  <FileIcon path={p} />
+                  <span class="name">
+                    <b>{p.slice(slash + 1)}</b>
+                    {slash > 0 && <small class="sub"> {p.slice(0, slash)}</small>}
+                  </span>
+                  <FileMarks path={p} n={counts.get(p)} />
+                </button>
+              );
+            })
+          ) : (
+            <p class="empty">見つかりません</p>
+          )
+        ) : (
+          tree.map((n) => <Node key={n.path} node={n} depth={0} s={s} />)
+        )}
+      </div>
+    </div>
+  );
+}

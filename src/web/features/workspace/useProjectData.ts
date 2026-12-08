@@ -1,0 +1,186 @@
+// 1 つのプロジェクトの、画面で使うデータ。ファイルの一覧・質問・回答の途中経過・メモ・読んだ記録・
+// 日本語訳のあるファイル・コードツアー・用語集・差分（ブランチ・PR/MR）・PR/MR のコメント。
+// サーバーからの知らせ（SSE）を受けて、読み直す。
+import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
+import { compileLayout, type Layout } from "../../../shared/layout.ts";
+import type {
+  JaStates,
+  ChangeSummary,
+  ChangesResult,
+  GlossaryState,
+  PrimerCategory,
+  ModelOption,
+  Note,
+  ProjectInfo,
+  Reads,
+  ReviewComments,
+  ServerEvent,
+  Thread,
+  Tour,
+} from "../../../shared/types.ts";
+import { api } from "../../api/client.ts";
+
+export type Live = { text: string; activity: string };
+
+export function useProjectData(id: string) {
+  const [project, setProject] = useState<ProjectInfo | null>(null);
+  const [files, setFiles] = useState<string[]>([]);
+  const [threads, setThreads] = useState<Thread[]>([]);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [reads, setReads] = useState<Reads>({});
+  const [live, setLive] = useState<Record<string, Live>>({});
+  const [models, setModels] = useState<ModelOption[]>([]);
+  const [tours, setTours] = useState<Tour[]>([]);
+  const [glossary, setGlossary] = useState<GlossaryState>({ entries: [] });
+  /** 前提知識（本体のものと、このリポジトリの例・profile の primer） */
+  const [primer, setPrimer] = useState<PrimerCategory[]>([]);
+  const [jaStates, setJaStates] = useState<JaStates>({});
+  /** 日本語訳が変わったファイルごとに増やす。開いているファイルの訳の読み直しに使う */
+  const [jaTicks, setJaTicks] = useState<Record<string, number>>({});
+  /** 比べる元からの差分。差分を出さないフォルダなら null */
+  const [changes, setChanges] = useState<ChangesResult | null>(null);
+  /** PR/MR のコメント。PR/MR を取り出したものでなければ null */
+  const [review, setReview] = useState<ReviewComments | null>(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  /** Claude が作った変更のまとめ */
+  const [changeSummary, setChangeSummary] = useState<ChangeSummary>({ status: "none" });
+  const [error, setError] = useState("");
+  /** ファイルが変わるたびに増やす。開いているファイルの読み直しに使う */
+  const [filesVersion, setFilesVersion] = useState(0);
+  /** まとめて日本語化の様子が変わるたびに増える（JaBatchSection が読み直す） */
+  const [jaBatchVersion, setJaBatchVersion] = useState(0);
+  /** 地図の説明の直し（反映・直し案）が変わるたびに増える（全体の地図のページが読み直す） */
+  const [mapFixVersion, setMapFixVersion] = useState(0);
+  /** profile.json の下書き（Claude）の様子が変わるたびに増える */
+  const [profileDraftVersion, setProfileDraftVersion] = useState(0);
+  /** 置き場所（層）・ファイルの名前の説明・パスを短く見せる決まり（profile.json と本体のよくあるもの） */
+  const [rawLayout, setRawLayout] = useState<Layout | null>(null);
+  const layout = useMemo(() => compileLayout(rawLayout ?? {}), [rawLayout]);
+  const reloadLayout = useCallback(() => api.layout(id).then(setRawLayout).catch(() => {}), [id]);
+
+  const reloadThreads = useCallback(() => api.threads(id).then(setThreads).catch(() => {}), [id]);
+  const reloadNotes = useCallback(() => api.notes(id).then(setNotes).catch(() => {}), [id]);
+  const reloadReads = useCallback(() => api.reads(id).then(setReads).catch(() => {}), [id]);
+  const reloadTours = useCallback(() => api.tours(id).then(setTours).catch(() => {}), [id]);
+  const reloadGlossary = useCallback(() => api.glossary(id).then(setGlossary).catch(() => {}), [id]);
+  const reloadPrimer = useCallback(() => api.primer(id).then(setPrimer).catch(() => {}), [id]);
+  const reloadJaPaths = useCallback(() => api.jaStates(id).then(setJaStates).catch(() => {}), [id]);
+  const reloadFiles = useCallback(() => api.files(id).then(setFiles).catch(() => {}), [id]);
+  const reloadChanges = useCallback(() => {
+    api.changes(id).then(setChanges).catch(() => setChanges(null));
+    // 変更が変わると、まとめが古くなることがある
+    api.changeSummary(id).then(setChangeSummary).catch(() => {});
+  }, [id]);
+  /** refresh: ホスト（gh・glab）から読み直す */
+  const reloadReview = useCallback(
+    (refresh: boolean) => {
+      setReviewBusy(true);
+      return api
+        .review(id, refresh)
+        .then(setReview)
+        .catch((e) => setReview({ threads: [], fetchedAt: "", url: "", error: e.message }))
+        .finally(() => setReviewBusy(false));
+    },
+    [id],
+  );
+
+  useEffect(() => {
+    api
+      .project(id)
+      .then((p) => {
+        setProject(p);
+        if (p.checkout?.kind === "request") reloadReview(false);
+      })
+      .catch((e) => setError(e.message));
+    reloadFiles();
+    reloadChanges();
+    reloadThreads();
+    reloadNotes();
+    reloadReads();
+    reloadTours();
+    reloadGlossary();
+    reloadPrimer();
+    reloadJaPaths();
+    reloadLayout();
+    api.models().then(setModels).catch(() => {});
+
+    const es = new EventSource(api.eventsUrl(id));
+    es.onmessage = (m) => {
+      const e = JSON.parse(m.data) as ServerEvent;
+      if (e.type === "threads-changed") {
+        reloadThreads();
+      } else if (e.type === "notes-changed") {
+        reloadNotes();
+      } else if (e.type === "reads-changed") {
+        reloadReads();
+      } else if (e.type === "ja-changed") {
+        setJaTicks((t) => ({ ...t, [e.path]: (t[e.path] ?? 0) + 1 }));
+        reloadJaPaths();
+      } else if (e.type === "tours-changed") {
+        reloadTours();
+      } else if (e.type === "ja-batch-changed") {
+        setJaBatchVersion((v) => v + 1);
+      } else if (e.type === "summary-changed") {
+        api.changeSummary(id).then(setChangeSummary).catch(() => {});
+      } else if (e.type === "glossary-changed") {
+        reloadGlossary();
+      } else if (e.type === "map-fix-changed") {
+        setMapFixVersion((v) => v + 1);
+      } else if (e.type === "profile-draft-changed") {
+        setProfileDraftVersion((v) => v + 1);
+      } else if (e.type === "live") {
+        setLive((l) => ({ ...l, [e.id]: { text: e.text, activity: e.activity } }));
+      } else if (e.type === "files-changed") {
+        reloadFiles();
+        reloadChanges();
+        // 行の付け直しがあるかもしれない
+        reloadThreads();
+        reloadNotes();
+        setFilesVersion((v) => v + 1);
+        reloadLayout();
+        // 中身が変わると、訳が古くなるかもしれない
+        reloadJaPaths();
+      }
+    };
+    return () => es.close();
+  }, [id, reloadFiles, reloadChanges, reloadReview, reloadThreads, reloadNotes, reloadReads, reloadTours, reloadGlossary, reloadJaPaths]);
+
+  // 回答が終わった質問の途中経過は捨てる
+  useEffect(() => {
+    setLive((l) => {
+      const pending = new Set(threads.filter((t) => t.status === "pending").map((t) => t.id));
+      const next = Object.fromEntries(Object.entries(l).filter(([k]) => pending.has(k)));
+      return Object.keys(next).length === Object.keys(l).length ? l : next;
+    });
+  }, [threads]);
+
+  return {
+    project,
+    files,
+    threads,
+    notes,
+    reads,
+    tours,
+    glossary,
+    primer,
+    jaStates,
+    jaTicks,
+    live,
+    models,
+    error,
+    filesVersion,
+    jaBatchVersion,
+    mapFixVersion,
+    profileDraftVersion,
+    layout,
+    reloadThreads,
+    changes,
+    reloadChanges,
+    review,
+    reviewBusy,
+    changeSummary,
+    reloadReview,
+  };
+}
+
+export type ProjectData = ReturnType<typeof useProjectData>;

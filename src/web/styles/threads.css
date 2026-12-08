@@ -1,0 +1,83 @@
+/* 質問のスレッド・入力欄・質問の一覧。 */
+.inline-block { margin: 4px 16px 8px calc(22px + 5ch); max-width: 900px; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; font-size: var(--fs); }
+.code > .inline-block { margin-left: 16px; }
+.inline-block > .sub { margin-bottom: 4px; }
+
+.thread { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; background: var(--bg2); padding: 8px 12px; margin: 8px 0; }
+.thread.resolved { border-left-color: var(--green); }
+.thread.collapsed { cursor: pointer; padding: 4px 12px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.thread .ok { color: var(--green); }
+.thread-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.thread-head .note-state { font-size: var(--fs-sm); color: var(--sub); }
+.thread-head .note-state.warn { color: var(--orange); }
+
+/* ---- メモ ---- */
+.note { border: 1px solid var(--line); border-left: 3px solid var(--yellow); border-radius: 8px; background: var(--bg2); padding: 6px 12px; margin: 8px 0; }
+.note.resolved { border-left-color: var(--green); }
+.note.collapsed { cursor: pointer; padding: 4px 12px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note .ok { color: var(--green); }
+.note-label { color: var(--yellow); font-size: var(--fs-sm); }
+
+/* ---- 行の「+」で開く入力欄（質問・メモ） ---- */
+.composer { border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); padding: 8px 12px; }
+.composer-head { display: flex; align-items: center; gap: 10px; }
+
+.msg { padding: 6px 0; border-top: 1px solid var(--bar); }
+.msg:first-of-type { border-top: 0; }
+.msg.user { display: flex; gap: 8px; }
+.msg.user .msg-text { flex: 1; white-space: pre-wrap; font-weight: 600; }
+.msg.user .msg-actions { visibility: hidden; }
+.msg.user:hover .msg-actions { visibility: visible; }
+.msg-meta { color: var(--purple); font-size: var(--fs-sm); }
+.msg.pending .msg-meta { color: var(--orange); }
+
+
+.qform { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.qform textarea { width: 100%; resize: vertical; min-height: 60px; }
+.qform-bar { display: flex; align-items: center; gap: 6px; }
+
+/* ---- 質問の一覧 ---- */
+.thread-list { flex: 1; overflow: auto; }
+.thread-list ul { list-style: none; margin: 0; padding: 0; }
+.segmented { display: flex; gap: 4px; padding: 8px; }
+.segmented button { flex: 1; padding: 3px 4px; color: var(--sub); }
+.segmented button[aria-pressed="true"] { color: var(--ink); border-color: var(--accent); }
+.thread-item { display: flex; flex-direction: column; gap: 2px; width: 100%; border: 0; border-radius: 0; border-bottom: 1px solid var(--bar); background: none; padding: 6px 10px; text-align: left; }
+.thread-item:hover { background: var(--bg); }
+.thread-item code { color: var(--cyan); font-size: var(--fs-sm); word-break: break-all; }
+.thread-item .q { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-item.resolved { opacity: .6; }
+
+/* コードが変わったときの知らせ（AnchorNote）と、行が見つからない質問・メモ（CodeView の上） */
+.anchor-note { margin: 4px 0; padding: 4px 8px; border-radius: 6px; font-size: var(--fs-sm); }
+.anchor-note.moved { color: var(--sub); }
+.anchor-note.outdated { color: var(--orange); background: #ffb86c14; border: 1px solid #ffb86c55; }
+.anchor-snippet { margin: 4px 0 0; padding: 6px 8px; background: var(--bar); border-radius: 6px; overflow: auto; color: var(--ink); font: var(--fs-sm) var(--mono); }
+.lost-items { margin: 8px 12px; padding: 6px 8px; border: 1px dashed var(--orange); border-radius: 8px; }
+.lost-head { color: var(--orange); font-weight: 600; font-size: var(--fs-sm); margin-bottom: 4px; }
+.lost-items .inline-block { margin-left: 0; }
+
+/* 一覧から選んだ札・新しく送った札を光らせる（focus-card.ts） */
+.card-flash { animation: card-flash 1.6s ease-out; }
+@keyframes card-flash { 0%, 30% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.thread-list-bar { display: flex; align-items: center; gap: 6px; padding: 0 0 6px; }
+.thread-item small { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.thread-item small code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scope { flex: none; padding: 0 5px; border-radius: 4px; background: var(--line); color: var(--ink); font-size: 11px; }
+.thread-list-bar { flex-wrap: wrap; }
+.thread-list-bar button { white-space: nowrap; }
+.thread-list-bar .segmented button { padding: 2px 8px; }
+.ask-about { font-size: var(--fs-sm); }
+.ask-about-form { margin: 6px 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); }
+
+/* 画面の段落などへの質問（PageQuestions）。段落の下・画面の上に差し込む入れ物 */
+.pq-holder:empty { display: none; }
+.pq-holder:not(.pq-top) { margin: 4px 0 8px 12px; padding-left: 8px; border-left: 2px solid var(--purple); }
+.pq-row > td { padding: 0; }
+.pq-top { margin: 0 0 8px; }
+.pq-top .pq-open { font-size: var(--fs-sm); }
+.pq-lost { margin-top: 6px; padding: 6px 8px; border: 1px dashed var(--line); border-radius: 6px; }
+.qform-lbl { display: inline-flex; align-items: center; gap: 4px; color: var(--sub); font-size: var(--fs-sm); }
+.rstoggle { border: 0; background: none; padding: 0; text-align: left; color: var(--ink); cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thead-label { color: var(--sub); font-size: var(--fs-sm); }
+.msg.user .msg-meta { display: flex; gap: 8px; align-items: center; }

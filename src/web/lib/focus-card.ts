@@ -1,0 +1,13 @@
+// 質問・メモの札へ移って、少しの間光らせる（一覧から選んだとき・新しく送ったとき）。
+// 札がまだ画面に無ければ（ファイルを開いている途中など）、出るまで少し待つ。
+export function focusCard(id: string, tries = 40) {
+  const el = document.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`);
+  if (!el) {
+    if (tries > 0) setTimeout(() => focusCard(id, tries - 1), 100);
+    return;
+  }
+  el.scrollIntoView({ block: "center", behavior: "smooth" });
+  el.classList.remove("card-flash");
+  void el.offsetWidth; // アニメーションをやり直す
+  el.classList.add("card-flash");
+}

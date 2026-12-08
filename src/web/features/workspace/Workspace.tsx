@@ -1,0 +1,416 @@
+// プロジェクトの画面。上の帯・左のサイドバー（ファイル・検索・質問）・右のコード。
+// ファイルを開いていないときは、フォルダ全体への質問・コードツアー・用語集を出す。
+// コードツアーの再生中は、右下に案内（TourPlayer）を浮かべる。
+// 差分があれば（ブランチ・PR/MR）、左に「変更」タブを出す。上の帯の「⎇ ▾」で、ほかのブランチ・PR/MR を取り出して開く。
+// ⌘P / Ctrl+P でファイル名で探す。⇧⌘F で「検索」タブ。⌘K / Ctrl+K で関数・型などの名前で探す。⌘B / Ctrl+B で左を隠す。
+// ⌥H / ⌥L（とマウスの戻る・進むのボタン）で、前に見ていた所へ戻る・進む。
+// 右の本体はタブと分割（Panes.tsx）。⇧← / ⇧→ でとなりのタブへ。
+// 左のタブは切り替えても消さずに隠すだけにする（ツリーの開き具合・検索の結果を残す）。
+import { ChangesPage } from "../changes/ChangesPage.tsx";
+import { JaBatchButton } from "../learn/JaBatchButton.tsx";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { focusCard } from "../../lib/focus-card.ts";
+import { getLastWord, openSearch, REVEAL_DIR_EVENT, selectedText } from "../../lib/handoff.ts";
+import { useStored } from "../../lib/stored.ts";
+import { buildTermIndex } from "../../lib/term-links.ts";
+import { navigate, type Route } from "../../app/route.ts";
+import { MOD } from "../../lib/platform.ts";
+import { BranchMenu } from "../changes/BranchMenu.tsx";
+import { ChangesPanel } from "../changes/ChangesPanel.tsx";
+import { FileTree } from "../files/FileTree.tsx";
+import { useFeatures } from "../feature-scope/useFeatures.ts";
+import { QuickOpen } from "../files/QuickOpen.tsx";
+import { TourPlayer } from "../learn/TourPlayer.tsx";
+import { PageQuestions } from "../threads/PageQuestions.tsx";
+import { SelectionAsk } from "../threads/SelectionAsk.tsx";
+import { useJaAllToggle } from "../viewer/preferences.ts";
+import { NavPanel } from "../nav/NavPanel.tsx";
+import { SymbolSearch } from "../nav/SymbolSearch.tsx";
+import { useNav } from "../nav/useNav.ts";
+import { SearchPanel } from "../search/SearchPanel.tsx";
+import { NoteList } from "../notes/NoteList.tsx";
+import { ThreadList } from "../threads/ThreadList.tsx";
+import { CodeView } from "../viewer/CodeView.tsx";
+import { IMAGE_RE, ImageView } from "../viewer/ImageView.tsx";
+import { WorkspaceContext, type TourPlay, type WorkspaceCtx } from "./context.ts";
+import { ProjectHome } from "./ProjectHome.tsx";
+import { MapView } from "../feature-map/MapView.tsx";
+import { Panes } from "./Panes.tsx";
+import { MDPREV, routeOfKey } from "./panes.ts";
+import { useProjectData } from "./useProjectData.ts";
+
+type Tab = "files" | "changes" | "search" | "refs" | "threads" | "notes";
+// 並び（ファイル・検索・質問・メモ・参照）。「変更」は差分があるときだけ、ファイルの次に出す
+const TABS: Record<Tab, string> = { files: "ファイル", changes: "変更", search: "検索", threads: "質問", notes: "メモ", refs: "参照" };
+
+type ProjectRoute = Extract<Route, { page: "project" }>;
+
+/** 左の欄のはじめの幅（境目のダブルクリックでも、この幅に戻す） */
+const SIDE_DEFAULT = 320;
+
+/** ⌘B のキーの受け口から、今の値を見るため（受け口は 1 度だけ付ける） */
+const sideHiddenRef = { v: false };
+
+const KEYS: [string, string][] = [
+  [`${MOD}P`, "ファイル名で探す"],
+  [`${MOD}K`, "関数・型などの名前で探す"],
+  [`${MOD}F`, "ファイルの中を探す（選んだ文字・押した名前が入る）"],
+  [`${MOD}G / ⇧${MOD}G`, "ファイルの中の次・前の当たり（F3 でも）"],
+  [`⇧${MOD}F`, "フォルダ全体を探す（「検索」タブ）"],
+  [`${MOD}B`, "左の欄を隠す・出す"],
+  ["⌥H / ⌥L", "戻る・進む（マウスの戻る・進むのボタンでも）"],
+  ["⇧← / ⇧→", "となりのタブへ"],
+  [`${MOD}+クリック`, "定義へ移る"],
+  [`⇧${MOD}+クリック`, "使っている所の一覧"],
+  ["行番号", "その行に質問・メモ（Shift + 行番号で範囲）"],
+  ["Esc", "ホバー・光らせた名前・検索を閉じる"],
+];
+
+function KeyList({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onDown = (e: MouseEvent) => !(e.target as HTMLElement).closest(".keys-wrap") && onClose();
+    addEventListener("keydown", onKey);
+    addEventListener("mousedown", onDown);
+    return () => {
+      removeEventListener("keydown", onKey);
+      removeEventListener("mousedown", onDown);
+    };
+  }, []);
+  return (
+    <div class="keys-pop">
+      <table>
+        <tbody>
+          {KEYS.map(([k, v]) => (
+            <tr key={k}>
+              <td>
+                <kbd>{k}</kbd>
+              </td>
+              <td>{v}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function Workspace({ route }: { route: ProjectRoute }) {
+  const data = useProjectData(route.id);
+  const [tab, setTab] = useState<Tab>("files");
+  const fileSet = useMemo(() => new Set(data.files), [data.files]);
+  const dirSet = useMemo(() => new Set(data.files.flatMap((f) => f.split("/").slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join("/")))), [data.files]);
+  const changedFiles = useMemo(() => new Map((data.changes?.files ?? []).map((f) => [f.path, f])), [data.changes]);
+  // タブの題: 取り出したものなら「#12 題」・ブランチ名、そうでなければフォルダの名前
+  const co = data.project?.checkout;
+  useEffect(() => {
+    const name = co ? `${co.label}${co.kind === "request" && co.title ? ` ${co.title}` : ""}` : data.project?.name;
+    document.title = name ? `${name} - imai-code-viewer` : "imai-code-viewer";
+  }, [co?.label, co?.title, data.project?.name]);
+  const [quickOpen, setQuickOpen] = useState(false);
+  // 再生中のツアーは覚えておき、ページを読み直しても続ける
+  const [tourPlay, setTourPlay] = useStored<TourPlay | null>(
+    `icv.tourPlay.${route.id}`,
+    (raw) => {
+      try {
+        const v = JSON.parse(raw ?? "null");
+        return v && typeof v.id === "string" && Number.isInteger(v.step) ? v : null;
+      } catch {
+        return null;
+      }
+    },
+    (v) => JSON.stringify(v),
+  );
+  const [symbolSearch, setSymbolSearch] = useState(false);
+  /** ⌘K と ⌘P を切り替えたとき、打っていた文字を持っていく */
+  const [paletteText, setPaletteText] = useState<string | null>(null);
+  const switchPalette = (m: "file" | "sym", text: string) => {
+    setPaletteText(text);
+    setQuickOpen(m === "file");
+    setSymbolSearch(m === "sym");
+  };
+  const [cheatFocus, setCheatFocus] = useState<string | null>(null);
+  const [termFocus, setTermFocus] = useState<WorkspaceCtx["termFocus"]>(null);
+  const termIndex = useMemo(() => buildTermIndex(data.primer, data.glossary.entries), [data.primer, data.glossary.entries]);
+  const [sideHidden, setSideHidden] = useStored("icv.sideHidden", (raw) => raw === "1", (v) => (v ? "1" : "0"));
+  const [sideWidth, setSideWidth] = useStored("icv.sideWidth", (raw) => Math.min(800, Math.max(160, Number(raw) || SIDE_DEFAULT)));
+  const [showKeys, setShowKeys] = useState(false);
+  const [jaAll, toggleJaAll] = useJaAllToggle();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]");
+      if (e.altKey && !e.metaKey && !e.ctrlKey && !typing && (e.code === "KeyH" || e.code === "KeyL")) {
+        e.preventDefault();
+        if (e.code === "KeyH") history.back();
+        else history.forward();
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
+        // ⇧⌘F: 「検索」タブを開き、選んだ文字か最後に押した名前を入れる
+        e.preventDefault();
+        const sel = selectedText();
+        setTab("search");
+        setSideHidden(false);
+        openSearch(sel || getLastWord(), !sel);
+      } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "b" && !typing) {
+        // 入力欄の中では横取りしない
+        e.preventDefault();
+        setSideHidden(!sideHiddenRef.v);
+      } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "p") {
+        e.preventDefault(); // ブラウザの印刷を開かない
+        switchPalette("file", ""), setPaletteText(null);
+      } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        switchPalette("sym", ""), setPaletteText(null);
+      }
+    };
+    // マウスの戻る（3）・進む（4）のボタン
+    const onMouse = (e: MouseEvent) => {
+      if (e.button === 3 || e.button === 4) {
+        e.preventDefault();
+        if (e.button === 3) history.back();
+        else history.forward();
+      }
+    };
+    // ⌘（Ctrl）を押している間は、コードの上を指の形にする
+    const onMod = (e: KeyboardEvent) => document.body.classList.toggle("mod-down", e.metaKey || e.ctrlKey);
+    const offMod = () => document.body.classList.remove("mod-down");
+    addEventListener("keydown", onKey);
+    addEventListener("keydown", onMod);
+    addEventListener("keyup", onMod);
+    addEventListener("blur", offMod);
+    addEventListener("mouseup", onMouse);
+    return () => {
+      removeEventListener("keydown", onKey);
+      removeEventListener("keydown", onMod);
+      removeEventListener("keyup", onMod);
+      removeEventListener("blur", offMod);
+      removeEventListener("mouseup", onMouse);
+    };
+  }, []);
+  sideHiddenRef.v = sideHidden;
+
+  // Markdown のフォルダへのリンク: 「ファイル」タブを出す（フォルダを開くのは FileTree がする）
+  useEffect(() => {
+    const show = () => (setTab("files"), setSideHidden(false));
+    addEventListener(REVEAL_DIR_EVENT, show);
+    return () => removeEventListener(REVEAL_DIR_EVENT, show);
+  }, []);
+
+  /** 左の幅を、境目をドラッグして変える */
+  const startResize = (e: PointerEvent) => {
+    e.preventDefault();
+    const x0 = e.clientX;
+    const w0 = sideWidth;
+    let w = w0;
+    const move = (m: PointerEvent) => {
+      w = Math.min(Math.max(160, innerWidth - 320), Math.max(160, w0 + m.clientX - x0));
+      document.documentElement.style.setProperty("--side", `${w}px`);
+    };
+    const up = () => {
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", up);
+      document.body.classList.remove("resizing");
+      setSideWidth(w);
+    };
+    document.body.classList.add("resizing");
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up);
+  };
+  useEffect(() => {
+    document.documentElement.style.setProperty("--side", `${sideWidth}px`);
+  }, [sideWidth]);
+
+  const openFile: WorkspaceCtx["openFile"] = (path, lines = null, opts = {}) => navigate({ page: "project", id: route.id, file: path, lines }, { replace: opts.replace });
+  const openMap: WorkspaceCtx["openMap"] = (which) => navigate({ page: "project", id: route.id, file: null, lines: null, map: which });
+  // 参照・呼び出し階層は左の「参照」タブに出す。左の欄を隠していたら出す
+  const nav = useNav(route.id, openFile, () => (setTab("refs"), setSideHidden(false)));
+  const features = useFeatures(route.id, data.filesVersion);
+  const ctx: WorkspaceCtx = {
+    ...data,
+    ...features,
+    id: route.id,
+    fileSet,
+    dirSet,
+    changedFiles,
+    openFile,
+    openMap,
+    nav,
+    cheatFocus,
+    openCheatSheet: (key) => {
+      setCheatFocus(null);
+      requestAnimationFrame(() => setCheatFocus(key));
+      navigate({ page: "project", id: route.id, file: null, lines: null });
+    },
+    termIndex,
+    termFocus,
+    openTerm: (kind, id) => {
+      setTermFocus(null);
+      requestAnimationFrame(() => setTermFocus({ kind, id }));
+      navigate({ page: "project", id: route.id, file: null, lines: null });
+    },
+    tourPlay,
+    playTour: (p) => {
+      setTourPlay(p);
+      const s = p && data.tours.find((t) => t.id === p.id)?.steps?.[p.step];
+      if (s) openFile(s.path, { start: s.startLine, end: s.endLine });
+    },
+  };
+
+  // 説明の中の言葉（lib/term-links.ts のリンク）を押したら、前提知識・用語集のその項目を開く
+  const openTermRef = useRef(ctx.openTerm);
+  openTermRef.current = ctx.openTerm;
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const t = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(".termlink");
+      if (!t) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const [kind, ...rest] = (t.dataset.term ?? "").split(":");
+      openTermRef.current(kind === "glossary" ? "glossary" : "primer", rest.join(":"));
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
+
+  if (data.error) {
+    return (
+      <main class="picker">
+        <p class="error">{data.error}</p>
+        <button onClick={() => navigate({ page: "picker" })}>フォルダを選び直す</button>
+      </main>
+    );
+  }
+
+  // タブの数は、解決したものも含めた全部（利用者に確かめて決めた）
+  const openCount = data.threads.length;
+  const openNotes = data.notes.length;
+
+  return (
+    <WorkspaceContext.Provider value={ctx}>
+      {/* ほかのブランチ・PR/MR を見ているときは、帯に橙の線を引く（既定のブランチではないことが一目で分かるように） */}
+      <div class={`ws ${sideHidden ? "side-hidden" : ""} ${data.changes ? "branchmode" : ""}`}>
+        <header class="topbar">
+          <button class="link" onClick={() => navigate({ page: "picker" })} title="フォルダを選ぶ画面へ">
+            ← フォルダ
+          </button>
+          <span class="history-btns">
+            <button class="icon-btn" onClick={() => history.back()} title="戻る（⌥H・マウスの戻るボタン）" aria-label="戻る">
+              ‹
+            </button>
+            <button class="icon-btn" onClick={() => history.forward()} title="進む（⌥L・マウスの進むボタン）" aria-label="進む">
+              ›
+            </button>
+          </span>
+          <button class="icon-btn" aria-pressed={!sideHidden} onClick={() => setSideHidden(!sideHidden)} title={`左の欄を${sideHidden ? "出す" : "隠す"}（${MOD}B）`}>
+            ☰
+          </button>
+          {/* 題を押すと、フォルダのトップへ */}
+          <strong class="brand" role="link" tabIndex={0} title="フォルダのトップへ" style={{ cursor: "pointer" }} onClick={() => navigate({ page: "project", id: route.id, file: null, lines: null })}>
+            {data.project?.name ?? "…"}
+          </strong>
+          {data.project && <small class="sub">{data.project.root}</small>}
+          <BranchMenu />
+          <span class="spacer" />
+          {nav.flash && <span class="flash">{nav.flash}</span>}
+          <button class="link" onClick={() => (switchPalette("file", ""), setPaletteText(null))} title="ファイル名で探す">
+            ファイルを探す <kbd>{MOD}P</kbd>
+          </button>
+          <button class="link" onClick={() => (switchPalette("sym", ""), setPaletteText(null))} title="関数・クラス・型などの名前で探す">
+            名前で探す <kbd>{MOD}K</kbd>
+          </button>
+          <button class="link" onClick={() => navigate({ page: "project", id: route.id, file: null, lines: null })}>
+            全体に質問
+          </button>
+          <button class="link" title="設計の考え方・フォルダの役割・URL・テーブル・画面・機能の一覧" onClick={() => openMap("overview")}>
+            全体の地図
+          </button>
+          <JaBatchButton />
+          {data.changes && (
+            <button class="link" onClick={() => openMap("changes")} title="このブランチ・PR/MR で、比べる元から何が変わったか">
+              変更
+            </button>
+          )}
+          <button
+            class="toggle"
+            aria-pressed={jaAll}
+            onClick={toggleJaAll}
+            title="すべてのファイルで、コードの右に日本語訳を出す・隠す（ファイルの上の「日本語」は、そのファイルだけ）"
+          >
+            日本語訳 {jaAll ? "オン" : "オフ"}
+          </button>
+          <span class="keys-wrap">
+            <button class="link" aria-expanded={showKeys} onClick={() => setShowKeys(!showKeys)} title="キーボードの操作の一覧">
+              キー操作
+            </button>
+            {showKeys && <KeyList onClose={() => setShowKeys(false)} />}
+          </span>
+        </header>
+        <aside class="side">
+          <nav class="tabs">
+            {(Object.keys(TABS) as Tab[]).filter((k) => k !== "changes" || data.changes).map((k) => (
+              <button key={k} aria-selected={tab === k} onClick={() => setTab(k)}>
+                {TABS[k]}
+                {k === "threads" && openCount > 0 && <small> {openCount}</small>}
+                {k === "notes" && openNotes > 0 && <small> {openNotes}</small>}
+                {k === "changes" && data.changes && <small> {data.changes.files.length}</small>}
+              </button>
+            ))}
+          </nav>
+          <div class="side-body">
+            <div class="side-pane" hidden={tab !== "files"}>
+              <FileTree current={route.file} />
+            </div>
+            {data.changes && (
+              <div class="side-pane" hidden={tab !== "changes"}>
+                <ChangesPanel current={route.file} />
+              </div>
+            )}
+            <div class="side-pane" hidden={tab !== "search"}>
+              <SearchPanel />
+            </div>
+            <div class="side-pane" hidden={tab !== "notes"}>
+              <NoteList />
+            </div>
+            <div class="side-pane" hidden={tab !== "refs"}>
+              <NavPanel />
+            </div>
+            <div class="side-pane" hidden={tab !== "threads"}>
+              <ThreadList
+                onPick={(t) => {
+                  if (t.path) ctx.openFile(t.path, t.startLine ? { start: t.startLine, end: t.endLine ?? t.startLine } : null);
+                  else if (t.page === "changes") ctx.openMap("changes");
+                  else if (t.page === "map") navigate({ page: "project", id: route.id, file: null, lines: null, map: t.ref || "overview" });
+                  else {
+                    // 全体への質問は、トップの「全体への質問」を開いて出す
+                    // 段落への質問は、その切り替えを開く
+                    localStorage.setItem("icv.homeSection", t.page === "home" && t.sec && t.ref ? t.ref : "ask");
+                    window.dispatchEvent(new CustomEvent("icv-stored", { detail: "icv.homeSection" }));
+                    navigate({ page: "project", id: route.id, file: null, lines: null });
+                  }
+                  focusCard(t.id);
+                }}
+              />
+            </div>
+          </div>
+          <div class="side-resize" onPointerDown={startResize} onDblClick={() => setSideWidth(SIDE_DEFAULT)} title="ドラッグで幅を変える（ダブルクリックで元の幅）" />
+        </aside>
+        <Panes
+          route={route}
+          render={(key, lines, md, mdBeside) => {
+            if (key === MDPREV) return md ? <CodeView key={`md:${md}`} path={md} lines={null} forcePreview /> : <p class="pane-empty">.md のファイルを開くと、ここにプレビューを出します。</p>;
+            const r = routeOfKey(key);
+            if (r.map === "changes") return <ChangesPage />;
+            if (r.map) return <MapView key={r.map} which={r.map} />;
+            if (r.file) return IMAGE_RE.test(r.file) ? <ImageView path={r.file} /> : <CodeView key={r.file} path={r.file} lines={lines} forceCode={mdBeside} />;
+            return <ProjectHome />;
+          }}
+        />
+      </div>
+      <TourPlayer />
+      <SelectionAsk />
+      <PageQuestions />
+      {symbolSearch && <SymbolSearch initial={paletteText ?? undefined} onClose={() => setSymbolSearch(false)} onSwitch={switchPalette} />}
+      {quickOpen && <QuickOpen initial={paletteText ?? ""} onClose={() => setQuickOpen(false)} onSwitch={switchPalette} />}
+    </WorkspaceContext.Provider>
+  );
+}

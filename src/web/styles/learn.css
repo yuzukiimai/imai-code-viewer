@@ -1,0 +1,114 @@
+/* 学ぶ機能: 日本語訳の列・コードツアー・用語集。部品は features/learn/。 */
+.spinner { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; vertical-align: -1px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.badge { padding: 0 6px; border: 1px solid var(--line); border-radius: 8px; color: var(--sub); font-size: var(--fs-sm); }
+
+/* ---- 日本語訳（コードの右の列） ---- */
+.ja-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 12px; background: var(--bg2); border-bottom: 1px solid var(--bar); font-size: var(--fs-sm); }
+.ja-bar.stale { color: var(--orange); }
+.ja-row { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); border-bottom: 1px solid #44475a55; }
+.ja-text { padding: 0 12px; border-left: 2px solid var(--line); font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; font-size: var(--fs); line-height: 1.6; color: #e2e2dc; }
+.ja-row:hover .ja-text { border-left-color: var(--accent); background: #bd93f924; }
+/* 訳の欄・コードの行のどちらにマウスを置いても、同じまとまりのコードの行と訳を光らせる */
+.ja-row:hover .ja-code .line { background: #bd93f91f; }
+.ja-text .ja-sticky { position: sticky; top: 0; }
+.ja-text code { color: var(--orange); }
+
+/* ---- ホームの切り替え ---- */
+.home-tabs { margin: 8px 0 12px; }
+.learn-section { display: flex; flex-direction: column; gap: 8px; }
+.learn-section > p { margin: 0; }
+.learn-form { display: flex; gap: 6px; align-items: center; }
+.learn-form input { flex: 1; }
+
+/* ---- コードツアー ---- */
+.tour-card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); }
+.tour-card-head { display: flex; align-items: center; gap: 8px; }
+.tour-card p { margin: 6px 0; }
+.tour-steps { margin: 4px 0 0; padding-left: 22px; }
+.tour-player { position: fixed; right: 16px; bottom: 16px; z-index: 10; display: flex; flex-direction: column; gap: 4px; width: min(440px, 90vw); max-height: 60vh; padding: 10px 12px; background: var(--bg2); border: 1px solid var(--accent); border-radius: 10px; box-shadow: 0 8px 24px #0008; }
+.tour-player-head, .tour-player-bar { display: flex; align-items: center; gap: 6px; }
+.tour-place { font-family: var(--mono); font-size: var(--fs-sm); }
+.tour-body { overflow: auto; }
+.tour-body > :first-child { margin-top: 0; }
+
+/* ---- 用語集 ---- */
+.glossary-add summary { cursor: pointer; color: var(--sub); }
+.glossary-add .qform input { width: 100%; }
+.glossary { margin: 0; }
+.glossary-item { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.glossary-item dt { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.glossary-item dt small { font-weight: 400; }
+.glossary-item dd { margin: 2px 0 0; }
+.badge.src-profile { color: var(--cyan); }
+.badge.src-manual { color: var(--green); }
+.tree-row .ja-mark { color: var(--sub); font-size: 10px; border: 1px solid var(--line); border-radius: 3px; padding: 0 2px; line-height: 1.3; }
+
+/* まとめて日本語化（JaBatchSection） */
+.ja-batch h4 { margin: 14px 0 6px; font-size: var(--fs-sm); color: var(--cyan); }
+.usage { display: flex; flex-direction: column; gap: 4px; }
+.usage-row { display: flex; align-items: center; gap: 8px; }
+.usage-label { width: 7em; }
+.usage-bar { width: 200px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.usage-fill { display: block; height: 100%; background: var(--green); }
+.usage-fill.over { background: var(--red); }
+.usage-pct { width: 6em; font-family: var(--mono); font-size: var(--fs-sm); }
+.ja-batch-modes { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.ja-batch-modes label { display: flex; align-items: baseline; gap: 6px; cursor: pointer; }
+.ja-batch-status { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; }
+.ja-batch-status.running strong { color: var(--green); }
+.ja-batch-status.paused strong { color: var(--orange); }
+.ja-batch-skipped { margin-top: 10px; }
+.ja-batch-skipped ul { margin: 4px 0; padding-left: 18px; }
+.tour-overview { margin: 0 0 6px; padding: 6px 8px; background: var(--bar); border-radius: 6px; font-size: var(--fs-sm); }
+.tour-dots { flex: 1; display: flex; justify-content: center; flex-wrap: wrap; gap: 4px; }
+.tour-dot { width: 9px; height: 9px; padding: 0; border-radius: 50%; border: 1px solid var(--sub); background: none; }
+.tour-dot.on { background: var(--accent); border-color: var(--accent); }
+/* 前提知識（PrimerSection.tsx） */
+.primer .chips, .apis .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.primer .primerq, .apis .primerq { width: min(420px, 100%); margin: 6px 0; }
+.primer .pcat h3 { margin: 16px 0 6px; color: var(--purple); }
+.primer .pcat h3 small { display: block; margin-top: 2px; color: var(--sub); font-weight: 400; font-size: var(--fs); }
+.pitem { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.pitem summary { cursor: pointer; }
+.pitem .pen { margin-left: 8px; color: var(--sub); }
+.pitem .pone { margin-left: 18px; color: var(--sub); font-size: var(--fs-sm); }
+.pitem .pbody, .pitem .plike, .pitem .prepo, .pitem .psee { margin: 6px 0 0 18px; }
+.pitem .plike b, .pitem .prepo b, .pitem .psee b { color: var(--pink); font-size: var(--fs-sm); }
+.pitem .prepo ul { margin: 2px 0; padding-left: 18px; }
+/* 説明の中の言葉のリンク（lib/term-links.ts） */
+.termlink { border-bottom: 1px dotted var(--cyan); cursor: help; }
+.termlink:hover { color: var(--cyan); }
+
+/* 組み込み・ライブラリの関数・早見表の使用例 */
+.apis .chip { margin: 2px; padding: 0 8px; border-radius: 10px; font-size: var(--fs-sm); }
+.apis .chip[aria-pressed="true"] { background: var(--cyan); color: var(--bg); }
+.api-item .api-count, .syn-used { margin-left: 8px; color: var(--cyan); font-size: var(--fs-sm); }
+.api-item .badge { margin-left: 6px; }
+.usage-ex { margin: 4px 0; padding-left: 18px; }
+.usage-ex li { margin: 2px 0; }
+.usage-ex code { margin-left: 8px; color: var(--sub); white-space: pre-wrap; word-break: break-all; }
+.tour-overview { white-space: pre-wrap; }
+
+/* 設定（profile.json）と、Claude に作らせた下書き */
+.profile-path { color: var(--sub); font-size: var(--fs-sm); word-break: break-all; }
+.profile-keys { margin: 4px 0; padding-left: 18px; }
+.profile-preview { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; }
+.profile-preview ul { margin: 4px 0 0; padding-left: 18px; }
+.profile-preview .warn, .profile-checks .warn { color: var(--orange); }
+.profile-item { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.profile-checks { margin: 2px 0 2px 24px; padding: 0; list-style: none; font-size: var(--fs-sm); }
+.profile-checks .ok { color: var(--green); }
+.profile-checks .error { color: var(--red); }
+.profile-item details { margin-left: 24px; }
+.profile-item pre { max-height: 320px; overflow: auto; margin: 4px 0; font-size: var(--fs-sm); white-space: pre-wrap; }
+.profile-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.learn-form:has(.tour-topic) { flex-direction: column; align-items: stretch; }
+.tour-topic { width: 100%; resize: vertical; }
+.learn-form-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.learn-form-bar small { flex: 1; }
+/* 早見表の、ほかの言語・設定ファイルの選び方（折り返して並べる） */
+.syn-others { flex-wrap: wrap; margin-top: 6px; }
+.syn-others > small { align-self: center; margin-right: 6px; color: var(--sub); }
+.syn-others button small { color: var(--sub); }
+.syn-group { margin-left: 6px; }

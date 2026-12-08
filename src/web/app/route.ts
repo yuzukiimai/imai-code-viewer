@@ -1,0 +1,63 @@
+// 画面の URL。ライブラリは使わず、history API で切り替える。
+//   /                          フォルダを選ぶ画面
+//   /p/<id>?file=<path>&L=3-5  プロジェクト。開いているファイルと、選んだ行
+//   /p/<id>?map=<機能の id>     機能の地図（all: 全部の機能の地図を並べる、join: 全部つないだ地図、join-lite: 起動の入口の線なし）
+import { useEffect, useState } from "preact/hooks";
+
+export type Route =
+  | { page: "picker" }
+  | { page: "project"; id: string; file: string | null; lines: { start: number; end: number } | null; map?: string | null };
+
+export function parseRoute(loc: Pick<Location, "pathname" | "search">): Route {
+  const m = loc.pathname.match(/^\/p\/([^/]+)\/?$/);
+  if (!m) return { page: "picker" };
+  const sp = new URLSearchParams(loc.search);
+  const L = sp.get("L")?.match(/^(\d+)(?:-(\d+))?$/);
+  const start = L ? Number(L[1]) : 0;
+  return {
+    page: "project",
+    id: decodeURIComponent(m[1]!),
+    file: sp.get("file"),
+    lines: L ? { start, end: L[2] ? Number(L[2]) : start } : null,
+    map: sp.get("map"),
+  };
+}
+
+export function routeUrl(r: Route): string {
+  if (r.page === "picker") return "/";
+  const sp = new URLSearchParams();
+  if (r.map) sp.set("map", r.map);
+  else if (r.file) sp.set("file", r.file);
+  if (r.file && r.lines) sp.set("L", r.lines.start === r.lines.end ? `${r.lines.start}` : `${r.lines.start}-${r.lines.end}`);
+  const s = sp.toString().replaceAll("%2F", "/");
+  return `/p/${encodeURIComponent(r.id)}${s ? `?${s}` : ""}`;
+}
+
+const listeners = new Set<() => void>();
+/** 今と同じ URL へ移ろうとしたとき（URL は変わらない）に呼ぶ。空のペインで、今の URL の画面を開き直すため（Panes.tsx） */
+export const sameRouteListeners = new Set<() => void>();
+
+export function navigate(r: Route, opts: { replace?: boolean } = {}) {
+  const url = routeUrl(r);
+  if (url === location.pathname + location.search) {
+    sameRouteListeners.forEach((f) => f());
+    return;
+  }
+  if (opts.replace) history.replaceState(null, "", url);
+  else history.pushState(null, "", url);
+  listeners.forEach((f) => f());
+}
+
+export function useRoute(): Route {
+  const [route, setRoute] = useState(() => parseRoute(location));
+  useEffect(() => {
+    const update = () => setRoute(parseRoute(location));
+    listeners.add(update);
+    addEventListener("popstate", update);
+    return () => {
+      listeners.delete(update);
+      removeEventListener("popstate", update);
+    };
+  }, []);
+  return route;
+}

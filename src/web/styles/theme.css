@@ -1,0 +1,51 @@
+/* 色と文字の大きさ。配色は Dracula（https://draculatheme.com/contribute の公式パレット）。
+   色を変えたいときは、ここの変数だけを変える。 */
+:root {
+  color-scheme: dark;
+  --fs-sm: 12px;
+  --fs: 13px;
+  --fs-lg: 18px;
+  --code-fs: 13px;
+  --side: 300px;
+  --bg: #282a36;
+  --bg2: #21222c;
+  --bar: #191a21;
+  --line: #44475a;
+  --ink: #f8f8f2;
+  --sub: #6272a4;
+  --cyan: #8be9fd;
+  --green: #50fa7b;
+  --orange: #ffb86c;
+  --pink: #ff79c6;
+  --purple: #bd93f9;
+  --red: #ff5555;
+  --yellow: #f1fa8c;
+  --accent: var(--purple);
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+*, *::before, *::after { box-sizing: border-box; min-width: 0; }
+html, body, #app { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: var(--fs)/1.6 -apple-system, "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+::selection { background: var(--line); }
+a { color: var(--cyan); }
+code { font-family: var(--mono); font-size: var(--code-fs); }
+.sub { color: var(--sub); }
+.error { color: var(--red); white-space: pre-wrap; }
+.empty { color: var(--sub); padding: 8px 12px; }
+.spacer { flex: 1; }
+.badge { margin-left: 6px; padding: 0 6px; border-radius: 8px; background: var(--line); color: var(--green); font-size: var(--fs-sm); }
+
+button { cursor: pointer; border: 1px solid var(--line); background: var(--bg2); border-radius: 6px; padding: 4px 10px; }
+button:hover { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--bar); font-weight: 600; }
+button.link { border: 0; background: none; padding: 2px 4px; color: var(--sub); }
+button.link:hover { color: var(--ink); }
+button.link.danger { color: var(--red); }
+input, select, textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+input:focus, select:focus, textarea:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-thumb { background: #44475a80; border: 3px solid transparent; background-clip: content-box; border-radius: 8px; }
+::-webkit-scrollbar-corner, ::-webkit-scrollbar-track { background: transparent; }

@@ -1,0 +1,29 @@
+{
+  "name": "imai-code-viewer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "コードを読みながら、行を選んで Claude に質問できる学習用ビューア",
+  "type": "module",
+  "bin": {
+    "icv": "./bin/icv.mjs"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/server/main.ts",
+    "dev": "node --watch src/server/main.ts --dev & vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test 'test/**/*.test.ts'"
+  },
+  "packageManager": "pnpm@11.29.0",
+  "dependencies": {
+    "preact": "11.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2",
+    "vite": "8.4.0"
+  }
+}
