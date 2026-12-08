@@ -51,6 +51,50 @@ const SIDE_DEFAULT = 320;
 /** ⌘B のキーの受け口から、今の値を見るため（受け口は 1 度だけ付ける） */
 const sideHiddenRef = { v: false };
 
+const KEYS: [string, string][] = [
+  [`${MOD}P`, "ファイル名で探す"],
+  [`${MOD}K`, "関数・型などの名前で探す"],
+  [`${MOD}F`, "ファイルの中を探す（選んだ文字・押した名前が入る）"],
+  [`${MOD}G / ⇧${MOD}G`, "ファイルの中の次・前の当たり（F3 でも）"],
+  [`⇧${MOD}F`, "フォルダ全体を探す（「検索」タブ）"],
+  [`${MOD}B`, "左の欄を隠す・出す"],
+  ["⌥H / ⌥L", "戻る・進む（マウスの戻る・進むのボタンでも）"],
+  ["⇧← / ⇧→", "となりのタブへ"],
+  [`${MOD}+クリック`, "定義へ移る"],
+  [`⇧${MOD}+クリック`, "使っている所の一覧"],
+  ["行番号", "その行に質問・メモ（Shift + 行番号で範囲）"],
+  ["Esc", "ホバー・光らせた名前・検索を閉じる"],
+];
+
+function KeyList({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onDown = (e: MouseEvent) => !(e.target as HTMLElement).closest(".keys-wrap") && onClose();
+    addEventListener("keydown", onKey);
+    addEventListener("mousedown", onDown);
+    return () => {
+      removeEventListener("keydown", onKey);
+      removeEventListener("mousedown", onDown);
+    };
+  }, []);
+  return (
+    <div class="keys-pop">
+      <table>
+        <tbody>
+          {KEYS.map(([k, v]) => (
+            <tr key={k}>
+              <td>
+                <kbd>{k}</kbd>
+              </td>
+              <td>{v}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function Workspace({ route }: { route: ProjectRoute }) {
   const data = useProjectData(route.id);
   const [tab, setTab] = useState<Tab>("files");
@@ -90,6 +134,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
   const termIndex = useMemo(() => buildTermIndex(data.primer, data.glossary.entries), [data.primer, data.glossary.entries]);
   const [sideHidden, setSideHidden] = useStored("icv.sideHidden", (raw) => raw === "1", (v) => (v ? "1" : "0"));
   const [sideWidth, setSideWidth] = useStored("icv.sideWidth", (raw) => Math.min(800, Math.max(160, Number(raw) || SIDE_DEFAULT)));
+  const [showKeys, setShowKeys] = useState(false);
   const [jaAll, toggleJaAll] = useJaAllToggle();
 
   useEffect(() => {
@@ -266,11 +311,11 @@ export function Workspace({ route }: { route: ProjectRoute }) {
           <BranchMenu />
           <span class="spacer" />
           {nav.flash && <span class="flash">{nav.flash}</span>}
-          <button class="link" onClick={() => (switchPalette("file", ""), setPaletteText(null))} title="ファイル名で探す">
-            ファイルを探す <kbd>{MOD}P</kbd>
+          <button class="link" onClick={() => (switchPalette("file", ""), setPaletteText(null))} title={`ファイル名で探す（${MOD}P）`}>
+            ファイルを探す
           </button>
-          <button class="link" onClick={() => (switchPalette("sym", ""), setPaletteText(null))} title="関数・クラス・型などの名前で探す">
-            名前で探す <kbd>{MOD}K</kbd>
+          <button class="link" onClick={() => (switchPalette("sym", ""), setPaletteText(null))} title={`関数・クラス・型などの名前で探す（${MOD}K）`}>
+            名前で探す
           </button>
           <button class="link" onClick={() => navigate({ page: "project", id: route.id, file: null, lines: null })}>
             全体に質問
@@ -292,6 +337,12 @@ export function Workspace({ route }: { route: ProjectRoute }) {
           >
             日本語訳 {jaAll ? "オン" : "オフ"}
           </button>
+          <span class="keys-wrap">
+            <button class="link" aria-expanded={showKeys} onClick={() => setShowKeys(!showKeys)} title="キーボードの操作の一覧">
+              キー操作
+            </button>
+            {showKeys && <KeyList onClose={() => setShowKeys(false)} />}
+          </span>
         </header>
         <aside class="side">
           <nav class="tabs">

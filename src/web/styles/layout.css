@@ -39,6 +39,9 @@ body.resizing { cursor: col-resize; user-select: none; }
 .icon-btn { border: 0; background: none; padding: 0 6px; color: var(--sub); font-size: 16px; line-height: 1.4; border-radius: 4px; }
 .icon-btn:hover { background: var(--line); color: var(--ink); }
 .history-btns { display: inline-flex; }
+.keys-wrap { position: relative; }
+.keys-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; padding: 8px 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0008; white-space: nowrap; }
+.keys-pop td { padding: 2px 6px; font-size: var(--fs-sm); }
 .main { min-height: 0; overflow: auto; }
 
 /* ---- タブと分割（Panes.tsx） ---- */
