@@ -37,14 +37,19 @@ const listeners = new Set<() => void>();
 /** 今と同じ URL へ移ろうとしたとき（URL は変わらない）に呼ぶ。空のペインで、今の URL の画面を開き直すため（Panes.tsx） */
 export const sameRouteListeners = new Set<() => void>();
 
+/** このアプリの中で、いくつ進んだ所に居るか（history.state.icv）。0 なら、戻るとアプリの外へ出る */
+const depth = () => Number((history.state as { icv?: unknown } | null)?.icv) || 0;
+/** 戻っても、このアプリの中に居られるか（最初に開いたページでは false） */
+export const canGoBack = () => depth() > 0;
+
 export function navigate(r: Route, opts: { replace?: boolean } = {}) {
   const url = routeUrl(r);
   if (url === location.pathname + location.search) {
     sameRouteListeners.forEach((f) => f());
     return;
   }
-  if (opts.replace) history.replaceState(null, "", url);
-  else history.pushState(null, "", url);
+  if (opts.replace) history.replaceState({ icv: depth() }, "", url);
+  else history.pushState({ icv: depth() + 1 }, "", url);
   listeners.forEach((f) => f());
 }
 
