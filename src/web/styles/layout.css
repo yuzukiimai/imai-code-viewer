@@ -134,7 +134,8 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 .quick-open b { color: var(--accent); }
 .qo-name { flex: none; }
 .qo-dir { flex: 1; overflow: hidden; text-overflow: ellipsis; color: var(--sub); font-size: var(--fs-sm); }
-.topbar > button, .topbar > .history-btns, .topbar > .topbar > .flash { flex: 0 1 auto; min-width: 0; }
+.topbar > button, .topbar > .history-btns, .topbar > .keys-wrap { flex: none; white-space: nowrap; }
+.topbar > .flash { flex: 0 1 auto; min-width: 0; }
 .topbar > .branch-menu { flex: none; }
 /* ツリーの道具と印（FileTree） */
 .tree-tools { display: flex; align-items: center; gap: 8px; padding: 0 10px 4px; font-size: var(--fs-sm); flex-wrap: wrap; }
