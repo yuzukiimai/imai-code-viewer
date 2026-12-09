@@ -13,7 +13,7 @@ import { focusCard } from "../../lib/focus-card.ts";
 import { getLastWord, openSearch, REVEAL_DIR_EVENT, selectedText } from "../../lib/handoff.ts";
 import { useStored } from "../../lib/stored.ts";
 import { buildTermIndex } from "../../lib/term-links.ts";
-import { navigate, type Route } from "../../app/route.ts";
+import { canGoBack, navigate, type Route } from "../../app/route.ts";
 import { MOD } from "../../lib/platform.ts";
 import { BranchMenu } from "../changes/BranchMenu.tsx";
 import { ChangesPanel } from "../changes/ChangesPanel.tsx";
@@ -44,6 +44,9 @@ type Tab = "files" | "changes" | "search" | "refs" | "threads" | "notes";
 const TABS: Record<Tab, string> = { files: "ファイル", changes: "変更", search: "検索", threads: "質問", notes: "メモ", refs: "参照" };
 
 type ProjectRoute = Extract<Route, { page: "project" }>;
+
+/** 前に見ていた所へ戻る。最初に開いたページでは何もしない（アプリの外へ出ないように） */
+const goBack = () => canGoBack() && history.back();
 
 /** 左の欄のはじめの幅（境目のダブルクリックでも、この幅に戻す） */
 const SIDE_DEFAULT = 320;
@@ -142,7 +145,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
       const typing = (e.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]");
       if (e.altKey && !e.metaKey && !e.ctrlKey && !typing && (e.code === "KeyH" || e.code === "KeyL")) {
         e.preventDefault();
-        if (e.code === "KeyH") history.back();
+        if (e.code === "KeyH") goBack();
         else history.forward();
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
         // ⇧⌘F: 「検索」タブを開き、選んだ文字か最後に押した名前を入れる
@@ -167,7 +170,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
     const onMouse = (e: MouseEvent) => {
       if (e.button === 3 || e.button === 4) {
         e.preventDefault();
-        if (e.button === 3) history.back();
+        if (e.button === 3) goBack();
         else history.forward();
       }
     };
@@ -294,7 +297,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             ← フォルダ
           </button>
           <span class="history-btns">
-            <button class="icon-btn" onClick={() => history.back()} title="戻る（⌥H・マウスの戻るボタン）" aria-label="戻る">
+            <button class="icon-btn" onClick={goBack} disabled={!canGoBack()} title="戻る（⌥H・マウスの戻るボタン）" aria-label="戻る">
               ‹
             </button>
             <button class="icon-btn" onClick={() => history.forward()} title="進む（⌥L・マウスの進むボタン）" aria-label="進む">
@@ -305,18 +308,25 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             ☰
           </button>
           {/* 題を押すと、フォルダのトップへ */}
-          <strong class="brand" role="link" tabIndex={0} title="フォルダのトップへ" style={{ cursor: "pointer" }} onClick={() => navigate({ page: "project", id: route.id, file: null, lines: null })}>
-            {data.project?.name ?? "…"}
+          <strong
+            class="brand"
+            role="link"
+            tabIndex={0}
+            title="フォルダのトップへ"
+            style={{ cursor: "pointer" }}
+            onClick={() => navigate({ page: "project", id: route.id, file: null, lines: null })}
+            onKeyDown={(e) => e.key === "Enter" && navigate({ page: "project", id: route.id, file: null, lines: null })}
+          >
+            Imai-Code-Viewer
           </strong>
-          {data.project && <small class="sub">{data.project.root}</small>}
           <BranchMenu />
           <span class="spacer" />
           {nav.flash && <span class="flash">{nav.flash}</span>}
-          <button class="link" onClick={() => (switchPalette("file", ""), setPaletteText(null))} title="ファイル名で探す">
-            ファイルを探す <kbd>{MOD}P</kbd>
+          <button class="link" onClick={() => (switchPalette("file", ""), setPaletteText(null))} title={`ファイル名で探す（${MOD}P）`}>
+            ファイルを探す
           </button>
-          <button class="link" onClick={() => (switchPalette("sym", ""), setPaletteText(null))} title="関数・クラス・型などの名前で探す">
-            名前で探す <kbd>{MOD}K</kbd>
+          <button class="link" onClick={() => (switchPalette("sym", ""), setPaletteText(null))} title={`関数・クラス・型などの名前で探す（${MOD}K）`}>
+            名前で探す
           </button>
           <button class="link" onClick={() => navigate({ page: "project", id: route.id, file: null, lines: null })}>
             全体に質問
