@@ -17,7 +17,7 @@
 
 /* ---- プロジェクトの画面 ---- */
 .ws { height: 100%; display: grid; grid-template-columns: var(--side) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-.topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--bar); border-bottom: 1px solid var(--bar); }
+.topbar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 12px; background: var(--bar); border-bottom: 1px solid var(--bar); }
 .topbar .brand { color: var(--purple); font-size: 15px; }
 .topbar small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side { display: flex; flex-direction: column; min-height: 0; background: var(--bg2); border-right: 1px solid var(--bar); }
@@ -34,8 +34,11 @@
 body.resizing { cursor: col-resize; user-select: none; }
 .ws.side-hidden { grid-template-columns: 0 minmax(0, 1fr); }
 .ws.side-hidden .side { display: none; }
+/* 左の欄を隠すと .side がグリッドから外れるので、本体の置き場所を決めておく（決めないと幅 0 の 1 列目に入って見えなくなる） */
+.ws > .panes { grid-column: 2; grid-row: 2; }
 .icon-btn { border: 0; background: none; padding: 0 6px; color: var(--sub); font-size: 16px; line-height: 1.4; border-radius: 4px; }
 .icon-btn:hover { background: var(--line); color: var(--ink); }
+.icon-btn:disabled { opacity: .35; background: none; cursor: default; }
 .history-btns { display: inline-flex; }
 .keys-wrap { position: relative; }
 .keys-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; padding: 8px 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0008; white-space: nowrap; }
@@ -134,7 +137,6 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 .qo-dir { flex: 1; overflow: hidden; text-overflow: ellipsis; color: var(--sub); font-size: var(--fs-sm); }
 .topbar > button, .topbar > .history-btns, .topbar > .keys-wrap { flex: none; white-space: nowrap; }
 .topbar > .flash { flex: 0 1 auto; min-width: 0; }
-.topbar > small { flex: 0 1 auto; min-width: 40px; }
 .topbar > .branch-menu { flex: none; }
 /* ツリーの道具と印（FileTree） */
 .tree-tools { display: flex; align-items: center; gap: 8px; padding: 0 10px 4px; font-size: var(--fs-sm); flex-wrap: wrap; }
