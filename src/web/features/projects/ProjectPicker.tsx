@@ -3,7 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { BrowseResult, ProjectDataSummary, ProjectInfo } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
-import { navigate } from "../../app/route.ts";
+import { navigate, routeUrl } from "../../app/route.ts";
 
 export function ProjectPicker() {
   const [recent, setRecent] = useState<ProjectInfo[]>([]);
@@ -69,6 +69,9 @@ export function ProjectPicker() {
                   {p.isGit && <span class="badge">git</span>}
                   <small>{p.root}</small>
                 </button>
+                <a class="link" href={routeUrl({ page: "project", id: p.id, file: null, lines: null })} target="_blank" rel="noopener" title="このフォルダを、ブラウザの別のタブで開く（今のタブはそのまま）">
+                  別のタブで開く ↗
+                </a>
                 <button class="link" title="一覧から外す（保存した質問は消えません）" onClick={() => forget(p.id)}>
                   外す
                 </button>

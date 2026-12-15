@@ -19,6 +19,7 @@ import type {
   Tour,
 } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
+import { openWhileVisible } from "../../lib/visible-sse.ts";
 
 export type Live = { text: string; activity: string };
 
@@ -87,27 +88,31 @@ export function useProjectData(id: string) {
   );
 
   useEffect(() => {
-    api
-      .project(id)
-      .then((p) => {
-        setProject(p);
-        if (p.checkout?.kind === "request") reloadReview(false);
-      })
-      .catch((e) => setError(e.message));
-    reloadFiles();
-    reloadChanges();
-    reloadThreads();
-    reloadNotes();
-    reloadReads();
-    reloadTours();
-    reloadGlossary();
-    reloadPrimer();
-    reloadJaPaths();
-    reloadLayout();
-    api.models().then(setModels).catch(() => {});
+    // 全部を読む（はじめと、裏に回っていたタブが見えたとき。裏の間は知らせを受けていないため）
+    const loadAll = () => {
+      api
+        .project(id)
+        .then((p) => {
+          setProject(p);
+          if (p.checkout?.kind === "request") reloadReview(false);
+        })
+        .catch((e) => setError(e.message));
+      reloadFiles();
+      reloadChanges();
+      reloadThreads();
+      reloadNotes();
+      reloadReads();
+      reloadTours();
+      reloadGlossary();
+      reloadPrimer();
+      reloadJaPaths();
+      reloadLayout();
+      api.models().then(setModels).catch(() => {});
+    };
+    loadAll();
 
-    const es = new EventSource(api.eventsUrl(id));
-    es.onmessage = (m) => {
+    // 知らせは、画面が見えている間だけ受ける（lib/visible-sse.ts。タブを何枚開いても、つなぎの数が増えないように）
+    const onEvent = (m: MessageEvent<string>) => {
       const e = JSON.parse(m.data) as ServerEvent;
       if (e.type === "threads-changed") {
         reloadThreads();
@@ -146,7 +151,7 @@ export function useProjectData(id: string) {
         reloadJaPaths();
       }
     };
-    return () => es.close();
+    return openWhileVisible(api.eventsUrl(id), onEvent, loadAll);
   }, [id, reloadFiles, reloadChanges, reloadReview, reloadThreads, reloadNotes, reloadReads, reloadTours, reloadGlossary, reloadJaPaths]);
 
   // 回答が終わった質問の途中経過は捨てる

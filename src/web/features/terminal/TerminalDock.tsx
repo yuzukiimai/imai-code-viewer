@@ -14,6 +14,7 @@ import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { TerminalInfo } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
+import { openWhileVisible } from "../../lib/visible-sse.ts";
 import { MOD } from "../../lib/platform.ts";
 import { useStored } from "../../lib/stored.ts";
 import { useWorkspace } from "../workspace/context.ts";
@@ -56,9 +57,8 @@ export function TerminalDock({ onHide }: { onHide: () => void }) {
     return () => void sinks.current.delete(id);
   };
   useEffect(() => {
-    const es = new EventSource(api.terminalsStreamUrl(ws.id));
     let reloading = false;
-    es.onmessage = (e) => {
+    const onOut = (e: MessageEvent<string>) => {
       const m = JSON.parse(e.data) as OutMsg;
       if (m.closed) {
         // ほかの画面で閉じたものも外す
@@ -77,7 +77,8 @@ export function TerminalDock({ onHide }: { onHide: () => void }) {
         api.terminals(ws.id).then((l) => setList((cur) => (cur && l.every((t) => cur.some((c) => c.id === t.id)) ? cur : l)), () => {}).finally(() => (reloading = false));
       }
     };
-    return () => es.close();
+    // 画面が見えている間だけつなぐ（lib/visible-sse.ts）。見えたらつなぎ直し、サーバーが覚えている出力を全部送り直してくる（reset）
+    return openWhileVisible(api.terminalsStreamUrl(ws.id), onOut);
   }, [ws.id]);
 
   // 覚えたグループを、サーバーにあるターミナルに合わせる（無くなったものを外し、知らないものは 1 つずつのタブに）
