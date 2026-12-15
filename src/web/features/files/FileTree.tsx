@@ -24,11 +24,8 @@ function Highlighted({ text, positions }: { text: string; positions: number[] })
   return <>{[...text].map((ch, i) => (set.has(i) ? <b key={i}>{ch}</b> : ch))}</>;
 }
 
-type DirCount = { ja: number };
 type Shared = {
   current: string | null;
-  /** フォルダのパス → 中の訳のあるファイルの数 */
-  dirCounts: Map<string, DirCount>;
   /** 中のファイルが変わったフォルダ */
   changedDirs: Set<string>;
   open: Set<string>;
@@ -43,18 +40,7 @@ const dirsOf = (path: string) => {
   return parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join("/"));
 };
 
-/** フォルダごとに、訳のあるファイルの数を数える（読んだ数・質問の数は出さない。利用者が決めた） */
-function countDirs(files: string[], ja: Record<string, string>): Map<string, DirCount> {
-  const m = new Map<string, DirCount>();
-  for (const f of files) {
-    for (const dir of dirsOf(f)) {
-      const c = m.get(dir) ?? { ja: 0 };
-      if (ja[f] === "done") c.ja++;
-      m.set(dir, c);
-    }
-  }
-  return m;
-}
+// フォルダの行には、中の数（質問・読んだ・訳）は出さない（利用者が決めた）。出すのは中が変わった印だけ
 
 /** 行の右端の「読んだ」のチェックボックス。チェックするとファイル名に取り消し線（コードの見出しの「読んだ」と同じ記録） */
 function ReadCheck({ path }: { path: string }) {
@@ -118,18 +104,12 @@ function FolderRow({ node, depth, s }: { node: TreeNode; depth: number; s: Share
   const open = s.open.has(node.path);
   // フォルダの役目（置き場所）。中のファイルのパスで決める
   const layer = ws.layout.layerOf(`${node.path}/_`);
-  const c = s.dirCounts.get(node.path);
   return (
     <div>
       <button class="tree-row folder" data-dir={node.path} style={{ "--depth": depth }} aria-expanded={open} onClick={() => s.toggle(node.path)} title={layer ? `${node.path}/\n${layer.name}: ${layer.desc}` : node.path}>
         <span class="chev">›</span>
         <FileIcon path={node.path} kind="folder" open={open} />
         <span class="name">{node.name}</span>
-        {c && c.ja > 0 && (
-          <span class="ja-count" title="日本語訳のあるファイルの数">
-            訳 {c.ja}
-          </span>
-        )}
         {s.changedDirs.has(node.path) && <span class="chg-dot" title="中のファイルが変わった" />}
       </button>
       {open && node.children!.map((ch) => <Node key={ch.path} node={ch} depth={depth + 1} s={s} />)}
@@ -193,7 +173,6 @@ export function FileTree({ current }: { current: string | null }) {
     bodyRef.current?.querySelector(".tree-row.kb")?.scrollIntoView({ block: "nearest" });
   }, [kb]);
   const tree = useMemo(() => buildTree(base, ws.feature?.order.map((o) => o.path)), [base, ws.feature]);
-  const dirCounts = useMemo(() => countDirs(ws.files, ws.jaStates), [ws.files, ws.jaStates]);
   const changedDirs = useMemo(() => new Set([...ws.changedFiles.keys()].flatMap(dirsOf)), [ws.changedFiles]);
   const allDirs = useMemo(() => [...new Set(base.flatMap(dirsOf))], [base]);
   /** 絞っている間の、フォルダの開け閉め（絞りを変えたら、全部開き直す） */
@@ -236,7 +215,6 @@ export function FileTree({ current }: { current: string | null }) {
 
   const s: Shared = {
     current,
-    dirCounts,
     changedDirs,
     open: narrowed ? narrowOpen : open,
     toggle: (p) =>

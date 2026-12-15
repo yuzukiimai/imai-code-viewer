@@ -135,7 +135,6 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 .tree-file > .tree-row:hover, .tree-file > .tree-row.current { background: none; }
 .read-check { flex: none; margin: 0 10px 0 4px; cursor: pointer; accent-color: var(--green); }
 .tree-row.read .name { text-decoration: line-through; }
-.tree-row .ja-count { color: var(--cyan); font-size: var(--fs-sm); }
 .tree-row .ja-mark.stale { color: var(--orange); }
 .tree-row .ja-mark.pending { color: var(--sub); }
 .tree-row .ja-mark.error { color: var(--red); }
