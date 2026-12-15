@@ -42,6 +42,14 @@ const depth = () => Number((history.state as { icv?: unknown } | null)?.icv) || 
 /** 戻っても、このアプリの中に居られるか（最初に開いたページでは false） */
 export const canGoBack = () => depth() > 0;
 
+/** 戻る・進むを最初からにする。今の画面を「最初に開いたページ」として積み直す。
+ * ブラウザの履歴そのものは消せないので、アプリの戻る（ボタン・⌥H・マウス）が、ここより前へ戻らないようにする。
+ * 積み直すと、進む先も消える（ブラウザの決まり） */
+export function resetHistory() {
+  history.pushState({ icv: 0 }, "", location.pathname + location.search);
+  listeners.forEach((f) => f());
+}
+
 export function navigate(r: Route, opts: { replace?: boolean } = {}) {
   const url = routeUrl(r);
   if (url === location.pathname + location.search) {

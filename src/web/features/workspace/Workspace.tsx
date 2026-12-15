@@ -13,7 +13,7 @@ import { focusCard } from "../../lib/focus-card.ts";
 import { getLastWord, openSearch, REVEAL_DIR_EVENT, seedText, selectedText } from "../../lib/handoff.ts";
 import { useStored } from "../../lib/stored.ts";
 import { buildTermIndex } from "../../lib/term-links.ts";
-import { canGoBack, navigate, type Route } from "../../app/route.ts";
+import { canGoBack, navigate, resetHistory, type Route } from "../../app/route.ts";
 import { MOD } from "../../lib/platform.ts";
 import { BranchMenu } from "../changes/BranchMenu.tsx";
 import { ChangesPanel } from "../changes/ChangesPanel.tsx";
@@ -300,6 +300,9 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             </button>
             <button class="icon-btn" onClick={() => history.forward()} title="進む（⌥L・マウスの進むボタン）" aria-label="進む">
               ›
+            </button>
+            <button class="icon-btn" onClick={resetHistory} title="戻る・進むの履歴をリセットする（今の画面から始める）" aria-label="戻る・進むをリセット">
+              ↺
             </button>
           </span>
           <button class="icon-btn" aria-pressed={!sideHidden} onClick={() => setSideHidden(!sideHidden)} title={`左の欄を${sideHidden ? "出す" : "隠す"}（${MOD}B）`}>
