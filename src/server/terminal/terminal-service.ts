@@ -71,10 +71,9 @@ export function createTerminalService(opts: { shell?: string; args?: string[] } 
         cwd,
         env: { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor" } as Record<string, string>,
       });
-      // 名前はシェルの名前（zsh・zsh 2 …）
+      // 名前はシェルの名前（zsh など。番号は付けない）
       const name = shell.split(/[\\/]/).at(-1)!.replace(/\.exe$/i, "");
-      const n = [...sessions.values()].filter((s) => s.project === project).length + 1;
-      const s: Session = { id: randomUUID(), project, cwd, title: n > 1 ? `${name} ${n}` : name, pty: p, buf: "" };
+      const s: Session = { id: randomUUID(), project, cwd, title: name, pty: p, buf: "" };
       p.onData((d) => {
         s.buf = (s.buf + d).slice(-BUF_MAX);
         // 閉じた後に届いた出力は流さない

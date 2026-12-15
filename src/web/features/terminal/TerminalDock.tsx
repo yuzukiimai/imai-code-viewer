@@ -1,7 +1,7 @@
 // 画面の下の欄のターミナル（本物のシェル。サーバーの terminal/terminal-service.ts）。
 // - ⌘J（Ctrl+J）・⌃`・上の帯の「ターミナル」で出す・隠す。初めて出すと 1 つ開く。タブの名前はシェルの名前（zsh など）
 // - タブ（グループ）ごとに、横に分けて並べられる（◫ で今のタブに足す）。＋ で新しいタブ
-// - 名前は出さない（利用者が決めた）。タブは 2 つ以上のときだけ、番号で出す
+// - タブの名前はシェルの名前だけ（zsh。いくつ開いても番号は付けない。利用者が決めた）。分けた欄には名前を出さない
 // - 欄（ペイン）ごとの右上の × で、その欄を閉じる（シェルも終わる）。タブの × はタブの中の全部
 // - 隠しても、画面を読み込み直しても、シェルは動いたまま。出すとつなぎ直し、それまでの出力も出す
 // - 上の縁をドラッグで高さを変える（ダブルクリックで元の高さ）
@@ -144,9 +144,9 @@ export function TerminalDock({ onHide }: { onHide: () => void }) {
       <div class="term-resize" onPointerDown={startResize} onDblClick={() => setHeight(H_DEFAULT)} title="ドラッグで高さを変える（ダブルクリックで元の高さ）" />
       <div class="term-bar">
         <div class="term-tabs" role="tablist">
-          {groups.length > 1 && groups.map((g, i) => (
+          {groups.map((g, i) => (
             <div key={g[0]} role="tab" aria-selected={i === activeGroup} class="term-tab" title={byId.get(g[0]!)?.cwd} onClick={() => setActive(g.at(-1)!)}>
-              <span>{i + 1}</span>
+              <span>{byId.get(g[0]!)?.title ?? "…"}</span>
               <button class="ptab-x" aria-label="閉じる" title={g.length > 1 ? "このタブのターミナルを全部閉じる（シェルも終わる）" : "閉じる（シェルも終わる）"} onClick={(e) => (e.stopPropagation(), close(g))}>
                 ×
               </button>
