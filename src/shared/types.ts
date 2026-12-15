@@ -415,7 +415,9 @@ export type ConvertState = {
 
 /** フォルダのデータを消す前に見せる、消えるものの数 */
 export type ProjectDataSummary = {
+  id: string;
   name: string;
+  /** 見ているフォルダの場所。一覧から外したフォルダは分からないので、空 */
   root: string;
   threads: number;
   notes: number;

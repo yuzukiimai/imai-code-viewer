@@ -91,6 +91,8 @@ export const api = {
   openProject: (path: string) => request<{ project: ProjectInfo }>("POST", "/api/projects", { path }).then((r) => r.project),
   forgetProject: (id: string) => request("DELETE", `/api/projects/${q(id)}`),
   projectData: (id: string) => request<ProjectDataSummary>("GET", `/api/projects/${q(id)}/data`),
+  orphanData: () => request<{ orphans: ProjectDataSummary[] }>("GET", "/api/orphan-data").then((r) => r.orphans),
+  purgeOrphan: (id: string) => request<{ ok: true; warnings: string[] }>("DELETE", `/api/orphan-data/${q(id)}`),
   purgeProject: (id: string) => request<{ ok: true; warnings: string[] }>("DELETE", `/api/projects/${q(id)}/data`),
   project: (id: string) => request<{ project: ProjectInfo }>("GET", `/api/projects/${q(id)}`).then((r) => r.project),
   browse: (path?: string) => request<BrowseResult>("GET", `/api/browse${path ? `?path=${q(path)}` : ""}`),

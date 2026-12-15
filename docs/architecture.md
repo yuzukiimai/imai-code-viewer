@@ -82,7 +82,7 @@ test/
 ## データ
 
 アプリのフォルダの `data/`（`ICV_HOME` で替えられる）に置く。git では無視する（見ているフォルダのコードの訳や PR/MR のコメントが入るため、コミットしない）。アプリのフォルダを消すと、データも消える。
-フォルダを選ぶ画面の「データを消す」で、`projects/<id>/` と、そこから取り出した PR/MR・ブランチ（子のプロジェクトのデータと `worktrees/<id>/`。git worktree remove で片付ける）を消し、一覧からも外す（`checkouts/checkout-service.ts` の purgeProject）。
+フォルダを選ぶ画面の「データを消す」で、`projects/<id>/` と、そこから取り出した PR/MR・ブランチ（子のプロジェクトのデータと `worktrees/<id>/`。git worktree remove で片付ける）を消し、一覧からも外す（`checkouts/checkout-service.ts` の purgeProject）。一覧から外したフォルダのデータ（一覧に無い id のフォルダ）は orphans・purgeOrphan で数えて消す。
 アプリ自身のフォルダを開いているときは、ファイルの見張りから `data/` を外す（保存のたびに「ファイルが変わった」になって、読み直しが続くため）。
 
 ```

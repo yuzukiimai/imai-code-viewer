@@ -396,4 +396,49 @@ describe("フォルダのデータを全部消す", () => {
       rmSync(repos.work, { recursive: true, force: true });
     }
   });
+
+  test("外したフォルダのデータも、一覧に無いフォルダのデータとして消せる。取り出したブランチは元の git で片付ける", async () => {
+    const repos = makeRepos();
+    const env = makeApp();
+    const plain = makeFolder({ "a.ts": "export const a = 1;\n" });
+    const api = (m: string, p: string, b?: unknown) => call(env.app.handler, m, p, b);
+    try {
+      const data = join(env.dataHome, "fake-host.json");
+      writeFileSync(data, JSON.stringify(fakeData(repos.mainSha, repos.featSha)));
+      process.env.ICV_FAKE_HOST_DATA = data;
+      const id = (await api("POST", "/api/projects", { path: repos.clone })).body.project.id;
+      writeFileSync(join(env.dataHome, "projects", id, "profile.json"), JSON.stringify({ host: "github" }));
+      repos.g(repos.clone, "branch", "-f", "other", "origin/feat");
+      const child = await api("POST", `/api/projects/${id}/checkouts`, { kind: "branch", name: "other" });
+      assert.equal(child.status, 200, JSON.stringify(child.body));
+      const pid = (await api("POST", "/api/projects", { path: plain })).body.project.id;
+      writeFileSync(join(env.dataHome, "projects", pid, "notes.json"), JSON.stringify([{}]));
+      assert.deepEqual((await api("GET", "/api/orphan-data")).body.orphans, []);
+
+      await api("DELETE", `/api/projects/${id}`);
+      await api("DELETE", `/api/projects/${pid}`);
+      const o = (await api("GET", "/api/orphan-data")).body.orphans as { id: string; name: string; notes: number; checkouts: number }[];
+      assert.deepEqual(o.map((x) => x.id).sort(), [id, pid].sort());
+      assert.equal(o.find((x) => x.id === pid)!.notes, 1);
+      assert.equal(o.find((x) => x.id === id)!.checkouts, 1);
+      assert.equal(o.find((x) => x.id === id)!.name, "repo");
+
+      assert.equal((await api("DELETE", "/api/orphan-data/..%2F..")).status, 404);
+      for (const x of [id, pid]) {
+        const r = await api("DELETE", `/api/orphan-data/${x}`);
+        assert.equal(r.status, 200, JSON.stringify(r.body));
+        assert.deepEqual(r.body.warnings, []);
+      }
+      assert.deepEqual((await api("GET", "/api/orphan-data")).body.orphans, []);
+      assert.ok(!existsSync(join(env.dataHome, "projects", pid)));
+      assert.ok(!existsSync(join(env.dataHome, "worktrees", id)));
+      assert.equal(repos.g(repos.clone, "worktree", "list").split("\n").length, 1);
+      assert.ok(existsSync(join(plain, "a.ts")));
+    } finally {
+      env.close();
+      rmSync(plain, { recursive: true, force: true });
+      rmSync(repos.origin, { recursive: true, force: true });
+      rmSync(repos.work, { recursive: true, force: true });
+    }
+  });
 });
