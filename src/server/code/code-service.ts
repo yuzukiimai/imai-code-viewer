@@ -3,7 +3,8 @@
 //   型の解析はしない。文字で見分けるだけなので、外れることがある
 // - 一度読んだファイルは覚えておき、ファイルが変わったら（filesChanged）そのファイルだけ読み直す
 // - 「このファイルは何か」は shared/syntax/outline.ts（JS・TS）と plain-outline.ts（それ以外）で作る
-import type { FeatureInfo, Handoff, FileSummary, UsedFile, UsedLib } from "../../shared/types.ts";
+import { walkFrom } from "./walk.ts";
+import type { FeatureInfo, Handoff, FileSummary, UsedFile, UsedLib, WalkResult } from "../../shared/types.ts";
 import { compileLayout } from "../../shared/layout.ts";
 import { isJsLike, outlineTs } from "../../shared/syntax/outline.ts";
 import { outlinePlain } from "../../shared/syntax/plain-outline.ts";
@@ -224,6 +225,18 @@ export function createCodeService({ files, profile }: { files: FileSource; profi
     /** つながり（関係図・機能の地図で使う） */
     graph: getGraph,
     /** ファイルの帯に出す「このファイルは何か」 */
+    /** 「たどる」: そのファイルから進める先（walk.ts） */
+    walk(path: string): WalkResult {
+      const g = getGraph();
+      return walkFrom(path, {
+        read,
+        summary: (p, t) => this.summary(p, t),
+        starts: this.features().filter((f) => f.kind === "start"),
+        readers: getReaders(),
+        impls: (p) => [...(g.impls.get(p) ?? [])].sort(),
+        has: (p) => files.has(p),
+      });
+    },
     summary(path: string, text: string): FileSummary {
       const g = getGraph();
       const by = [...(g.importers.get(path) ?? [])].sort();

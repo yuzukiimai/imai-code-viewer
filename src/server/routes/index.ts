@@ -54,6 +54,13 @@ export function registerRoutes(r: Router, ws: Workspace, registry: Registry, rul
     if ("error" in res) throw new HttpError(res.status, res.error);
     return { summary: p.code.summary(path, res.text) };
   });
+  // 「たどる」: そのファイルから進める先
+  r.get("/api/projects/:id/walk", ({ params, query }) => {
+    const p = ws.get(params.id!);
+    const path = query.get("path") ?? "";
+    if (!p.files.has(path)) throw new HttpError(404, "ファイルがありません");
+    return p.code.walk(path);
+  });
   // 機能の一覧（profile の features。ツリーを機能で絞る・読む順・変更が効くところ）
   r.get("/api/projects/:id/features", ({ params }) => ({ features: ws.get(params.id!).code.features() }));
   // 読み手: URL の一覧・テーブル・画面と、画面が呼ぶ URL（profile の readers。無ければ探す）

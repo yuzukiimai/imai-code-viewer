@@ -396,3 +396,49 @@ test("機能: 起動の入口が組み立てるファイルと、別のパッケ
   assert.deepEqual(f.order[0], { path: "web/src/features/users/list.ts", sec: "ここから読む（機能の入口）" });
   assert.deepEqual(f.calls, [{ method: "GET", url: "/api/users", file: "api/src/routes/users/handler.ts" }]);
 });
+
+test("たどる: 呼ぶ順（使っている行の順）に並べ、行き先の定義の行を出す。interface の実装（DI で渡るもの）へも進める。URL の登録・呼ぶ URL", () => {
+  const m: Record<string, string> = {
+    "package.json": JSON.stringify({ scripts: { start: "node api/index.ts" } }),
+    "api/index.ts": 'import { app } from "./app";\napp.listen();',
+    "api/app.ts": 'import { Hono } from "hono";\nimport users from "./routes/users";\nexport const app = new Hono().basePath("/api");\napp.route("/users", users);',
+    "api/routes/users.ts": [
+      'import { Hono } from "hono";',
+      'import { log } from "../lib/log";',
+      'import type { ListUsers } from "../services/list-users";',
+      'import { check } from "./check";',
+      "export const make = (s: ListUsers) =>",
+      '  new Hono().get("/", (c) => {',
+      "    check(c);",
+      "    log('x');",
+      "    return c.json(s.run());",
+      "  });",
+    ].join("\n"),
+    "api/routes/check.ts": "export function check(c: unknown) {}",
+    "api/lib/log.ts": "export const log = (s: string) => {};",
+    "api/services/list-users.ts": 'import type { UserRepo } from "../domain/user-repo";\n\nexport class ListUsers {\n  constructor(private repo: UserRepo) {}\n  run() { return this.repo.all(); }\n}',
+    "api/domain/user-repo.ts": "export interface UserRepo { all(): string[] }",
+    "api/infra/user-repo-db.ts": 'import type { UserRepo } from "../domain/user-repo";\n\nexport class UserRepoDb implements UserRepo { all() { return []; } }',
+    "web/api.ts": 'import { client } from "./client";\nexport const load = () =>\n  client.api.users.$get();',
+    "web/client.ts": "export const client: any = {};",
+  };
+  const code = createCodeService({ files: files(m), profile: () => ({}) });
+  const show = (p: string) => code.walk(p).nexts.map((n) => [n.at ?? null, n.how, n.path, n.line ?? null]);
+  assert.deepEqual(show("api/app.ts"), [[4, "URL を登録", "api/routes/users.ts", null]]);
+  // 呼ぶ順（check 7 行目 → ListUsers 5 行目より後ろではなく、使っている行の順）。道具（log）はたたむ
+  assert.deepEqual(show("api/routes/users.ts"), [
+    [5, "使う", "api/services/list-users.ts", 3],
+    [7, "使う", "api/routes/check.ts", 1],
+  ]);
+  assert.deepEqual(code.walk("api/routes/users.ts").more.map((n) => [n.how, n.path]), [["道具", "api/lib/log.ts"]]);
+  // interface を使う所から、DI で渡る実装へ直に進める
+  assert.deepEqual(show("api/services/list-users.ts"), [
+    [4, "約束（interface）", "api/domain/user-repo.ts", 1],
+    [4, "DI で渡る実装", "api/infra/user-repo-db.ts", 3],
+  ]);
+  // interface からは実装へ
+  assert.deepEqual(show("api/domain/user-repo.ts"), [[null, "実装", "api/infra/user-repo-db.ts", 3]]);
+  // 画面側の呼ぶ URL から、受けるファイルへ（使っている行も）
+  const web = code.walk("web/api.ts").nexts.find((n) => n.how === "URL を呼ぶ");
+  assert.deepEqual(web && [web.at, web.path, web.label], [3, "api/routes/users.ts", "GET /api/users"]);
+});

@@ -1,24 +1,34 @@
 // 左の欄の「たどる」: コードの入口（起動の入口）から、1 つずつ先へ進んで読む。
 // - はじめに入口（index.ts・main.tsx など）を選ぶ
-// - 今のファイルから進める先を出す: 登録する URL・画面 → 呼ぶ URL → 値として使うファイル（import の行の順）→ interface の実装。型だけ・道具はたたむ
-// - 選ぶとそのファイルを開き、通った道（たどった段）に積む。前の段を押すと戻れる（その先は、別の所へ進んだときに消える）
+// - 今のファイルから進める先を、呼ぶ順（使っている行の順）に出す（サーバーの code/walk.ts）。
+//   「12 行目」を押すと今のファイルのその行へ。進むと行き先の定義の行を開く。型だけ・道具はたたむ
+// - たどった道は木で覚える（分かれ道で別の先へ進むと枝が増える）。段を押すとその段へ戻る
+// - 「次の分かれ道へ」: 今の段から根の方へさかのぼり、まだ行っていない先のある段から、その先へ進む
+// - 先へ進むと、離れたファイルに「読んだ」の印を付ける
+// - 「Claude に道案内」: たどった道と進める先を渡し、このファイルの役目と、次に読むものを聞く（今のファイルへの質問になる）
 // - 道はプロジェクトごとにブラウザに覚える
 import { useEffect, useState } from "preact/hooks";
-import type { FileSummary } from "../../../shared/types.ts";
+import type { WalkNext, WalkResult } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
+import { focusCard } from "../../lib/focus-card.ts";
 import { useStored } from "../../lib/stored.ts";
 import { FileIcon } from "../files/FileIcon.tsx";
+import { useJobModel } from "../learn/ModelSelect.tsx";
 import { useWorkspace } from "../workspace/context.ts";
-import { nextSteps, type Next } from "./next-steps.ts";
 
-type Step = { path: string; via?: string };
-type Walk = { steps: Step[]; at: number };
+/** 道の段。parent: 前の段（根は null） */
+type Node = { path: string; via?: string; parent: number | null };
+type Walk = { nodes: Node[]; at: number };
 
-const EMPTY: Walk = { steps: [], at: 0 };
+const EMPTY: Walk = { nodes: [], at: 0 };
 const read = (raw: string | null): Walk => {
   try {
-    const v = JSON.parse(raw ?? "") as Walk;
-    return Array.isArray(v?.steps) ? { steps: v.steps.filter((s) => typeof s?.path === "string"), at: Math.max(0, Math.min(Number(v.at) || 0, v.steps.length - 1)) } : EMPTY;
+    const v = JSON.parse(raw ?? "") as Walk & { steps?: { path: string; via?: string }[] };
+    // 前の形（1 本の列）も読む
+    if (Array.isArray(v?.steps)) return { nodes: v.steps.map((s, i) => ({ path: s.path, via: s.via, parent: i ? i - 1 : null })), at: Math.max(0, Math.min(Number(v.at) || 0, v.steps.length - 1)) };
+    if (!Array.isArray(v?.nodes)) return EMPTY;
+    const nodes = v.nodes.filter((n) => typeof n?.path === "string");
+    return { nodes, at: Math.max(0, Math.min(Number(v.at) || 0, nodes.length - 1)) };
   } catch {
     return EMPTY;
   }
@@ -26,18 +36,37 @@ const read = (raw: string | null): Walk => {
 
 const base = (p: string) => p.split("/").at(-1) ?? p;
 
+/** 進める先の覚え（プロジェクトとファイルごと。ファイルが変わったら捨てる） */
+const cache = new Map<string, WalkResult>();
+let cacheVersion = -1;
+
 export function WalkPanel({ current }: { current: string | null }) {
   const ws = useWorkspace();
   const [walk, setWalk] = useStored<Walk>(`icv.walk.${ws.id}`, read, (v) => JSON.stringify(v));
-  const here = walk.steps[walk.at]?.path ?? null;
-  const [sum, setSum] = useState<FileSummary | null>(null);
+  const [model] = useJobModel();
+  const node = walk.nodes[walk.at];
+  const here = node?.path ?? null;
+  const [res, setRes] = useState<WalkResult | null>(null);
   const [showMore, setShowMore] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [asking, setAsking] = useState(false);
+
+  if (cacheVersion !== ws.filesVersion) (cache.clear(), (cacheVersion = ws.filesVersion));
+  const load = async (p: string): Promise<WalkResult> => {
+    const k = `${ws.id}|${p}`;
+    const hit = cache.get(k);
+    if (hit) return hit;
+    const r = await api.walk(ws.id, p);
+    cache.set(k, r);
+    return r;
+  };
 
   useEffect(() => {
-    setSum(null);
+    setRes(null);
+    setMsg("");
     if (!here) return;
     let alive = true;
-    api.fileSummary(ws.id, here).then((s) => alive && setSum(s), () => alive && setSum(null));
+    load(here).then((r) => alive && setRes(r), (e) => alive && setMsg((e as Error).message));
     return () => {
       alive = false;
     };
@@ -45,49 +74,106 @@ export function WalkPanel({ current }: { current: string | null }) {
 
   const starts = (ws.featureList ?? []).filter((f) => f.kind === "start");
   const open = (p: string, line?: number) => ws.openFile(p, line ? { start: line, end: line } : null);
-  /** 今の段の先へ進む（今の段より先の道は捨てる） */
-  const go = (n: Next) => {
-    const steps = [...walk.steps.slice(0, walk.at + 1), { path: n.path, via: n.how }];
-    setWalk({ steps, at: steps.length - 1 });
+  /** 離れるファイルに読んだ印 */
+  const markRead = (p: string | null) => {
+    if (p && !ws.reads[p]) api.setRead(ws.id, p, true).catch(() => {});
+  };
+  const childrenOf = (i: number) => walk.nodes.map((n, j) => ({ n, j })).filter((x) => x.n.parent === i);
+  /** 段 from から n へ進む（もう同じ先へ行っていれば、その段へ戻るだけ） */
+  const goFrom = (from: number, n: WalkNext) => {
+    markRead(walk.nodes[from]?.path ?? null);
+    const old = childrenOf(from).find((x) => x.n.path === n.path);
+    if (old) {
+      setWalk({ ...walk, at: old.j });
+    } else {
+      const nodes = [...walk.nodes, { path: n.path, via: n.label ? `${n.how}（${n.label}）` : n.how, parent: from }];
+      setWalk({ nodes, at: nodes.length - 1 });
+    }
     open(n.path, n.line);
   };
-  const begin = (p: string) => (setWalk({ steps: [{ path: p, via: "入口" }], at: 0 }), open(p));
-  const jump = (i: number) => (setWalk({ ...walk, at: i }), open(walk.steps[i]!.path));
+  const begin = (p: string) => (setWalk({ nodes: [{ path: p, via: "入口", parent: null }], at: 0 }), open(p));
+  const jump = (i: number) => (setWalk({ ...walk, at: i }), open(walk.nodes[i]!.path));
+  const visited = new Set(walk.nodes.map((n) => n.path));
 
-  // ---- 進める先 ----
-  const { nexts, more } = here ? nextSteps(here, { starts, readers: ws.readers, sum, has: (p) => ws.fileSet.has(p) }) : { nexts: [], more: [] };
+  /** 今の段から根の方へさかのぼり、まだ行っていない先へ */
+  const nextBranch = async () => {
+    setMsg("");
+    for (let i: number | null = walk.at; i !== null; i = walk.nodes[i]!.parent) {
+      const r = await load(walk.nodes[i]!.path).catch(() => null);
+      const n = r?.nexts.find((x) => !visited.has(x.path));
+      if (n) return goFrom(i, n);
+    }
+    setMsg("まだ行っていない分かれ道はありません。");
+  };
 
-  const row = (n: Next, i: number) => {
-    const visited = walk.steps.some((s) => s.path === n.path);
+  /** Claude に道案内を頼む（今のファイルへの質問） */
+  const askGuide = async () => {
+    if (!here || !res) return;
+    setAsking(true);
+    const trail: string[] = [];
+    for (let i: number | null = walk.at; i !== null; i = walk.nodes[i]!.parent) trail.unshift(walk.nodes[i]!.path);
+    const q = [
+      "コードを入口から 1 つずつたどって読んでいます。",
+      "",
+      "たどってきた道:",
+      ...trail.map((p, i) => `${i + 1}. ${p}${p === here ? "（今ここ）" : ""}`),
+      "",
+      "ここから進める先（呼ぶ順）:",
+      ...res.nexts.map((n) => `- ${n.how}: ${n.path}${n.label ? `（${n.label}）` : ""}${n.at ? `・${n.at} 行目で使う` : ""}`),
+      "",
+      "1. このファイルが、たどってきた流れの中で何をしているかを、短く説明してください。",
+      "2. 次に読むとよいものを、理由と一緒に 1〜3 個おすすめしてください（進める先から選ぶ）。",
+    ].join("\n");
+    try {
+      const t = await api.ask(ws.id, { question: q, path: here, ...(model ? { model } : {}) });
+      focusCard(t.id);
+    } catch (e) {
+      setMsg(`頼めませんでした: ${(e as Error).message}`);
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  const row = (n: WalkNext, i: number) => {
+    const went = visited.has(n.path);
     const layer = ws.layout.layerOf(n.path);
     return (
-      <button key={`${n.how}:${n.path}:${i}`} class={`walk-next ${visited ? "visited" : ""}`} title={`${n.path}${visited ? "（もう通った）" : ""}`} onClick={() => go(n)}>
-        <span class="walk-how">{n.how}</span>
-        <FileIcon path={n.path} />
-        <span class="walk-name">
-          {base(n.path)}
-          {n.label && <small class="sub"> {n.label}</small>}
-        </span>
-        {layer?.arch && <span class={`flayertag ${layer.color}`}>{layer.arch.replace(/ 層$/, "")}</span>}
-      </button>
+      <div key={`${n.how}:${n.path}:${i}`} class={`walk-next ${went ? "visited" : ""}`}>
+        <button class="walk-go" title={`${n.path}${n.line ? `（${n.line} 行目を開く）` : ""}${went ? "・もう通った" : ""}`} onClick={() => goFrom(walk.at, n)}>
+          <span class="walk-how">{n.how}</span>
+          <FileIcon path={n.path} />
+          <span class="walk-name">
+            {base(n.path)}
+            {n.label && <small class="sub"> {n.label}</small>}
+          </span>
+          {layer?.arch && <span class={`flayertag ${layer.color}`}>{layer.arch.replace(/ 層$/, "")}</span>}
+        </button>
+        {n.at && here && (
+          <button class="link walk-at" title="今のファイルで使っている行へ" onClick={() => open(here, n.at)}>
+            {n.at}行目
+          </button>
+        )}
+      </div>
     );
   };
 
-  if (!walk.steps.length)
+  if (!walk.nodes.length)
     return (
       <div class="walk">
         <p class="walk-lead">コードの入口から、1 つずつ先へ進んで読みます。どこから始めますか？</p>
         {!ws.featureList && <p class="sub">入口を探しています…</p>}
         {ws.featureList && !starts.length && <p class="sub">起動の入口（package.json の scripts・Dockerfile など）が見つかりませんでした。下から、今開いているファイルで始められます。</p>}
         {starts.map((f) => (
-          <button key={f.id} class="walk-next" title={f.start?.hows.map((h) => h.label).join("\n")} onClick={() => begin(f.name)}>
-            <span class="walk-how">入口</span>
-            <FileIcon path={f.name} />
-            <span class="walk-name">
-              {f.name}
-              {f.start?.hows[0] && <small class="sub"> {f.start.hows[0].label}</small>}
-            </span>
-          </button>
+          <div key={f.id} class="walk-next">
+            <button class="walk-go" title={f.start?.hows.map((h) => h.label).join("\n")} onClick={() => begin(f.name)}>
+              <span class="walk-how">入口</span>
+              <FileIcon path={f.name} />
+              <span class="walk-name">
+                {f.name}
+                {f.start?.hows[0] && <small class="sub"> {f.start.hows[0].label}</small>}
+              </span>
+            </button>
+          </div>
         ))}
         {current && (
           <button class="link walk-here" onClick={() => begin(current)}>
@@ -97,48 +183,82 @@ export function WalkPanel({ current }: { current: string | null }) {
       </div>
     );
 
+  // 道の木（深さ優先の順に、字下げして並べる）
+  const tree: { i: number; depth: number }[] = [];
+  const visit = (i: number, depth: number) => {
+    tree.push({ i, depth });
+    for (const c of childrenOf(i)) visit(c.j, depth + 1);
+  };
+  walk.nodes.forEach((n, i) => n.parent === null && visit(i, 0));
+  const onPath = new Set<number>();
+  for (let i: number | null = walk.at; i !== null; i = walk.nodes[i]!.parent) onPath.add(i);
+  const left = (i: number) => {
+    const r = cache.get(`${ws.id}|${walk.nodes[i]!.path}`);
+    return r ? r.nexts.filter((x) => !visited.has(x.path)).length : null;
+  };
+
   return (
     <div class="walk">
       <div class="walk-head">
         <b>たどった道</b>
         <span class="spacer" />
-        <button class="link" disabled={walk.at === 0} onClick={() => jump(walk.at - 1)} title="1 つ前の段へ戻る">
+        <button class="link" disabled={node?.parent == null} onClick={() => node?.parent != null && jump(node.parent)} title="1 つ前の段へ戻る">
           ← 戻る
+        </button>
+        <button class="link" onClick={nextBranch} title="まだ行っていない先のある段まで戻って、その先へ進む">
+          次の分かれ道へ
         </button>
         <button class="link" onClick={() => setWalk(EMPTY)} title="道を消して、入口を選び直す">
           最初から
         </button>
       </div>
       <ol class="walk-trail">
-        {walk.steps.map((s, i) => (
-          <li key={i} class={`${i === walk.at ? "on" : ""} ${i > walk.at ? "ahead" : ""}`}>
-            <button class="link" title={s.path} onClick={() => jump(i)}>
-              <span class="walk-step">{i + 1}</span>
-              <FileIcon path={s.path} />
-              {base(s.path)}
-            </button>
-            {s.via && i > 0 && <small class="sub"> {s.via}</small>}
-          </li>
-        ))}
+        {tree.map(({ i, depth }) => {
+          const n = walk.nodes[i]!;
+          const rest = left(i);
+          return (
+            <li key={i} class={`${i === walk.at ? "on" : ""} ${onPath.has(i) ? "path" : ""}`} style={{ paddingLeft: `${depth * 12}px` }}>
+              <input
+                type="checkbox"
+                class="read-check"
+                checked={!!ws.reads[n.path]}
+                title={ws.reads[n.path] ? "読んだ印を外す" : "読んだ印を付ける"}
+                onChange={(e) => api.setRead(ws.id, n.path, e.currentTarget.checked).catch(() => {})}
+              />
+              <button class={`link ${ws.reads[n.path] ? "read" : ""}`} title={`${n.path}${n.via ? `\n${n.via}` : ""}`} onClick={() => jump(i)}>
+                <FileIcon path={n.path} />
+                {base(n.path)}
+              </button>
+              {rest ? <small class="walk-left" title="まだ行っていない進める先">残り {rest}</small> : null}
+            </li>
+          );
+        })}
       </ol>
       {current && current !== here && (
         <p class="walk-off">
           <small class="sub">開いているのは {base(current)}（道の外）。</small>{" "}
-          <button class="link" onClick={() => go({ path: current, how: "自分で開いた", label: "" })}>
+          <button class="link" onClick={() => goFrom(walk.at, { path: current, how: "自分で開いた", label: "" })}>
             ここから続ける
           </button>
         </p>
       )}
-      <p class="tree-sec">{here ? `${base(here)} から進む先` : ""}</p>
-      {here && !sum && <p class="sub">読んでいます…</p>}
-      {sum && !nexts.length && <p class="sub">ここから先へ進むファイルはありません（行き止まり）。「← 戻る」でほかの道へ。</p>}
-      {nexts.map(row)}
-      {more.length > 0 && (
+      <div class="walk-sec">
+        <span class="tree-sec">{here ? `${base(here)} から進む先（呼ぶ順）` : ""}</span>
+        <span class="spacer" />
+        <button class="link" disabled={!res || asking} onClick={askGuide} title="たどった道と進める先を渡して、このファイルの役目と、次に読むものを Claude に聞く（このファイルへの質問になる）">
+          {asking ? "頼んでいます…" : "Claude に道案内"}
+        </button>
+      </div>
+      {msg && <p class="sub">{msg}</p>}
+      {here && !res && !msg && <p class="sub">読んでいます…</p>}
+      {res && !res.nexts.length && <p class="sub">ここから先へ進むファイルはありません（行き止まり）。「次の分かれ道へ」でほかの道へ。</p>}
+      {res?.nexts.map(row)}
+      {res && res.more.length > 0 && (
         <>
           <button class="link walk-more" onClick={() => setShowMore(!showMore)}>
-            {showMore ? "▾" : "▸"} 型だけ・道具（{more.length}）
+            {showMore ? "▾" : "▸"} 型だけ・道具（{res.more.length}）
           </button>
-          {showMore && more.map(row)}
+          {showMore && res.more.map(row)}
         </>
       )}
     </div>

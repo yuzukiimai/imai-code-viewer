@@ -2,6 +2,7 @@
 import type { Layout } from "../../shared/layout.ts";
 import type {
   ClaudeUsage,
+  WalkResult,
   BlameInfo,
   EntryPaths,
   FeatureInfo,
@@ -189,6 +190,7 @@ export const api = {
   readers: (id: string) => request<ReadersResult>("GET", `/api/projects/${q(id)}/readers`),
   entryPaths: (id: string, path: string) => request<EntryPaths>("GET", `/api/projects/${q(id)}/entry-paths?path=${q(path)}`),
   layout: (id: string) => request<{ layout: Layout }>("GET", `/api/projects/${q(id)}/layout`).then((r) => r.layout),
+  walk: (id: string, path: string) => request<WalkResult>("GET", `/api/projects/${q(id)}/walk?path=${q(path)}`),
   fileSummary: (id: string, path: string) => request<{ summary: FileSummary }>("GET", `/api/projects/${q(id)}/file-summary?path=${q(path)}`).then((r) => r.summary),
   related: (id: string, path: string) => request<RelatedDocs>("GET", `/api/projects/${q(id)}/related?path=${q(path)}`),
   symbols: (id: string, query: string) => request<SymbolResult>("GET", `/api/projects/${q(id)}/nav/symbols?q=${q(query)}`),

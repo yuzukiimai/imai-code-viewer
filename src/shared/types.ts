@@ -598,6 +598,9 @@ export type MapData = {
 };
 
 /** 入口のファイルを動かすもの（package.json の scripts・Dockerfile の CMD など）と、その書いてある場所 */
+/** 「たどる」の進める先。at: 今のファイルで使っている行。line: 行き先の定義の行 */
+export type WalkNext = { path: string; how: string; label: string; at?: number; line?: number };
+export type WalkResult = { nexts: WalkNext[]; more: WalkNext[] };
 export type EntryHow = { label: string; file: string; line: number };
 /** 入口（起動の入口、または profile の entries に合うファイル） */
 export type EntryInfo = { path: string; kind: string; kindLabel: string; hows: EntryHow[] };
