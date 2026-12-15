@@ -1,8 +1,8 @@
 // 画面の下の欄のターミナル（本物のシェル。サーバーの terminal/terminal-service.ts）。
 // - ⌘J（Ctrl+J）・⌃`・上の帯の「ターミナル」で出す・隠す。初めて出すと 1 つ開く。タブの名前はシェルの名前（zsh など）
-// - タブ（グループ）ごとに、横に分けて並べられる（◫ で今のタブに足す。▢ で分けるのをやめ、1 つずつのタブに戻す）。＋ で新しいタブ
+// - タブ（グループ）ごとに、横に分けて並べられる（◫ で今のタブに足す）。＋ で新しいタブ
 // - 名前は出さない（利用者が決めた）。タブは 2 つ以上のときだけ、番号で出す
-// - 帯の × は、選んでいるターミナル（分けているときは、押して選んだ欄）を閉じる。タブの × はタブの中の全部（シェルも終わる）
+// - 欄（ペイン）ごとの右上の × で、その欄を閉じる（シェルも終わる）。タブの × はタブの中の全部
 // - 隠しても、画面を読み込み直しても、シェルは動いたまま。出すとつなぎ直し、それまでの出力も出す
 // - 上の縁をドラッグで高さを変える（ダブルクリックで元の高さ）
 // - 描くのは xterm.js。字は Hack Nerd Font（無ければふだんの等幅）。大きさは欄に合わせ、変わったらサーバーにも伝える
@@ -96,12 +96,6 @@ export function TerminalDock({ onHide }: { onHide: () => void }) {
     addEventListener("pointerup", up);
   };
 
-  /** 分けるのをやめる: 今のタブの中のターミナルを、1 つずつのタブにする（シェルはそのまま） */
-  const unsplit = () => {
-    if (activeGroup < 0) return;
-    setGroups(groups.flatMap((g, i) => (i === activeGroup ? g.map((id) => [id]) : [g])));
-  };
-  const curGroup = activeGroup >= 0 ? groups[activeGroup]! : [];
 
   return (
     <section class="term-dock" style={{ height: `${height}px` }}>
@@ -123,38 +117,42 @@ export function TerminalDock({ onHide }: { onHide: () => void }) {
         <button class="icon-btn" title="今のタブを横に分けて、ターミナルをもう 1 つ開く" aria-label="横に分ける" disabled={activeGroup < 0} onClick={() => openNew(true)}>
           ◫
         </button>
-        {curGroup.length > 1 && (
-          <button class="icon-btn" title="分けるのをやめる（並べていたターミナルを、1 つずつのタブにする。シェルはそのまま）" aria-label="分けるのをやめる" onClick={unsplit}>
-            ▢
-          </button>
-        )}
         <span class="spacer" />
         {err && <small class="error">{err}</small>}
-        <button class="icon-btn" title={curGroup.length > 1 ? "選んでいる欄のターミナルを閉じる（シェルも終わる）" : "このターミナルを閉じる（シェルも終わる）"} aria-label="ターミナルを閉じる" disabled={!byId.has(active)} onClick={() => close([active])}>
-          ×
-        </button>
+
         <button class="icon-btn" title="隠す（シェルは動いたまま。⌘J）" aria-label="ターミナルを隠す" onClick={onHide}>
           ▾
         </button>
       </div>
       <div class="term-body">
-        {groups.map((g, i) => (
-          <div key={g[0]} class="term-group" hidden={i !== activeGroup}>
-            {g.map((id) => {
-              const t = byId.get(id);
-              return t ? <TermView key={id} t={t} shown={i === activeGroup} focused={id === active} split={g.length > 1} onFocus={() => setActive(id)} /> : null;
-            })}
-          </div>
-        ))}
+        {/* 全部を 1 つの入れ物に並べ、場所（左端と幅）だけ変える。タブや欄の出入りで作り直さない（出力・状態を残す） */}
+        {(list ?? []).map((t) => {
+          const gi = groups.findIndex((g) => g.includes(t.id));
+          const g = groups[gi] ?? [t.id];
+          const k = g.indexOf(t.id);
+          return (
+            <TermView
+              key={t.id}
+              t={t}
+              shown={gi === activeGroup}
+              focused={t.id === active}
+              split={g.length > 1}
+              after={k > 0}
+              place={{ left: `${(k * 100) / g.length}%`, width: `${100 / g.length}%` }}
+              onFocus={() => setActive(t.id)}
+              onClose={() => close([t.id])}
+            />
+          );
+        })}
       </div>
     </section>
   );
 }
 
-type ViewProps = { t: TerminalInfo; shown: boolean; focused: boolean; split: boolean; onFocus: () => void };
+type ViewProps = { t: TerminalInfo; shown: boolean; focused: boolean; split: boolean; after: boolean; place: { left: string; width: string }; onFocus: () => void; onClose: () => void };
 
 /** 1 つのターミナル。切り替えても消さずに隠す（出力と状態を残す） */
-function TermView({ t, shown, focused, split, onFocus }: ViewProps) {
+function TermView({ t, shown, focused, split, after, place, onFocus, onClose }: ViewProps) {
   const box = useRef<HTMLDivElement>(null);
   const termRef = useRef<{ term: Terminal; fit: FitAddon } | null>(null);
   const [ended, setEnded] = useState<number | undefined>(t.exited);
@@ -268,9 +266,12 @@ function TermView({ t, shown, focused, split, onFocus }: ViewProps) {
   }, [shown, focused]);
 
   return (
-    <div class={`term-view ${split && focused ? "focused" : ""}`} onPointerDown={onFocus}>
+    <div class={`term-view ${split && focused ? "focused" : ""} ${after ? "after" : ""}`} hidden={!shown} style={place} onPointerDown={onFocus}>
+      <button class="term-close" aria-label="閉じる" title="このターミナルを閉じる（シェルも終わる）" onPointerDown={(e) => e.stopPropagation()} onClick={onClose}>
+        ×
+      </button>
       <div class="term-xterm" ref={box} />
-      {ended !== undefined && <p class="term-ended sub">シェルが終わりました（終了コード {ended}）。帯の × で閉じるか、＋ で新しく開いてください。</p>}
+      {ended !== undefined && <p class="term-ended sub">シェルが終わりました（終了コード {ended}）。右上の × で閉じるか、＋ で新しく開いてください。</p>}
     </div>
   );
 }
