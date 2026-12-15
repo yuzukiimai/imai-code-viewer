@@ -17,6 +17,7 @@
 // - 比べる元から変わったファイルは、足した行を緑、消した行を赤で（その場所に）出す。PR/MR のコメントも行の下に出す（features/changes/）
 // - 消したファイルは、変わる前の中身を全部赤で出す（質問・メモは付けられない）
 // - 変わった JS・TS のファイルは、上に「何が変わったか」（関数・型などの名前の単位）を出す
+import { sameRouteListeners } from "../../app/route.ts";
 import { MDSIDE_EVENT } from "../workspace/panes.ts";
 import { focusCard } from "../../lib/focus-card.ts";
 import { Fragment } from "preact";
@@ -105,6 +106,8 @@ export function CodeView({
   const [findFocus, setFindFocus] = useState(0);
   /** クリックした名前。ファイルの中の同じ名前を光らせる */
   const [sameName, setSameName] = useState<string | null>(null);
+  const sameNameRef = useRef(sameName);
+  sameNameRef.current = sameName;
   const [jaView, setJaView] = useJaView(path);
   const showJa = jaView && !preview && !deleted;
   // 日本語訳は、JS・TS 以外のファイルではホバーにも出すので、訳を出していなくても読む
@@ -133,14 +136,32 @@ export function CodeView({
     setMarkState(r);
   };
   useEffect(() => setMarkState(navMarks.get(path) ?? null), [path]);
+  /** 同じ行へもう一度移ったとき（URL が変わらない）にも、印を付け直して光らせるための数 */
+  const [navAgain, setNavAgain] = useState(0);
   useEffect(() => {
     if (navLines) setMark(navLines);
-  }, [navLines?.start, navLines?.end, path]);
+  }, [navLines?.start, navLines?.end, path, navAgain]);
+  const navLinesRef = useRef(navLines);
+  navLinesRef.current = navLines;
+  useEffect(() => {
+    const again = () => navLinesRef.current && setNavAgain((n) => n + 1);
+    sameRouteListeners.add(again);
+    return () => void sameRouteListeners.delete(again);
+  }, []);
+  // Esc で印を消す。ただし、入力欄にいるときと、小窓（メニュー・検索の欄など）が開いているときは、そちらを閉じる Esc なので消さない。
+  // 小窓が Esc で先に閉じても分かるように、ほかより先（capture）に見る
   useEffect(() => {
     if (!mark) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMark(null);
-    addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const a = document.activeElement as HTMLElement | null;
+      if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return;
+      if (document.querySelector(".related-pop, .line-menu, .tab-menu, .keys-pop, .branch-pop, .map-menu, .find-bar, .hover-pop, dialog[open]")) return;
+      if (sameNameRef.current) return; // 光らせた名前を先に消す
+      setMark(null);
+    };
+    addEventListener("keydown", onKey, true);
+    return () => removeEventListener("keydown", onKey, true);
   }, [mark, path]);
   /** 帯「このファイル」の中身。import の行の色にも使う */
   const sum = useFileSummary(path, !deleted && text !== null);
@@ -413,7 +434,7 @@ export function CodeView({
     }
     rows[0]?.scrollIntoView({ block: "center" });
     for (const el of rows) el.animate?.([{ background: "#bd93f966" }, { background: "transparent" }], 1600);
-  }, [navLines?.start, navLines?.end, html.length, path]);
+  }, [navLines?.start, navLines?.end, html.length, path, navAgain]);
 
   // 日本語訳の区切り。訳が無ければ、全部の行を 1 つのまとまりにする
   const groups = useMemo(
