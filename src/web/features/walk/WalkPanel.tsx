@@ -9,6 +9,7 @@
 // - 機能でたどる: 「画面側」（ツリーの「機能で絞る」と同じ。選ぶとツリーも絞る）と「API 側」（routes/・services/・workers/ などのフォルダ。
 //   ツリーは絞らない）を切り替えて選ぶ。はじめに、その機能の入口から選べる。進める先は、機能の中のものを先に、
 //   機能の外のものはたたむ。「次の分かれ道へ」も機能の中を先に探す
+// - 起動の入口も、選んでいる側のパッケージ（package.json のあるフォルダ。その側の機能の入口があるもの）のものを出し、ほかはたたむ
 // - 道はプロジェクトごとにブラウザに覚える
 import { useEffect, useState } from "preact/hooks";
 import { START_SEC } from "../../../shared/feature-map.ts";
@@ -85,17 +86,27 @@ export function WalkPanel({ current }: { current: string | null }) {
   const [apiFeat, setApiFeat] = useStored<string>(`icv.walkApiFeature.${ws.id}`, (v) => v ?? "", String);
   const [apiList, setApiList] = useState<FeatureInfo[] | null>(null);
   useEffect(() => {
-    if (side !== "api") return;
+    // 起動の入口を側で分けるのにも使うので、はじめの画面では画面側でも読む
+    if (side !== "api" && walk.nodes.length) return;
     let alive = true;
     api.apiFeatures(ws.id).then((l) => alive && setApiList(l), () => alive && setApiList([]));
     return () => {
       alive = false;
     };
-  }, [side, ws.id, ws.filesVersion]);
+  }, [side, ws.id, ws.filesVersion, walk.nodes.length > 0]);
   const feat = side === "api" ? (apiList?.find((f) => f.id === apiFeat) ?? null) : ws.feature;
   const inFeat = (p: string) => !feat || feat.files.includes(p);
   const featStarts = feat ? feat.order.filter((o) => o.sec === START_SEC).map((o) => o.path) : [];
   const features = side === "api" ? (apiList ?? []) : (ws.featureList ?? []).filter((f) => f.kind === "feature" || f.kind === "screen");
+  // 起動の入口を、選んでいる側（画面側・API 側）のパッケージ（package.json のあるフォルダ）のものと、ほかに分ける
+  const pkgDirs = ws.files.filter((p) => /(^|\/)package\.json$/.test(p)).map((p) => p.slice(0, p.lastIndexOf("/") + 1)).sort((a, b) => b.length - a.length);
+  const pkgOf = (f: string) => pkgDirs.find((d) => f.startsWith(d)) ?? "";
+  const entryPkgs = (fs: { order: { path: string; sec: string }[] }[]) => new Set(fs.flatMap((f) => f.order.filter((o) => o.sec === START_SEC).map((o) => pkgOf(o.path))));
+  const sidePkgs = side === "api" ? entryPkgs(apiList ?? []) : entryPkgs((ws.featureList ?? []).filter((f) => f.kind === "feature" || f.kind === "screen"));
+  const onSide = (p: string) => !sidePkgs.size || sidePkgs.has(pkgOf(p));
+  const sideStarts = starts.filter((f) => onSide(f.name));
+  const otherStarts = starts.filter((f) => !onSide(f.name));
+  const [showOtherStarts, setShowOtherStarts] = useState(false);
   const pickFeat = (id: string) => (side === "api" ? setApiFeat(id) : ws.setFeature(id || null));
   const open = (p: string, line?: number) => ws.openFile(p, line ? { start: line, end: line } : null);
   /** 離れるファイルに読んだ印 */
@@ -192,6 +203,19 @@ export function WalkPanel({ current }: { current: string | null }) {
     );
   };
 
+  const startRow = (f: FeatureInfo) => (
+    <div key={f.id} class="walk-next">
+      <button class="walk-go" title={f.start?.hows.map((h) => h.label).join("\n")} onClick={() => begin(f.name)}>
+        <span class="walk-how">入口</span>
+        <FileIcon path={f.name} />
+        <span class="walk-name">
+          {f.name}
+          {f.start?.hows[0] && <small class="sub"> {f.start.hows[0].label}</small>}
+        </span>
+      </button>
+    </div>
+  );
+
   if (!walk.nodes.length)
     return (
       <div class="walk">
@@ -238,18 +262,15 @@ export function WalkPanel({ current }: { current: string | null }) {
         )}
         {!ws.featureList && <p class="sub">入口を探しています…</p>}
         {ws.featureList && !starts.length && <p class="sub">起動の入口（package.json の scripts・Dockerfile など）が見つかりませんでした。下から、今開いているファイルで始められます。</p>}
-        {starts.map((f) => (
-          <div key={f.id} class="walk-next">
-            <button class="walk-go" title={f.start?.hows.map((h) => h.label).join("\n")} onClick={() => begin(f.name)}>
-              <span class="walk-how">入口</span>
-              <FileIcon path={f.name} />
-              <span class="walk-name">
-                {f.name}
-                {f.start?.hows[0] && <small class="sub"> {f.start.hows[0].label}</small>}
-              </span>
+        {sideStarts.map(startRow)}
+        {otherStarts.length > 0 && (
+          <>
+            <button class="link walk-more" onClick={() => setShowOtherStarts(!showOtherStarts)} title={`${side === "api" ? "API 側" : "画面側"}のパッケージの外の入口（インフラ・ほかの道具など）`}>
+              {showOtherStarts ? "▾" : "▸"} ほかの入口（{otherStarts.length}）
             </button>
-          </div>
-        ))}
+            {showOtherStarts && otherStarts.map(startRow)}
+          </>
+        )}
         {current && (
           <button class="link walk-here" onClick={() => begin(current)}>
             今開いているファイル（{base(current)}）から始める
