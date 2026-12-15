@@ -13,7 +13,7 @@ import { focusCard } from "../../lib/focus-card.ts";
 import { getLastWord, openSearch, REVEAL_DIR_EVENT, seedText, selectedText } from "../../lib/handoff.ts";
 import { useStored } from "../../lib/stored.ts";
 import { buildTermIndex } from "../../lib/term-links.ts";
-import { canGoBack, navigate, resetHistory, type Route } from "../../app/route.ts";
+import { canGoBack, canGoForward, navigate, resetHistory, type Route } from "../../app/route.ts";
 import { MOD } from "../../lib/platform.ts";
 import { BranchMenu } from "../changes/BranchMenu.tsx";
 import { ChangesPanel } from "../changes/ChangesPanel.tsx";
@@ -48,6 +48,8 @@ type ProjectRoute = Extract<Route, { page: "project" }>;
 
 /** 前に見ていた所へ戻る。最初に開いたページでは何もしない（アプリの外へ出ないように） */
 const goBack = () => canGoBack() && history.back();
+/** 次に見ていた所へ進む。進む先が無ければ何もしない */
+const goForward = () => canGoForward() && history.forward();
 
 /** 左の欄のはじめの幅（境目のダブルクリックでも、この幅に戻す） */
 const SIDE_DEFAULT = 320;
@@ -140,7 +142,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
       if (e.altKey && !e.metaKey && !e.ctrlKey && !typing && (e.code === "KeyH" || e.code === "KeyL")) {
         e.preventDefault();
         if (e.code === "KeyH") goBack();
-        else history.forward();
+        else goForward();
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
         // ⇧⌘F: 「検索」タブを開き、選んだ文字か最後に押した名前を入れる
         e.preventDefault();
@@ -169,7 +171,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
       if (e.button === 3 || e.button === 4) {
         e.preventDefault();
         if (e.button === 3) goBack();
-        else history.forward();
+        else goForward();
       }
     };
     // ⌘（Ctrl）を押している間は、コードの上を指の形にする
@@ -298,7 +300,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             <button class="icon-btn" onClick={goBack} disabled={!canGoBack()} title="戻る（⌥H・マウスの戻るボタン）" aria-label="戻る">
               ‹
             </button>
-            <button class="icon-btn" onClick={() => history.forward()} title="進む（⌥L・マウスの進むボタン）" aria-label="進む">
+            <button class="icon-btn" onClick={goForward} disabled={!canGoForward()} title="進む（⌥L・マウスの進むボタン）" aria-label="進む">
               ›
             </button>
             <button class="icon-btn" onClick={resetHistory} title="戻る・進むの履歴をリセットする（今の画面から始める）" aria-label="戻る・進むをリセット">

@@ -42,11 +42,19 @@ const depth = () => Number((history.state as { icv?: unknown } | null)?.icv) || 
 /** 戻っても、このアプリの中に居られるか（最初に開いたページでは false） */
 export const canGoBack = () => depth() > 0;
 
+/** 進める一番先が何歩目か。ブラウザは「進む先があるか」を教えないので、自分で覚える（読み直しても残るよう sessionStorage に） */
+const TOP_KEY = "icv.history.top";
+const top = () => Number(sessionStorage.getItem(TOP_KEY)) || 0;
+const setTop = (n: number) => sessionStorage.setItem(TOP_KEY, String(n));
+/** 進む先があるか（新しく開くと、進む先は消える） */
+export const canGoForward = () => depth() < top();
+
 /** 戻る・進むを最初からにする。今の画面を「最初に開いたページ」として積み直す。
  * ブラウザの履歴そのものは消せないので、アプリの戻る（ボタン・⌥H・マウス）が、ここより前へ戻らないようにする。
  * 積み直すと、進む先も消える（ブラウザの決まり） */
 export function resetHistory() {
   history.pushState({ icv: 0 }, "", location.pathname + location.search);
+  setTop(0);
   listeners.forEach((f) => f());
 }
 
@@ -57,7 +65,10 @@ export function navigate(r: Route, opts: { replace?: boolean } = {}) {
     return;
   }
   if (opts.replace) history.replaceState({ icv: depth() }, "", url);
-  else history.pushState({ icv: depth() + 1 }, "", url);
+  else {
+    history.pushState({ icv: depth() + 1 }, "", url);
+    setTop(depth());
+  }
   listeners.forEach((f) => f());
 }
 
