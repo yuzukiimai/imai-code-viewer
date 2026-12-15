@@ -1,6 +1,7 @@
 // サーバーの API を呼ぶ道具。型は src/shared/types.ts と共通。
 import type { Layout } from "../../shared/layout.ts";
 import type {
+  ClaudeUsage,
   BlameInfo,
   EntryPaths,
   FeatureInfo,
@@ -143,6 +144,7 @@ export const api = {
   convert: (id: string, kind: ConvertKind, path: string) => request<ConvertState>("GET", `/api/projects/${q(id)}/convert?kind=${kind}&path=${q(path)}`),
   startConvert: (id: string, kind: ConvertKind, path: string, model: string) =>
     request<{ result: ConvertResult }>("POST", `/api/projects/${q(id)}/convert`, { kind, path, model }).then((r) => r.result),
+  claudeUsage: () => request<{ usage: ClaudeUsage | null }>("GET", "/api/claude-usage"),
   convertRules: (kind: ConvertKind) => request<ConvertRules>("GET", `/api/convert-rules/${kind}`),
   saveConvertRules: (kind: ConvertKind, text: string) => request<ConvertRules>("POST", `/api/convert-rules/${kind}`, { text }),
 

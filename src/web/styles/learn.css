@@ -112,3 +112,9 @@
 .syn-others > small { align-self: center; margin-right: 6px; color: var(--sub); }
 .syn-others button small { color: var(--sub); }
 .syn-group { margin-left: 6px; }
+
+/* 上の帯の使用量（小さいもの） */
+.usage-meter { display: inline-flex; align-items: center; gap: 10px; flex: none; }
+.usage-mini { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); color: var(--sub); }
+.usage-mini .usage-bar { width: 56px; height: 6px; }
+.usage-mini-pct { min-width: 3ch; font-family: var(--mono); text-align: right; }

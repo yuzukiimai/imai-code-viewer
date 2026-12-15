@@ -7,6 +7,7 @@
 // 右の本体はタブと分割（Panes.tsx）。⇧← / ⇧→ でとなりのタブへ。
 // 左のタブは切り替えても消さずに隠すだけにする（ツリーの開き具合・検索の結果を残す）。
 import { ChangesPage } from "../changes/ChangesPage.tsx";
+import { UsageMeter } from "../learn/UsageMeter.tsx";
 import { JaBatchButton } from "../learn/JaBatchButton.tsx";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { focusCard } from "../../lib/focus-card.ts";
@@ -327,6 +328,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
           <BranchMenu />
           <span class="spacer" />
           {nav.flash && <span class="flash">{nav.flash}</span>}
+          <UsageMeter />
           <button class="link" onClick={() => navigate({ page: "project", id: route.id, file: null, lines: null })}>
             全体に質問
           </button>

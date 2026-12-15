@@ -3,6 +3,7 @@ import type { NewNoteBody, NewThreadBody, ReplyBody, SearchQuery } from "../../s
 import { MODELS, modelOf } from "../config.ts";
 import { HttpError, readJsonBody } from "../http/respond.ts";
 import { primerFor } from "../learn/primer.ts";
+import { usageStore } from "../claude/usage.ts";
 import { isConvertKind, isRuleKind, readRules, saveRules } from "../learn/convert-rules.ts";
 import type { Router } from "../http/router.ts";
 import { browse } from "../projects/browse.ts";
@@ -21,7 +22,7 @@ const IMAGE_TYPES: Record<string, string> = {
   svg: "image/svg+xml",
 };
 
-export function registerRoutes(r: Router, ws: Workspace, registry: Registry, rulesDir: string) {
+export function registerRoutes(r: Router, ws: Workspace, registry: Registry, rulesDir: string, dataHome: string) {
   // ---- プロジェクト（見るフォルダ） ----
   r.get("/api/projects", () => ({ projects: registry.list() }));
   r.post("/api/projects", async ({ req }) => {
@@ -280,6 +281,9 @@ export function registerRoutes(r: Router, ws: Workspace, registry: Registry, rul
     const body = await readJsonBody<{ kind?: string; path?: string; model?: string }>(req);
     return { result: await ws.get(params.id!).convert.start(kindOf(body.kind), String(body.path ?? ""), modelOf(body.model)) };
   });
+  // ---- Claude の使用量（アカウントごとに 1 つ。上の帯に出す） ----
+  r.get("/api/claude-usage", () => ({ usage: usageStore(dataHome).get() }));
+
   r.get("/api/convert-rules/:kind", ({ params }) => readRules(rulesDir, ruleKindOf(params.kind)));
   r.post("/api/convert-rules/:kind", async ({ params, req }) => {
     const body = await readJsonBody<{ text?: string }>(req);
