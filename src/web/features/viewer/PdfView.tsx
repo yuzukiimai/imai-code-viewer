@@ -5,7 +5,7 @@
 // - 帯: ページ（今のページ / 全部。番号を入れると移る）・倍率（−・＋・幅に合わせる）・ブラウザの PDF ビューアで開く
 // - pdf.js は大きいので、PDF を開いたときに初めて読み込む
 import type { ComponentChildren } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../../api/client.ts";
 import { focusCard } from "../../lib/focus-card.ts";
 import { useStored } from "../../lib/stored.ts";
@@ -20,8 +20,50 @@ const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 4;
 /** −・＋で変える幅（10%） */
 const ZOOM_STEP = 0.1;
-/** 数の欄を、打ったのではなく矢印（▲▼・↑↓キー）で変えたか（そのときは inputType が空） */
-const stepped = (e: Event) => !(e as InputEvent).inputType;
+
+/**
+ * 数の欄（ページ・倍率）。ブラウザの数の欄の動き（矢印のとき何を知らせるか）に頼らず、自分で決める:
+ * - ↑↓キー: すぐ step だけ変えて効かせる
+ * - ▲▼・打ったとき: 少し待って（打ち終わるのを待って）から効かせる。Enter・欄を離れたときはすぐ
+ */
+function NumBox({ value, min, max, step, title, cls, onCommit }: { value: number; min: number; max: number; step: number; title: string; cls: string; onCommit: (n: number) => void }) {
+  const [text, setText] = useState(String(value));
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => setText(String(value)), [value]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const commit = (s: string) => {
+    clearTimeout(timer.current);
+    const n = Number(s);
+    if (s.trim() !== "" && Number.isFinite(n)) onCommit(Math.max(min, Math.min(max, n)));
+  };
+  return (
+    <input
+      class={cls}
+      type="number"
+      min={min}
+      max={max}
+      step={step}
+      value={text}
+      title={title}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") return commit(e.currentTarget.value);
+        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+        e.preventDefault();
+        const base = Number(e.currentTarget.value) || value;
+        const next = Math.max(min, Math.min(max, base + (e.key === "ArrowUp" ? step : -step)));
+        setText(String(next));
+        commit(String(next));
+      }}
+      onInput={(e) => {
+        const s = e.currentTarget.value;
+        setText(s);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => commit(s), 400);
+      }}
+      onBlur={(e) => commit(e.currentTarget.value)}
+    />
+  );
+}
 
 export const PDF_RE = /\.pdf$/i;
 /** 「選んだところに質問」から、PDF の質問の欄に文とページを入れる知らせ（detail: { path, page, text }） */
@@ -55,11 +97,7 @@ export function PdfView({ path }: { path: string }) {
   const [jump, setJump] = useState<{ page: number; n: number } | null>(null);
   /** 今の倍率（「幅に合わせる」のときも、計算した倍率） */
   const [scale, setScale] = useState(1);
-  /** % の欄の文字。倍率が変わったら合わせる（打っている途中は打った文字のまま） */
-  const [zoomText, setZoomText] = useState("100");
-  useEffect(() => setZoomText(String(Math.round(scale * 100))), [scale]);
-  const [pageText, setPageText] = useState("1");
-  useEffect(() => setPageText(String(cur)), [cur]);
+
   /** 選んだところから質問するときの、はじめの文（n が変わると質問の欄を作り直して入れる） */
   const [seed, setSeed] = useState<{ text: string; n: number }>({ text: "", n: 0 });
   const threads = ws.threads.filter((t) => t.path === path && !t.page);
@@ -95,38 +133,19 @@ export function PdfView({ path }: { path: string }) {
         <span class="spacer" />
         {pages > 0 && (
           <span class="pdf-tools">
-            {/* 矢印（▲▼・↑↓キー）で変えたらすぐ、打ったときは Enter か欄を離れたときに移る（change） */}
-            <input
-              class="pdf-cur"
-              type="number"
-              min={1}
-              max={pages}
-              value={pageText}
-              title="ページの番号（矢印か、入れて Enter で移る）"
-              onInput={(e) => {
-                setPageText(e.currentTarget.value);
-                // 矢印で変えたとき（打ったのではないとき）は、すぐ移る
-                if (stepped(e) && Number(e.currentTarget.value) > 0) goPage(Number(e.currentTarget.value));
-              }}
-              onChange={(e) => Number(e.currentTarget.value) > 0 && goPage(Number(e.currentTarget.value))}
-            />
+            <NumBox cls="pdf-cur" value={cur} min={1} max={pages} step={1} title="ページの番号（↑↓・▲▼か、入れて Enter で移る）" onCommit={goPage} />
             <span class="sub">/ {pages}</span>
             <button class="icon-btn" title="小さく（10%。⌘＋ホイール・ピンチでも細かく変えられる）" onClick={() => zoomBy(-1)}>
               −
             </button>
-            <input
-              class="pdf-zoom"
-              type="number"
+            <NumBox
+              cls="pdf-zoom"
+              value={Math.round(scale * 100)}
               min={ZOOM_MIN * 100}
               max={ZOOM_MAX * 100}
               step={5}
-              value={zoomText}
-              title="倍率（%）。矢印で 5% ずつ、数を入れて Enter"
-              onInput={(e) => {
-                setZoomText(e.currentTarget.value);
-                if (stepped(e) && Number(e.currentTarget.value) > 0) setZoom(clampZoom(Number(e.currentTarget.value) / 100));
-              }}
-              onChange={(e) => Number(e.currentTarget.value) > 0 && setZoom(clampZoom(Number(e.currentTarget.value) / 100))}
+              title="倍率（%）。↑↓・▲▼で 5% ずつ、数を入れて Enter"
+              onCommit={(n) => setZoom(clampZoom(n / 100))}
             />
             <span class="sub">%</span>
             <button class="icon-btn" title="大きく（10%。⌘＋ホイール・ピンチでも細かく変えられる）" onClick={() => zoomBy(1)}>
