@@ -22,7 +22,7 @@ import { useFeatures } from "../feature-scope/useFeatures.ts";
 import { TourPlayer } from "../learn/TourPlayer.tsx";
 import { PageQuestions } from "../threads/PageQuestions.tsx";
 import { SelectionAsk } from "../threads/SelectionAsk.tsx";
-import { useFileBarShown, useJaAllToggle } from "../viewer/preferences.ts";
+import { useAnnotationsShown, useFileBarShown, useJaAllToggle } from "../viewer/preferences.ts";
 import { NavPanel } from "../nav/NavPanel.tsx";
 import { focusTreeSearch } from "../files/tree-search.ts";
 import { useNav } from "../nav/useNav.ts";
@@ -132,6 +132,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
   const [showKeys, setShowKeys] = useState(false);
   const [jaAll, toggleJaAll] = useJaAllToggle();
   const [fileBar, setFileBar] = useFileBarShown();
+  const [annotations, setAnnotations] = useAnnotationsShown();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -331,6 +332,9 @@ export function Workspace({ route }: { route: ProjectRoute }) {
               変更
             </button>
           )}
+          <button class="toggle" aria-pressed={annotations} onClick={() => setAnnotations(!annotations)} title="すべてのファイルで、行の下の質問・メモを出す・隠す（隠しても行番号の色は残る。一覧から選ぶ・送ると出す）">
+            質問・メモ {annotations ? "オン" : "オフ"}
+          </button>
           <button class="toggle" aria-pressed={fileBar} onClick={() => setFileBar(!fileBar)} title="すべてのファイルで、コードの上の「このファイル」の帯を出す・隠す">
             このファイル {fileBar ? "オン" : "オフ"}
           </button>

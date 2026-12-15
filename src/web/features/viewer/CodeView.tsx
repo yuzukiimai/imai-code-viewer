@@ -52,7 +52,7 @@ import { FindBar } from "./FindBar.tsx";
 import { RelatedDocsMenu } from "./RelatedDocsMenu.tsx";
 import { FileBar, isTestPath, useFileSummary } from "./FileBar.tsx";
 import { OutlineMenu } from "./OutlineMenu.tsx";
-import { useDiffView, useFileBarShown, useJaView, useMdPreview } from "./preferences.ts";
+import { useAnnotationsShown, useDiffView, useFileBarShown, useJaView, useMdPreview } from "./preferences.ts";
 import { useScrollMemory } from "./scroll-memory.ts";
 import { ASK_AT_EVENT, FIND_EVENT, seedText, setLastWord, takeAsk, takeFind } from "../../lib/handoff.ts";
 import { LineMenu, type LineMenuAt } from "./LineMenu.tsx";
@@ -110,6 +110,7 @@ export function CodeView({
   const ja = useJa(path, !preview && !deleted);
   const [diffView, setDiffView] = useDiffView();
   const [fileBarShown] = useFileBarShown();
+  const [annotationsShown] = useAnnotationsShown();
   const textLines = useMemo(() => text?.split("\n") ?? null, [text]);
   const diff = useFileDiff(path, diffView && !preview, textLines);
   const { byLine: reviewByLine, top: reviewTop } = useReviewByLine(path);
@@ -557,7 +558,7 @@ export function CodeView({
 
       {showJa && <JaBar path={path} ja={ja} />}
 
-      {whole.map((t) => (
+      {annotationsShown && whole.map((t) => (
         <div class="inline-block" key={t.id}>
           <ThreadView thread={t} />
         </div>
@@ -574,7 +575,7 @@ export function CodeView({
           ))}
         </div>
       )}
-      {lost.threads.length + lost.notes.length > 0 && (
+      {annotationsShown && lost.threads.length + lost.notes.length > 0 && (
         <div class="lost-items">
           <div class="lost-head">コードが変わって、付いていた行が見つからない質問・メモ（{lost.threads.length + lost.notes.length} 件）</div>
           <LineItemsView items={lost} />
