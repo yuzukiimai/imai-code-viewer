@@ -15,7 +15,9 @@
 .ja-text code { color: var(--orange); }
 
 /* ---- ホームの切り替え ---- */
-.home-tabs { margin: 8px 0 12px; }
+.home-tabs { margin: 0; }
+/* トップの切り替えの帯。下に読み進めても上に残す（設計の .ov-nav と同じ） */
+.home-tabs-bar { position: sticky; top: 0; z-index: 3; margin: 8px 0 12px; padding: 6px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
 .learn-section { display: flex; flex-direction: column; gap: 8px; }
 .learn-section > p { margin: 0; }
 .learn-form { display: flex; gap: 6px; align-items: center; }

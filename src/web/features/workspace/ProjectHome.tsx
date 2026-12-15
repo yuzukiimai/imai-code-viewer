@@ -43,6 +43,8 @@ export function ProjectHome() {
   return (
     <div class="home" data-pq-page="home" data-pq-ref={section}>
       <h2>{ws.project?.name ?? ""}</h2>
+      {/* 切り替えの帯は、下に読み進めても上に残す（設計の目次と同じ） */}
+      <div class="home-tabs-bar">
       <div class="segmented inline home-tabs" role="group" aria-label="出すもの">
         {(Object.keys(SECTIONS) as Section[]).map((s) => (
           <button key={s} aria-pressed={section === s} onClick={() => setSection(s)}>
@@ -51,6 +53,7 @@ export function ProjectHome() {
             {s === "glossary" && ws.glossary.entries.length > 0 && <small> {ws.glossary.entries.length}</small>}
           </button>
         ))}
+      </div>
       </div>
       {section === "ask" && (
         <>

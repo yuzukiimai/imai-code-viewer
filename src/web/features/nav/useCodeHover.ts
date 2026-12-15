@@ -44,10 +44,14 @@ export function useCodeHover(
   const otherRef = useRef(otherAt);
   otherRef.current = otherAt;
 
+  // ファイルを変えたら閉じる。フォルダの中で何か変わったとき（ほかのファイルの保存・ターミナルの作業など）は、
+  // 覚えた答えだけ捨てて、出している説明は閉じない（閉じると、見ている途中で勝手に消える）
   useEffect(() => {
-    cache.current.clear();
     setHover(null);
     current.current = "";
+  }, [path]);
+  useEffect(() => {
+    cache.current.clear();
   }, [path, ws.filesVersion]);
 
   const hideSoon = () => {
@@ -102,8 +106,12 @@ export function useCodeHover(
       clearTimeout(timer.current);
       hideSoon();
     };
+    // コードが動くスクロール（コードの欄か、それを含む所）のときだけ閉じる。
+    // ほかの所（ターミナルの出力・Claude の答えが流れる欄など）のスクロールでは閉じない
     const onScroll = (e: Event) => {
-      if (e.target instanceof Element && e.target.closest(".hover-pop")) return;
+      const t = e.target;
+      if (t instanceof Element && t.closest(".hover-pop")) return;
+      if (t instanceof Node && t !== document && !t.contains(el)) return;
       current.current = "";
       setHover(null);
     };
