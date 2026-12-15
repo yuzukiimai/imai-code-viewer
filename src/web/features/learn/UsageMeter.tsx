@@ -8,7 +8,12 @@ import { useWorkspace } from "../workspace/context.ts";
 /** まとめて日本語化が止まる使用率。これ以上は赤 */
 const WARN = 0.9;
 
-const time = (sec: number) => new Date(sec * 1000).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+/** 戻る時刻。今日なら時刻だけ、ほかの日なら日付も */
+const time = (sec: number) => {
+  const d = new Date(sec * 1000);
+  const today = d.toDateString() === new Date().toDateString();
+  return d.toLocaleString("ja-JP", today ? { hour: "2-digit", minute: "2-digit" } : { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+};
 
 function Mini({ label, w }: { label: string; w: UsageWindow | null }) {
   if (!w) return null;
@@ -21,6 +26,7 @@ function Mini({ label, w }: { label: string; w: UsageWindow | null }) {
         <span class={`usage-fill ${pct >= WARN * 100 ? "over" : ""}`} style={{ width: `${Math.min(100, pct)}%` }} />
       </span>
       <span class="usage-mini-pct">{pct}%</span>
+      {w.resetsAt > 0 && !expired && <span class="usage-mini-reset">{time(w.resetsAt)} に戻る</span>}
     </span>
   );
 }

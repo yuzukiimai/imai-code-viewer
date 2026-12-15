@@ -119,3 +119,4 @@
 .usage-mini { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); color: var(--sub); }
 .usage-mini .usage-bar { width: 56px; height: 6px; }
 .usage-mini-pct { min-width: 3ch; font-family: var(--mono); text-align: right; }
+.usage-mini-reset { font-size: 11px; opacity: .8; }
