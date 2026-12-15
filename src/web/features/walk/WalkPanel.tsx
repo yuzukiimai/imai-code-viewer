@@ -146,7 +146,11 @@ export function WalkPanel({ current }: { current: string | null }) {
             {base(n.path)}
             {n.label && <small class="sub"> {n.label}</small>}
           </span>
-          {layer?.arch && <span class={`flayertag ${layer.color}`}>{layer.arch.replace(/ 層$/, "")}</span>}
+          {layer?.arch && (
+            <span class={`flayertag tree-arch ${layer.color}`} title={`${layer.name}: ${layer.desc}`}>
+              {layer.arch.replace(/ 層$/, "")}
+            </span>
+          )}
         </button>
         {n.at && here && (
           <button class="link walk-at" title="今のファイルで使っている行へ" onClick={() => open(here, n.at)}>
@@ -216,6 +220,7 @@ export function WalkPanel({ current }: { current: string | null }) {
         {tree.map(({ i, depth }) => {
           const n = walk.nodes[i]!;
           const rest = left(i);
+          const layer = ws.layout.layerOf(n.path);
           return (
             <li key={i} class={`${i === walk.at ? "on" : ""} ${onPath.has(i) ? "path" : ""}`} style={{ paddingLeft: `${depth * 12}px` }}>
               <input
@@ -229,6 +234,11 @@ export function WalkPanel({ current }: { current: string | null }) {
                 <FileIcon path={n.path} />
                 {base(n.path)}
               </button>
+              {layer?.arch && (
+                <span class={`flayertag tree-arch ${layer.color}`} title={`${layer.name}: ${layer.desc}`}>
+                  {layer.arch.replace(/ 層$/, "")}
+                </span>
+              )}
               {rest ? <small class="walk-left" title="まだ行っていない進める先">残り {rest}</small> : null}
             </li>
           );
