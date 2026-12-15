@@ -3,7 +3,7 @@ import type { NewNoteBody, NewThreadBody, ReplyBody, SearchQuery } from "../../s
 import { MODELS, modelOf } from "../config.ts";
 import { HttpError, readJsonBody } from "../http/respond.ts";
 import { primerFor } from "../learn/primer.ts";
-import { isConvertKind, readRules, saveRules } from "../learn/convert-rules.ts";
+import { isConvertKind, isRuleKind, readRules, saveRules } from "../learn/convert-rules.ts";
 import type { Router } from "../http/router.ts";
 import { browse } from "../projects/browse.ts";
 import type { Workspace } from "../projects/workspace.ts";
@@ -271,15 +271,19 @@ export function registerRoutes(r: Router, ws: Workspace, registry: Registry, rul
     if (!isConvertKind(v)) throw new HttpError(400, "変換の種類が正しくありません");
     return v;
   };
+  const ruleKindOf = (v: unknown) => {
+    if (!isRuleKind(v)) throw new HttpError(400, "ルールのある変換ではありません（JavaScript にするのは AI を使わないので、ルールはありません）");
+    return v;
+  };
   r.get("/api/projects/:id/convert", ({ params, query }) => ws.get(params.id!).convert.state(kindOf(query.get("kind")), query.get("path") ?? ""));
   r.post("/api/projects/:id/convert", async ({ params, req }) => {
     const body = await readJsonBody<{ kind?: string; path?: string; model?: string }>(req);
     return { result: ws.get(params.id!).convert.start(kindOf(body.kind), String(body.path ?? ""), modelOf(body.model)) };
   });
-  r.get("/api/convert-rules/:kind", ({ params }) => readRules(rulesDir, kindOf(params.kind)));
+  r.get("/api/convert-rules/:kind", ({ params }) => readRules(rulesDir, ruleKindOf(params.kind)));
   r.post("/api/convert-rules/:kind", async ({ params, req }) => {
     const body = await readJsonBody<{ text?: string }>(req);
-    return saveRules(rulesDir, kindOf(params.kind), String(body.text ?? ""));
+    return saveRules(rulesDir, ruleKindOf(params.kind), String(body.text ?? ""));
   });
 
   // 前提知識（本体のものに、このリポジトリの例と profile の primer を足したもの）

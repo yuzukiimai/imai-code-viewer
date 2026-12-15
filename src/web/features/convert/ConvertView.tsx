@@ -1,5 +1,6 @@
 // コードの変換（TypeScript → JavaScript・やさしい書き方）の結果のタブ（map=conv:js:<path>）。
-// 結果が無ければ開いたときに作り始める。ルールの md はこの画面からも直せる（アプリのフォルダの rules/ にあり、エディタで直してもよい）。
+// JavaScript にするのは AI を使わず、サーバーが開くたびに作る（ファイルが変わると作り直す）。
+// やさしい書き方は Claude に頼む。結果が無ければ開いたときに作り始める。ルールの md はこの画面からも直せる（アプリのフォルダの rules/ にあり、エディタで直してもよい）。
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { CONVERT_LABEL, convertedName } from "../../../shared/convert.ts";
 import type { ConvertKind, ConvertRules, ConvertState } from "../../../shared/types.ts";
@@ -31,7 +32,7 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
         setSt(s);
         setErr("");
         // まだ作っていなければ、開いたときに作り始める（このタブを開いた = 作ってほしい）
-        if (!s.result && !started.current) {
+        if (kind === "easy" && !s.result && !started.current) {
           started.current = true;
           start();
         }
@@ -64,6 +65,8 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
   };
 
   const pending = r?.status === "pending";
+  /** Claude に頼む変換か（JavaScript にするのは AI を使わない） */
+  const ai = kind === "easy";
   return (
     <div class="code convert-view" data-path={path}>
       <div class="code-head">
@@ -76,19 +79,23 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
           を{CONVERT_LABEL[kind]}にしたもの
         </span>
         <span class="spacer" />
-        <ModelSelect value={model} onChange={setModel} />
-        <button disabled={pending} onClick={start} title="今のルールで、もう一度 Claude に書き直してもらう">
-          {pending ? "書き直し中…" : r ? "作り直す" : "作る"}
-        </button>
-        <button class="toggle" aria-pressed={editing} onClick={() => setEditing(!editing)} title="変換のルール（md）を見る・直す">
-          ルールを編集
-        </button>
+        {ai && (
+          <>
+            <ModelSelect value={model} onChange={setModel} />
+            <button disabled={pending} onClick={start} title="今のルールで、もう一度 Claude に書き直してもらう">
+              {pending ? "書き直し中…" : r ? "作り直す" : "作る"}
+            </button>
+            <button class="toggle" aria-pressed={editing} onClick={() => setEditing(!editing)} title="変換のルール（md）を見る・直す">
+              ルールを編集
+            </button>
+          </>
+        )}
         <button disabled={!r?.code} onClick={copy} title="書き直したコードをコピーする">
           {copied ? "コピーした" : "コピー"}
         </button>
       </div>
 
-      {editing && <RulesEditor kind={kind} onClose={() => setEditing(false)} />}
+      {ai && editing && <RulesEditor kind={kind} onClose={() => setEditing(false)} />}
 
       {err && <p class="convert-msg error">{err}</p>}
       {pending && <p class="convert-msg">Claude が書き直しています（長いファイルは数分かかります）。{r?.code ? "前の結果を出しています。" : ""}</p>}
@@ -102,7 +109,7 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
           </button>
         </p>
       )}
-      {r?.status === "done" && <p class="convert-msg sub">{new Date(r.createdAt).toLocaleString()} に作成（{r.model}）。Claude が書き直したものなので、動きが元と同じとは限りません。</p>}
+      {ai && r?.status === "done" && <p class="convert-msg sub">{new Date(r.createdAt).toLocaleString()} に作成（{r.model}）。Claude が書き直したものなので、動きが元と同じとは限りません。</p>}
 
       {notesHtml && (
         <details class="convert-notes" open>
@@ -127,7 +134,7 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
 }
 
 /** ルールの md を直す。保存すると、次の変換から効く */
-function RulesEditor({ kind, onClose }: { kind: ConvertKind; onClose: () => void }) {
+function RulesEditor({ kind, onClose }: { kind: "easy"; onClose: () => void }) {
   const [rules, setRules] = useState<ConvertRules | null>(null);
   const [text, setText] = useState("");
   const [msg, setMsg] = useState("");

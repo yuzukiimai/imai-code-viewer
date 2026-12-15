@@ -1,6 +1,7 @@
 // 1 つのプロジェクトの、コードの変換（TypeScript → JavaScript・やさしい書き方）。
-// ルールの md（convert-rules.ts）を毎回読み、コードと一緒に Claude に渡して書き直させる。
-// 結果はファイルと変換の種類ごとに 1 つだけ convert.json に保存する。作ったときの元のファイルとルールのハッシュを持ち、変わったら「古い」と出す。
+// - JavaScript にする: AI は使わない（ts-to-js.ts）。速いので保存せず、読むたびに今のファイルから作る
+// - やさしい書き方: ルールの md（convert-rules.ts）を毎回読み、コードと一緒に Claude に渡して書き直させる。
+//   結果はファイルごとに 1 つだけ convert.json に保存する。作ったときの元のファイルとルールのハッシュを持ち、変わったら「古い」と出す
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { convertKindsFor, convertedName, CONVERT_LABEL } from "../../shared/convert.ts";
@@ -13,6 +14,7 @@ import { HttpError } from "../http/respond.ts";
 import type { Profile } from "../projects/profile.ts";
 import { readJsonFile, writeJsonFile } from "../store/json-file.ts";
 import { readRules } from "./convert-rules.ts";
+import { tsToJs } from "./ts-to-js.ts";
 
 /** これより長いファイルは変換しない（答えが長くなりすぎて途中で切れるため） */
 export const CONVERT_MAX_LINES = 1500;
@@ -75,9 +77,26 @@ export function createConvertService(deps: ConvertDeps) {
     if (!convertKindsFor(path).includes(kind)) throw new HttpError(400, kind === "js" ? "TypeScript のファイルだけ JavaScript にできます" : "JavaScript・TypeScript のファイルだけ変換できます");
   };
 
+  /** JavaScript にしたもの（AI を使わないので、その場で作る） */
+  async function jsState(path: string): Promise<ConvertState> {
+    const text = readText(path);
+    const base = { kind: "js" as const, path, createdAt: new Date().toISOString(), model: "AI なし", sourceHash: hash(text), rulesHash: "" };
+    try {
+      const { code, via } = await tsToJs(path, text);
+      const notes =
+        via === "node"
+          ? "- AI を使わず、Node の機能で型を消しました。空いている行・コメント・字下げは元のままです\n- 型だけの行（`interface`・`type`・型だけの import）は消しました"
+          : "- AI を使わず、TypeScript のコンパイラ（tsc）で変換しました。`enum`・`namespace`・コンストラクタ引数のプロパティ・`.tsx` などは、型を消すだけでは JavaScript にならないためです\n- tsc が書き直すので、空いている行が消え、字下げが 4 文字になります";
+      return { result: { ...base, status: "done", code, notes }, sourceChanged: false, rulesChanged: false };
+    } catch (e) {
+      return { result: { ...base, status: "error", error: (e as Error).message }, sourceChanged: false, rulesChanged: false };
+    }
+  }
+
   return {
-    state(kind: ConvertKind, path: string): ConvertState {
+    async state(kind: ConvertKind, path: string): Promise<ConvertState> {
       check(kind, path);
+      if (kind === "js") return jsState(path);
       const result = store[keyOf(kind, path)] ?? null;
       if (!result || result.status !== "done") return { result, sourceChanged: false, rulesChanged: false };
       const text = deps.files.has(path) ? readText(path) : "";
@@ -87,8 +106,10 @@ export function createConvertService(deps: ConvertDeps) {
         rulesChanged: hash(readRules(deps.config.rulesDir, kind).text) !== result.rulesHash,
       };
     },
+    /** Claude に書き直させる（やさしい書き方だけ。JavaScript にするのは state で作る） */
     start(kind: ConvertKind, path: string, model: string): ConvertResult {
       check(kind, path);
+      if (kind !== "easy") throw new HttpError(400, "JavaScript にするのは AI を使わないので、作る手順は要りません");
       const key = keyOf(kind, path);
       if (store[key]?.status === "pending") return store[key]!;
       const text = readText(path);

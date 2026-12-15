@@ -5,8 +5,8 @@ import type { ConvertKind } from "../../../shared/types.ts";
 import { OPEN_KEY_BESIDE_EVENT } from "../workspace/panes.ts";
 
 const ITEMS: Record<ConvertKind, { label: string; sub: string }> = {
-  js: { label: "JavaScript にする", sub: "型を消して、ふつうの JavaScript で読む" },
-  easy: { label: "やさしい書き方にする", sub: "?? ?. 三項演算子・分割代入などを、if や代入の基礎の文法で" },
+  js: { label: "JavaScript にする", sub: "型を消して、ふつうの JavaScript で読む（AI は使わない。すぐ出る）" },
+  easy: { label: "やさしい書き方にする", sub: "?? ?. 三項演算子・分割代入などを、if や代入の基礎の文法で（Claude が書き直す。ルールは md）" },
 };
 
 export function ConvertMenu({ path }: { path: string }) {
@@ -33,7 +33,7 @@ export function ConvertMenu({ path }: { path: string }) {
   };
   return (
     <div class="related-menu" ref={boxRef}>
-      <button class="link" aria-expanded={open} onClick={() => setOpen(!open)} title="このファイルを書き直して、右に並べて読む（Claude が書き直す。ルールは md で直せる）">
+      <button class="link" aria-expanded={open} onClick={() => setOpen(!open)} title="このファイルを書き直して、右に並べて読む">
         変換 ▾
       </button>
       {open && (

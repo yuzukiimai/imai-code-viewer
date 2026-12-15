@@ -37,7 +37,7 @@ src/
     claude/              claude の起動、出力の読み取り、指示文、使用量（usage.ts。保存データの場所の usage.json）
     search/              全文検索
     learn/               日本語訳・まとめて日本語化・コードツアー・用語集・地図の説明の直し（Claude に JSON で作らせる）。
-                         コードの変換（convert-service.ts。TS → JS・やさしい書き方）と、そのルールの md の読み書き（convert-rules.ts）。
+                         コードの変換（convert-service.ts。TS → JS は AI なしで ts-to-js.ts、やさしい書き方は Claude）と、そのルールの md の読み書き（convert-rules.ts）。
                          前提知識に、このリポジトリの例と profile の primer を足す（primer.ts。中身は shared/primer-data.ts）。
                          profile に書いたツアー（profile-tours.ts。比べる元のコミットは map-fix-service.ts の openBase で読む）
     code/                import のつながり（code-service.ts）、import の書き方をファイルの場所に直す（resolve.ts。tsconfig の paths・パッケージ・profile の importAliases）、よく使うライブラリの説明（libs.ts）、組み込み・ライブラリの関数と早見表の書き方の使われ方（usage.ts）、起動の入口と入口からの道・層のつながり（entries.ts）、読み手（readers.ts。URL の一覧・テーブル・画面・画面が呼ぶ URL）、データの流れ（signals.ts。同じ名前で結ばれた送る側と受け取る側）、import した名前とまとめ役を通した使い方（import-names.ts）
@@ -71,7 +71,7 @@ src/
     public/vendor/       写してきたライブラリ（mermaid）。ビルドでそのまま dist/web/ に入る
     public/icons/        ファイルのアイコン（Material Icon Theme）。scripts/import-icons.ts で取り込む
     styles/              CSS。色は theme.css の変数だけで変える
-rules/                   コードの変換のルール（to-js.md・easy.md）。全部のプロジェクトで共通。git で管理する（環境変数 ICV_RULES で替えられる）
+rules/                   やさしい書き方への変換のルール（easy.md）。全部のプロジェクトで共通。git で管理する（環境変数 ICV_RULES で替えられる）
 scripts/                 開発の道具（アイコンの取り込みなど）。node scripts/〇〇.ts で動かす
 test/
   server/                API のテスト（handler を直接呼ぶ。偽の claude を使う）
@@ -95,7 +95,7 @@ projects/<id>/profile-draft.json Claude が作った profile.json の下書き�
 projects/<id>/ja-index.json   どのファイルに、どの中身の日本語訳を付けたか
 projects/<id>/ja/<hash>.json  日本語訳。ファイルの中身のハッシュごと
 projects/<id>/tours.json      コードツアー
-projects/<id>/convert.json    コードの変換の結果（ファイルと種類ごとに 1 つ）
+projects/<id>/convert.json    やさしい書き方に変換した結果（ファイルごとに 1 つ。JavaScript にしたものは保存しない）
 projects/<id>/glossary.json   用語集（自動で集めたもの・手で足したもの）
 projects/<id>/map-fix.json    全体の地図の説明の直し（反映したもの・Claude の直し案）
 projects/<id>/review.json     PR・MR のコメント（取り出した PR/MR のプロジェクトだけ）
