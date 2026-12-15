@@ -15,7 +15,8 @@ export type FileSource = {
   list(): string[];
   has(path: string): boolean;
   read(path: string): ReadResult;
-  readBytes(path: string): BytesResult;
+  /** maxBytes: 大きさの上限（無ければ、ふだんの上限） */
+  readBytes(path: string, maxBytes?: number): BytesResult;
 };
 
 /** 普通のフォルダをたどるときに、入らないフォルダ */
@@ -87,7 +88,7 @@ export function createFileSource(root: string, opts: { isGit: boolean; maxFileBy
   };
 
   /** 一覧にあるファイルを、そのままのバイト列で読む。シンボリックリンクと大きすぎるファイルは読まない */
-  const readBytes = (path: string): BytesResult => {
+  const readBytes = (path: string, maxBytes = opts.maxFileBytes): BytesResult => {
     if (!has(path)) return { error: "このフォルダのファイルではありません", status: 404 };
     const abs = join(R, path);
     try {
@@ -95,7 +96,7 @@ export function createFileSource(root: string, opts: { isGit: boolean; maxFileBy
       if (realpathSync(abs) !== abs || !abs.startsWith(R + sep)) {
         return { error: "シンボリックリンクのファイルは開きません", status: 404 };
       }
-      if (statSync(abs).size > opts.maxFileBytes) return { error: "ファイルが大きすぎます", status: 413 };
+      if (statSync(abs).size > maxBytes) return { error: "ファイルが大きすぎます", status: 413 };
       return { bytes: readFileSync(abs) };
     } catch {
       return { error: "ファイルが見つかりません（消えたのかもしれません）", status: 404 };

@@ -21,6 +21,8 @@ const IMAGE_TYPES: Record<string, string> = {
   webp: "image/webp",
   svg: "image/svg+xml",
 };
+/** PDF の大きさの上限（コードのファイルより大きいことが多いので、別に決める） */
+const PDF_MAX_BYTES = 50 * 1024 * 1024;
 
 export function registerRoutes(r: Router, ws: Workspace, registry: Registry, rulesDir: string, dataHome: string) {
   // ---- プロジェクト（見るフォルダ） ----
@@ -142,19 +144,24 @@ export function registerRoutes(r: Router, ws: Workspace, registry: Registry, rul
     if (!p.files.has(path)) throw new HttpError(404, "ファイルがありません");
     return blameLine(p.info.root, path, Math.max(1, Number(query.get("line")) || 1));
   });
-  // 画像だけを、そのまま返す（Markdown のプレビューの画像に使う）
+  // 画像と PDF だけを、そのまま返す（画像を開いたとき・Markdown のプレビューの画像・PDF を開いたとき）
   r.get("/api/projects/:id/raw", ({ params, query, res }) => {
     const path = query.get("path") ?? "";
-    const type = IMAGE_TYPES[path.split(".").at(-1)?.toLowerCase() ?? ""];
-    if (!type) throw new HttpError(415, "画像のファイルだけを返します");
-    const r = ws.get(params.id!).files.readBytes(path);
+    const ext = path.split(".").at(-1)?.toLowerCase() ?? "";
+    const pdf = ext === "pdf";
+    const type = pdf ? "application/pdf" : IMAGE_TYPES[ext];
+    if (!type) throw new HttpError(415, "画像と PDF のファイルだけを返します");
+    const r = ws.get(params.id!).files.readBytes(path, pdf ? PDF_MAX_BYTES : undefined);
     if ("error" in r) throw new HttpError(r.status, r.error);
     res.writeHead(200, {
       "content-type": type,
       "cache-control": "no-store",
       "x-content-type-options": "nosniff",
-      // SVG の中のスクリプトを、このサイトの権限で動かさない（直接開かれたときのため）
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      // SVG の中のスクリプトを、このサイトの権限で動かさない（直接開かれたときのため）。
+      // PDF は、ブラウザの PDF ビューアで見せる。sandbox を付けると Chrome は PDF を出さないので、付けない
+      // （PDF の中のスクリプトは、ブラウザの PDF ビューアの中でしか動かず、このサイトの権限は持たない）
+      "content-security-policy": pdf ? "default-src 'none'; frame-ancestors 'self'" : "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      ...(pdf ? { "content-disposition": `inline; filename*=UTF-8''${encodeURIComponent(path.split("/").at(-1) ?? "file.pdf")}` } : {}),
     });
     res.end(r.bytes);
     return undefined;

@@ -50,7 +50,7 @@ export function makeApp() {
   };
 }
 
-export type Res = { status: number; body: any };
+export type Res = { status: number; body: any; headers?: Record<string, string> };
 
 /** handler を直接呼ぶ */
 export async function call(
@@ -69,9 +69,11 @@ export async function call(
   const res = new ServerResponse(req);
   const chunks: Buffer[] = [];
   let status = 0;
+  let resHeaders: Record<string, string> = {};
   const done = new Promise<void>((ok) => {
-    res.writeHead = ((s: number) => {
+    res.writeHead = ((s: number, h?: Record<string, string>) => {
       status = s;
+      if (h && typeof h === "object") resHeaders = h;
       return res;
     }) as typeof res.writeHead;
     res.write = ((c: string | Buffer) => {
@@ -87,7 +89,14 @@ export async function call(
   await handler(req, res);
   await done;
   const text = Buffer.concat(chunks).toString("utf8");
-  return { status, body: text ? JSON.parse(text) : null };
+  // JSON でない返事（PDF・画像など）は、文字のまま返す
+  let parsed: unknown = null;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    parsed = text;
+  }
+  return { status, body: parsed, headers: resHeaders } as Res;
 }
 
 /** 条件がそろうまで待つ */

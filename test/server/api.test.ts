@@ -8,6 +8,7 @@ import { call, makeApp, makeFolder, waitFor } from "./helpers.ts";
 const FILES = {
   "src/a.ts": "export const a = 1;\nexport function hello() {\n  return a;\n}\n",
   "README.md": "# test\n",
+  "docs/spec.pdf": "%PDF-1.4\n%test\n",
   ".env": "SECRET=1\n",
   "node_modules/x/index.js": "x\n",
 };
@@ -54,9 +55,15 @@ for (const git of [true, false]) {
       assert.equal(outside.status, 404);
     });
 
-    test("画像だけを、そのまま返す", async () => {
-      const png = await api("GET", `/api/projects/${id}/raw?path=README.md`);
-      assert.equal(png.status, 415);
+    test("画像と PDF だけを、そのまま返す", async () => {
+      const md = await api("GET", `/api/projects/${id}/raw?path=README.md`);
+      assert.equal(md.status, 415);
+      const pdf = await api("GET", `/api/projects/${id}/raw?path=docs/spec.pdf`);
+      assert.equal(pdf.status, 200);
+      assert.equal(pdf.body, "%PDF-1.4\n%test\n");
+      assert.equal(pdf.headers?.["content-type"], "application/pdf");
+      // ブラウザの PDF ビューアで出せるよう sandbox は付けず、ほかのサイトには埋め込ませない
+      assert.equal(pdf.headers?.["content-security-policy"], "default-src 'none'; frame-ancestors 'self'");
     });
 
     test("全文検索", async () => {

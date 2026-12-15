@@ -34,6 +34,7 @@ import { NoteList } from "../notes/NoteList.tsx";
 import { ThreadList } from "../threads/ThreadList.tsx";
 import { CodeView } from "../viewer/CodeView.tsx";
 import { IMAGE_RE, ImageView } from "../viewer/ImageView.tsx";
+import { PDF_RE, PdfView } from "../viewer/PdfView.tsx";
 import { WorkspaceContext, type TourPlay, type WorkspaceCtx } from "./context.ts";
 import { ProjectHome } from "./ProjectHome.tsx";
 import { MapView } from "../feature-map/MapView.tsx";
@@ -464,6 +465,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             const conv = r.map ? parseConvertKey(r.map) : null;
             if (conv) return <ConvertView key={r.map} kind={conv.kind} path={conv.path} />;
             if (r.map) return <MapView key={r.map} which={r.map} />;
+            if (r.file && PDF_RE.test(r.file)) return <PdfView key={r.file} path={r.file} />;
             if (r.file) return IMAGE_RE.test(r.file) ? <ImageView path={r.file} /> : <CodeView key={r.file} path={r.file} lines={lines} forceCode={mdBeside} />;
             return <ProjectHome />;
           }}

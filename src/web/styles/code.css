@@ -170,3 +170,7 @@ mark.find-hit.current { background: var(--orange); color: var(--bar); }
 .convert-view .convert-diff .diff-add .dsign { color: var(--green); }
 .convert-view .convert-diff .diff-del .dsign { color: var(--red); }
 .convert-view .convert-diff .ln { cursor: default; }
+/* PDF。ブラウザの PDF ビューアを、欄いっぱいに出す */
+.pdf-wrap { display: flex; flex-direction: column; height: 100%; }
+.pdf-open { margin-left: auto; font-size: var(--fs-sm); }
+.pdf-view { flex: 1; min-height: 70vh; width: 100%; border: 0; background: #fff; }
