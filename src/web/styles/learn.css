@@ -114,9 +114,19 @@
 .syn-group { margin-left: 6px; }
 
 /* 上の帯の使用量（小さいもの） */
-.usage-meter { display: inline-flex; align-items: center; gap: 10px; flex: none; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; }
-.usage-meter-title { font-size: var(--fs-sm); color: var(--ink); }
-.usage-mini { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); color: var(--sub); }
-.usage-mini .usage-bar { width: 56px; height: 6px; }
-.usage-mini-pct { min-width: 3ch; font-family: var(--mono); text-align: right; }
-.usage-mini-reset { font-size: 11px; opacity: .8; }
+.usage-meter { display: inline-flex; align-items: stretch; gap: 0; flex: none; border: 1px solid var(--line); border-radius: 6px; background: var(--bg2); overflow: hidden; }
+.usage-meter-title { display: flex; align-items: center; padding: 0 10px; border-right: 1px solid var(--line); font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
+/* 枠ごとに 2 段: 上に「5時間 42%」、下にバーとリセットの時刻 */
+.usage-mini { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 8px; row-gap: 2px; padding: 3px 10px; font-size: var(--fs-sm); }
+.usage-mini + .usage-mini { border-left: 1px solid var(--line); }
+.usage-mini-main { display: inline-flex; align-items: baseline; gap: 6px; }
+.usage-mini-label { color: var(--sub); }
+.usage-mini-pct { font-family: var(--mono); font-weight: 700; font-size: 14px; }
+.usage-mini .usage-bar { grid-row: 2; width: 72px; height: 5px; }
+.usage-mini-reset { grid-row: 2; font-size: 11px; color: var(--sub); white-space: nowrap; }
+.usage-mini-main { grid-column: 1 / -1; }
+.usage-mini.low .usage-mini-pct { color: var(--green); }
+.usage-mini.mid .usage-mini-pct { color: var(--orange); }
+.usage-mini.mid .usage-fill { background: var(--orange); }
+.usage-mini.high .usage-mini-pct { color: var(--red); }
+.usage-mini.high .usage-fill { background: var(--red); }

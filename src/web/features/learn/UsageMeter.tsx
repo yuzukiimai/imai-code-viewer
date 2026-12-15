@@ -19,14 +19,19 @@ function Mini({ label, w }: { label: string; w: UsageWindow | null }) {
   if (!w) return null;
   const expired = w.resetsAt > 0 && w.resetsAt * 1000 < Date.now();
   const pct = expired ? 0 : Math.round(w.utilization * 100);
+  // 色: 70% 未満は緑、90% 未満は橙、それ以上は赤（まとめて日本語化が止まる）
+  const level = pct >= WARN * 100 ? "high" : pct >= 70 ? "mid" : "low";
   return (
-    <span class="usage-mini" title={`${label}: ${expired ? "戻りました" : `${pct}% 使った`}${w.resetsAt > 0 && !expired ? `（${time(w.resetsAt)} に戻る）` : ""}`}>
+    <span class={`usage-mini ${level}`} title={`${label}: ${expired ? "戻りました" : `${pct}% 使った`}${w.resetsAt > 0 && !expired ? `（${time(w.resetsAt)} に戻る）` : ""}`}>
       <span class="usage-mini-label">{label}</span>
-      <span class="usage-bar">
-        <span class={`usage-fill ${pct >= WARN * 100 ? "over" : ""}`} style={{ width: `${Math.min(100, pct)}%` }} />
+      <span class="usage-mini-main">
+        <span class="usage-mini-label">{label}</span>
+        <span class="usage-mini-pct">{pct}%</span>
       </span>
-      <span class="usage-mini-pct">{pct}%</span>
-      {w.resetsAt > 0 && !expired && <span class="usage-mini-reset">{time(w.resetsAt)} に戻る</span>}
+      <span class="usage-bar">
+        <span class="usage-fill" style={{ width: `${Math.min(100, pct)}%` }} />
+      </span>
+      <span class="usage-mini-reset">{w.resetsAt > 0 && !expired ? `リセット ${time(w.resetsAt)}` : "リセット済み"}</span>
     </span>
   );
 }
