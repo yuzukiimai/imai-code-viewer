@@ -99,7 +99,7 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     save.current(next);
   }, [routeKey]);
 
-  // 今と同じ URL を開こうとしたとき（タブを全部閉じたあとの「全体に質問」・題、プレビューのペインを選んでいるときなど）、
+  // 今と同じ URL を開こうとしたとき（タブを全部閉じたあとの「トップ」・題、プレビューのペインを選んでいるときなど）、
   // 選んでいるペインにそのタブが無ければ開く
   useEffect(() => {
     const again = () => {
