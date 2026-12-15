@@ -23,7 +23,6 @@ function Mini({ label, w }: { label: string; w: UsageWindow | null }) {
   const level = pct >= WARN * 100 ? "high" : pct >= 70 ? "mid" : "low";
   return (
     <span class={`usage-mini ${level}`} title={`${label}: ${expired ? "戻りました" : `${pct}% 使った`}${w.resetsAt > 0 && !expired ? `（${time(w.resetsAt)} に戻る）` : ""}`}>
-      <span class="usage-mini-label">{label}</span>
       <span class="usage-mini-main">
         <span class="usage-mini-label">{label}</span>
         <span class="usage-mini-pct">{pct}%</span>
