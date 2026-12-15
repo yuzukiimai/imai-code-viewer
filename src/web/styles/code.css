@@ -180,6 +180,7 @@ mark.find-hit.current { background: var(--orange); color: var(--bar); }
 .pdf-page canvas { display: block; }
 .pdf-tools { display: flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
 .pdf-cur { width: 56px; text-align: right; }
+.pdf-zoom { width: 56px; text-align: right; }
 .pdf-tools .link.on { color: var(--sub); }
 /* 文字の層（pdf.js の textLayer。pdf_viewer.css から、要るものだけ）。透明な文字を絵に重ね、選べるようにする */
 .textLayer { position: absolute; inset: 0; overflow: clip; opacity: 1; line-height: 1; text-align: initial; letter-spacing: normal; word-spacing: normal; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; caret-color: CanvasText; z-index: 0;

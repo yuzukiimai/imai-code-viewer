@@ -11,7 +11,7 @@ import { getDocument, PDFWorker, TextLayer } from "pdfjs-dist";
 // ?url で .mjs のまま配ると、ブラウザが worker として読めないことがあった
 import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker";
 import type { RefObject } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 // worker は 1 つを作って、どの PDF でも使い回す。PDF を閉じても止めない
 // （getDocument に worker を渡さないと、PDF を閉じたときに worker まで止まり、次に開く PDF が出なくなる）
@@ -37,9 +37,17 @@ type Props = {
   onPage: (page: number) => void;
   /** このページへ移る（n が変わるたびに移る） */
   jump: { page: number; n: number } | null;
+  /** 今の倍率（「幅に合わせる」のときは、計算した倍率） */
+  onScale: (scale: number) => void;
+  /** ⌘（Ctrl）＋ホイール・トラックパッドのピンチで、倍率をこの値にしたい */
+  onZoom: (scale: number) => void;
 };
 
-export function PdfPages({ url, zoom, onInfo, onPage, jump }: Props) {
+/** 倍率の範囲 */
+export const ZOOM_MIN = 0.25;
+export const ZOOM_MAX = 4;
+
+export function PdfPages({ url, zoom, onInfo, onPage, jump, onScale, onZoom }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<Doc | null>(null);
   const [sizes, setSizes] = useState<Size[]>([]);
@@ -91,13 +99,47 @@ export function PdfPages({ url, zoom, onInfo, onPage, jump }: Props) {
   }, []);
 
   const maxW = Math.max(1, ...sizes.map((s) => s.w));
-  const scale = zoom === "fit" ? Math.max(0.25, Math.min(4, (width - 32) / maxW)) : zoom;
+  const scale = zoom === "fit" ? Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, (width - 32) / maxW)) : zoom;
+  useEffect(() => onScale(scale), [scale]);
+  // 倍率を変えても、見ていた所（縦の割合）から動かない
+  const ratio = useRef(0);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el && ratio.current > 0) el.scrollTop = ratio.current * el.scrollHeight;
+  }, [scale]);
+
+  // ⌘（Ctrl）＋ホイール・ピンチ: 動かした量に合わせて、細かく拡大・縮小する。
+  // 描き直しは重いので、動かしている間は貯めて、止まってから 1 回だけ倍率を変える
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let want: number | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      want = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, (want ?? scaleRef.current) * Math.exp(-e.deltaY * 0.004)));
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (want !== null) onZoom(Math.round(want * 100) / 100);
+        want = null;
+      }, 120);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      clearTimeout(timer);
+      el.removeEventListener("wheel", onWheel);
+    };
+  }, []);
 
   // 今のページ: 欄の上から 3 分の 1 の所にあるページ
   useEffect(() => {
     const el = box.current;
     if (!el) return;
     const onScroll = () => {
+      ratio.current = el.scrollHeight ? el.scrollTop / el.scrollHeight : 0;
       const line = el.getBoundingClientRect().top + el.clientHeight / 3;
       let cur = 1;
       for (const p of el.querySelectorAll<HTMLElement>(".pdf-page")) {

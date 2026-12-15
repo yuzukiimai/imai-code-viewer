@@ -15,6 +15,12 @@ import { ThreadView } from "../threads/ThreadView.tsx";
 import { useWorkspace } from "../workspace/context.ts";
 import type { Zoom } from "./PdfPages.tsx";
 
+/** 倍率の範囲（PdfPages.tsx の ZOOM_MIN・ZOOM_MAX と同じ。PdfPages は遅れて読むので、ここにも書く） */
+const ZOOM_MIN = 0.25;
+const ZOOM_MAX = 4;
+/** −・＋で変える幅（10%） */
+const ZOOM_STEP = 0.1;
+
 export const PDF_RE = /\.pdf$/i;
 /** 「選んだところに質問」から、PDF の質問の欄に文とページを入れる知らせ（detail: { path, page, text }） */
 export const PDF_ASK_EVENT = "icv-pdf-ask";
@@ -34,7 +40,6 @@ function LazyPdfPages(props: PagesProps) {
   return Pages ? <Pages {...props} /> : <p class="empty sub">読み込んでいます…</p>;
 }
 
-const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 
 export function PdfView({ path }: { path: string }) {
   const ws = useWorkspace();
@@ -46,6 +51,8 @@ export function PdfView({ path }: { path: string }) {
   const [pages, setPages] = useState(0);
   const [cur, setCur] = useState(1);
   const [jump, setJump] = useState<{ page: number; n: number } | null>(null);
+  /** 今の倍率（「幅に合わせる」のときも、計算した倍率） */
+  const [scale, setScale] = useState(1);
   /** 選んだところから質問するときの、はじめの文（n が変わると質問の欄を作り直して入れる） */
   const [seed, setSeed] = useState<{ text: string; n: number }>({ text: "", n: 0 });
   const threads = ws.threads.filter((t) => t.path === path && !t.page);
@@ -65,10 +72,12 @@ export function PdfView({ path }: { path: string }) {
   }, [path]);
 
   const goPage = (n: number) => pages && setJump((j) => ({ page: Math.max(1, Math.min(pages, n)), n: (j?.n ?? 0) + 1 }));
+  const clampZoom = (z: number) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(z * 100) / 100));
+  // 10% ずつ。きりのよい値（90%・100%・110%…）にそろえる
   const zoomBy = (dir: 1 | -1) => {
-    const now = zoom === "fit" ? 1 : zoom;
-    const next = dir > 0 ? ZOOMS.find((z) => z > now + 0.001) : [...ZOOMS].reverse().find((z) => z < now - 0.001);
-    if (next) setZoom(next);
+    const now = Math.round(scale * 100) / 100;
+    const next = dir > 0 ? Math.floor(now / ZOOM_STEP + 1e-6) * ZOOM_STEP + ZOOM_STEP : Math.ceil(now / ZOOM_STEP - 1e-6) * ZOOM_STEP - ZOOM_STEP;
+    setZoom(clampZoom(next));
   };
 
   return (
@@ -89,14 +98,26 @@ export function PdfView({ path }: { path: string }) {
               onKeyDown={(e) => e.key === "Enter" && goPage(Number(e.currentTarget.value))}
             />
             <span class="sub">/ {pages}</span>
-            <button class="icon-btn" title="小さく" onClick={() => zoomBy(-1)}>
+            <button class="icon-btn" title="小さく（10%。⌘＋ホイール・ピンチでも細かく変えられる）" onClick={() => zoomBy(-1)}>
               −
             </button>
-            <button class={`link ${zoom === "fit" ? "on" : ""}`} title="幅に合わせる" onClick={() => setZoom("fit")}>
-              {zoom === "fit" ? "幅に合わせる" : `${Math.round(zoom * 100)}%`}
-            </button>
-            <button class="icon-btn" title="大きく" onClick={() => zoomBy(1)}>
+            <input
+              key={Math.round(scale * 100)}
+              class="pdf-zoom"
+              type="number"
+              min={ZOOM_MIN * 100}
+              max={ZOOM_MAX * 100}
+              step={5}
+              defaultValue={String(Math.round(scale * 100))}
+              title="倍率（%）。数を入れて Enter"
+              onKeyDown={(e) => e.key === "Enter" && Number(e.currentTarget.value) > 0 && setZoom(clampZoom(Number(e.currentTarget.value) / 100))}
+            />
+            <span class="sub">%</span>
+            <button class="icon-btn" title="大きく（10%。⌘＋ホイール・ピンチでも細かく変えられる）" onClick={() => zoomBy(1)}>
               ＋
+            </button>
+            <button class={`link ${zoom === "fit" ? "on" : ""}`} title="幅に合わせる" disabled={zoom === "fit"} onClick={() => setZoom("fit")}>
+              幅に合わせる
             </button>
           </span>
         )}
@@ -108,7 +129,7 @@ export function PdfView({ path }: { path: string }) {
         </button>
       </div>
       <div class="pdf-body">
-        <LazyPdfPages url={url} zoom={zoom} onInfo={setPages} onPage={setCur} jump={jump} />
+        <LazyPdfPages url={url} zoom={zoom} onInfo={setPages} onPage={setCur} jump={jump} onScale={setScale} onZoom={(z) => setZoom(clampZoom(z))} />
         {side && (
           <aside class="pdf-ask">
             <h3>この PDF に質問する</h3>
