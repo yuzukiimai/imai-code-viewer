@@ -3,9 +3,9 @@
 // 今の作業フォルダのブランチは切り替えないので、手元の作業やコミットしていない変更には触らない。
 // 取ってきたコミットの目印は refs/icv/pr-12・refs/icv/mr-62 に置く（ブランチを増やさない）。
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
-import type { BranchRef, CheckoutInfo, OpenCheckoutBody, ProjectInfo, RefsResult, ReviewRequest } from "../../shared/types.ts";
+import type { BranchRef, CheckoutInfo, OpenCheckoutBody, ProjectDataSummary, ProjectInfo, RefsResult, ReviewRequest } from "../../shared/types.ts";
 import type { Config } from "../config.ts";
 import { baseRefOf, commitExists, currentBranch, isSafeRefName, mergeBase, revParse } from "../git/refs.ts";
 import { git } from "../git/run.ts";
@@ -13,6 +13,7 @@ import { HttpError } from "../http/respond.ts";
 import { detectHost } from "../hosts/detect.ts";
 import type { Host } from "../hosts/host.ts";
 import { loadProfile } from "../projects/profile.ts";
+import { readJsonFile } from "../store/json-file.ts";
 import type { Registry } from "../projects/registry.ts";
 import type { Workspace } from "../projects/workspace.ts";
 
@@ -74,6 +75,14 @@ export function createCheckoutService({ config, registry, workspace }: CheckoutS
   }
 
   const worktreesDir = (parentId: string) => join(config.dataHome, "worktrees", parentId);
+
+  /** 一覧に出しているフォルダ（子ではないもの） */
+  function topOf(id: string): ProjectInfo {
+    const p = registry.get(id);
+    if (!p) throw new HttpError(404, "プロジェクトが見つかりません");
+    if (p.parentId) throw new HttpError(400, "取り出した PR/MR・ブランチは、「変更」の一覧から片付けてください");
+    return p;
+  }
 
   async function host(parent: ProjectInfo): Promise<Host | { error: string }> {
     return detectHost(parent.root, config, loadProfile(registry.dataDirOf(parent.id)).host);
@@ -247,7 +256,7 @@ export function createCheckoutService({ config, registry, workspace }: CheckoutS
     return c as ProjectInfo & { parentId: string; checkout: CheckoutInfo };
   }
 
-  return {
+  const service = {
     async refs(id: string): Promise<RefsResult> {
       const parent = rootOf(id);
       const [l, b, current, defaultBranch] = await Promise.all([lists(parent), branches(parent.root), currentBranch(parent.root), defaultDrift(parent)]);
@@ -293,6 +302,47 @@ export function createCheckoutService({ config, registry, workspace }: CheckoutS
       );
       return { project, upToDate: project.id === childId && project.checkout?.headSha === before };
     },
+    /** フォルダのデータを消す前に、消えるものを数える */
+    dataSummary(id: string): ProjectDataSummary {
+      const p = topOf(id);
+      const kids = registry.children(id);
+      const dirs = [id, ...kids.map((c) => c.id)].map(registry.dataDirOf);
+      const count = (f: string) => dirs.reduce((n, d) => n + readJsonFile<unknown[]>(join(d, f), []).length, 0);
+      const ja = readJsonFile<Record<string, unknown>>(join(registry.dataDirOf(id), "ja-index.json"), {});
+      return {
+        name: p.name,
+        root: p.root,
+        threads: count("threads.json"),
+        notes: count("notes.json"),
+        jaFiles: Object.keys(ja).length,
+        tours: count("tours.json"),
+        glossary: count("glossary.json"),
+        checkouts: kids.length,
+        bytes: [...dirs, worktreesDir(id)].reduce((n, d) => n + sizeOf(d), 0),
+      };
+    },
+    /**
+     * フォルダのデータを全部消し、一覧から外す。取り出した PR/MR・ブランチは git worktree ごと片付ける。
+     * 見ているフォルダ（コード）には触らない。消すのは保存データの場所の中だけ
+     */
+    async purgeProject(id: string): Promise<{ ok: true; warnings: string[] }> {
+      topOf(id);
+      const warnings: string[] = [];
+      for (const c of registry.children(id)) {
+        // 元のフォルダが無いなどで git で片付けられなくても、データは消す（取り出したフォルダは下でまとめて消す）
+        await service.remove(c.id, true).catch((e: Error) => {
+          warnings.push(`${c.name}: ${e.message}`);
+          workspace.close(c.id);
+          rmSync(registry.dataDirOf(c.id), { recursive: true, force: true });
+          registry.forget(c.id);
+        });
+      }
+      workspace.close(id);
+      rmSync(worktreesDir(id), { recursive: true, force: true });
+      rmSync(registry.dataDirOf(id), { recursive: true, force: true });
+      registry.forget(id);
+      return { ok: true, warnings };
+    },
     /** 片付ける。purge なら、質問・メモなどのデータと、取ってきたコミットの目印も消し、一覧から外す */
     remove(childId: string, purge: boolean) {
       const c = childOf(childId);
@@ -317,6 +367,27 @@ export function createCheckoutService({ config, registry, workspace }: CheckoutS
       });
     },
   };
+  return service;
 }
 
 export type CheckoutService = ReturnType<typeof createCheckoutService>;
+
+/** フォルダの中の大きさ（バイト）。リンクはたどらない */
+function sizeOf(dir: string): number {
+  let n = 0;
+  const walk = (d: string) => {
+    let ents;
+    try {
+      ents = readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of ents) {
+      const p = join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.isFile()) n += lstatSync(p).size;
+    }
+  };
+  walk(dir);
+  return n;
+}

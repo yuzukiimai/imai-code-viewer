@@ -203,3 +203,4 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 .ealts { margin: 0 0 4px; }
 .ealts summary { cursor: pointer; color: var(--sub); font-size: var(--fs-sm); }
 .ealts .ealt { padding-left: 12px; opacity: 0.9; }
+.picker-list li > .link { flex: none; margin-right: 10px; }

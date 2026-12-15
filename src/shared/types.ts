@@ -413,6 +413,22 @@ export type ConvertState = {
   rulesChanged: boolean;
 };
 
+/** フォルダのデータを消す前に見せる、消えるものの数 */
+export type ProjectDataSummary = {
+  name: string;
+  root: string;
+  threads: number;
+  notes: number;
+  /** 日本語訳を付けたファイルの数 */
+  jaFiles: number;
+  tours: number;
+  glossary: number;
+  /** 取り出した PR/MR・ブランチの数 */
+  checkouts: number;
+  /** 保存データの大きさ（取り出したフォルダも含む） */
+  bytes: number;
+};
+
 export type ConvertRules = {
   kind: ConvertKind;
   text: string;

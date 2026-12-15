@@ -29,6 +29,29 @@ export function ProjectPicker() {
     await api.forgetProject(id);
     setRecent(await api.projects());
   };
+  /** 保存したデータを全部消す。消す前に、消えるものを見せて確かめる */
+  const purge = async (id: string) => {
+    setError("");
+    try {
+      const d = await api.projectData(id);
+      const items = [
+        ["質問", d.threads],
+        ["メモ", d.notes],
+        ["日本語訳を付けたファイル", d.jaFiles],
+        ["コードツアー", d.tours],
+        ["用語集", d.glossary],
+        ["取り出した PR/MR・ブランチ（フォルダごと消す）", d.checkouts],
+      ].filter(([, n]) => n);
+      const lines = items.length ? items.map(([k, n]) => `・${k}: ${n}`).join("\n") : "・（質問・メモ・訳などはありません）";
+      const msg = `「${d.name}」の保存データを全部消して、一覧から外します。元に戻せません。\n\n${lines}\n・そのほか（読んだ記録・設定 profile.json・変換の結果など）\n\n合わせて ${sizeLabel(d.bytes)}。見ているフォルダ（${d.root}）のコードには触りません。`;
+      if (!confirm(msg)) return;
+      const r = await api.purgeProject(id);
+      if (r.warnings.length) setError(`消しましたが、一部は片付けられませんでした: ${r.warnings.join(" / ")}`);
+      setRecent(await api.projects());
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
 
   return (
     <main class="picker">
@@ -49,6 +72,9 @@ export function ProjectPicker() {
                 </button>
                 <button class="link" title="一覧から外す（保存した質問は消えません）" onClick={() => forget(p.id)}>
                   外す
+                </button>
+                <button class="link danger" title="質問・メモ・日本語訳・取り出した PR/MR など、このフォルダの保存データを全部消す（消す前に確かめます）" onClick={() => purge(p.id)}>
+                  データを消す
                 </button>
               </li>
             ))}
@@ -101,4 +127,11 @@ export function ProjectPicker() {
       )}
     </main>
   );
+}
+
+/** バイトを読みやすく（1.2 MB など） */
+function sizeLabel(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }

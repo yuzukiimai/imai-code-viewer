@@ -350,3 +350,50 @@ describe("元のフォルダがほかのブランチに居るとき", () => {
     }
   });
 });
+
+describe("フォルダのデータを全部消す", () => {
+  test("消えるものを数え、データ・取り出したフォルダ・一覧から全部消す。見ているフォルダには触らない", async () => {
+    const repos = makeRepos();
+    const env = makeApp();
+    const api = (m: string, p: string, b?: unknown) => call(env.app.handler, m, p, b);
+    try {
+      const data = join(env.dataHome, "fake-host.json");
+      writeFileSync(data, JSON.stringify(fakeData(repos.mainSha, repos.featSha)));
+      process.env.ICV_FAKE_HOST_DATA = data;
+      const id = (await api("POST", "/api/projects", { path: repos.clone })).body.project.id;
+      const dir = join(env.dataHome, "projects", id);
+      writeFileSync(join(dir, "profile.json"), JSON.stringify({ host: "github" }));
+      writeFileSync(join(dir, "threads.json"), JSON.stringify([{}, {}]));
+      writeFileSync(join(dir, "notes.json"), JSON.stringify([{}]));
+      repos.g(repos.clone, "branch", "-f", "other", "origin/feat");
+      const child = await api("POST", `/api/projects/${id}/checkouts`, { kind: "branch", name: "other" });
+      assert.equal(child.status, 200, JSON.stringify(child.body));
+      assert.ok(existsSync(child.body.project.root));
+
+      const s = await api("GET", `/api/projects/${id}/data`);
+      assert.equal(s.status, 200, JSON.stringify(s.body));
+      assert.equal(s.body.threads, 2);
+      assert.equal(s.body.notes, 1);
+      assert.equal(s.body.checkouts, 1);
+      assert.ok(s.body.bytes > 0);
+      // 取り出したもの（子）は、ここからは消さない
+      assert.equal((await api("GET", `/api/projects/${child.body.project.id}/data`)).status, 400);
+
+      const r = await api("DELETE", `/api/projects/${id}/data`);
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.deepEqual(r.body.warnings, []);
+      assert.deepEqual((await api("GET", "/api/projects")).body.projects, []);
+      assert.ok(!existsSync(dir));
+      assert.ok(!existsSync(join(env.dataHome, "projects", child.body.project.id)));
+      assert.ok(!existsSync(join(env.dataHome, "worktrees", id)));
+      assert.equal(repos.g(repos.clone, "worktree", "list").split("\n").length, 1);
+      // 見ているフォルダは残る
+      assert.equal(readFileSync(join(repos.clone, "src/a.ts"), "utf8"), MAIN_A);
+      assert.equal((await api("GET", `/api/projects/${id}/data`)).status, 404);
+    } finally {
+      env.close();
+      rmSync(repos.origin, { recursive: true, force: true });
+      rmSync(repos.work, { recursive: true, force: true });
+    }
+  });
+});
