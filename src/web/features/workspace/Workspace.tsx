@@ -37,7 +37,6 @@ import { IMAGE_RE, ImageView } from "../viewer/ImageView.tsx";
 import { PDF_RE, PdfView } from "../viewer/PdfView.tsx";
 import { WorkspaceContext, type TourPlay, type WorkspaceCtx } from "./context.ts";
 import { ProjectHome } from "./ProjectHome.tsx";
-import { MapView } from "../feature-map/MapView.tsx";
 import { ConvertView } from "../convert/ConvertView.tsx";
 import { parseConvertKey } from "../../../shared/convert.ts";
 import { Panes } from "./Panes.tsx";
@@ -107,6 +106,22 @@ function KeyList({ onClose }: { onClose: () => void }) {
   );
 }
 
+
+/** 地図の画面（設計・機能の地図・処理の流れ）。大きいので、開いたときに初めて読み込む（ふだんの画面の読み込みを軽くする） */
+type MapProps = { which: string };
+let mapMod: Promise<{ MapView: (p: MapProps) => ComponentChildren }> | null = null;
+function LazyMapView(props: MapProps) {
+  const [View, setView] = useState<((p: MapProps) => ComponentChildren) | null>(null);
+  useEffect(() => {
+    mapMod ??= import("../feature-map/MapView.tsx");
+    let alive = true;
+    mapMod.then((m) => alive && setView(() => m.MapView));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return View ? <View {...props} /> : <p class="empty sub">読み込んでいます…</p>;
+}
 
 /** ターミナル（xterm.js は大きいので、出したときに初めて読み込む） */
 type DockProps = { onHide: () => void };
@@ -464,7 +479,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             if (r.map === "changes") return <ChangesPage />;
             const conv = r.map ? parseConvertKey(r.map) : null;
             if (conv) return <ConvertView key={r.map} kind={conv.kind} path={conv.path} />;
-            if (r.map) return <MapView key={r.map} which={r.map} />;
+            if (r.map) return <LazyMapView key={r.map} which={r.map} />;
             if (r.file && PDF_RE.test(r.file)) return <PdfView key={r.file} path={r.file} />;
             if (r.file) return IMAGE_RE.test(r.file) ? <ImageView path={r.file} /> : <CodeView key={r.file} path={r.file} lines={lines} forceCode={mdBeside} />;
             return <ProjectHome />;
