@@ -11,6 +11,7 @@ import { UsageMeter } from "../learn/UsageMeter.tsx";
 import { WalkPanel } from "../walk/WalkPanel.tsx";
 import { JaBatchButton } from "../learn/JaBatchButton.tsx";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
 import { focusCard } from "../../lib/focus-card.ts";
 import { getLastWord, openSearch, REVEAL_DIR_EVENT, seedText, selectedText } from "../../lib/handoff.ts";
 import { useStored } from "../../lib/stored.ts";
@@ -58,6 +59,7 @@ const SIDE_DEFAULT = 320;
 
 /** ⌘B のキーの受け口から、今の値を見るため（受け口は 1 度だけ付ける） */
 const sideHiddenRef = { v: false };
+const shellOpenRef = { v: false };
 
 const KEYS: [string, string][] = [
   [`${MOD}P`, "左のツリーの検索欄へ（ファイル名・関数や型の名前で探す）"],
@@ -66,6 +68,7 @@ const KEYS: [string, string][] = [
   [`${MOD}G / ⇧${MOD}G`, "ファイルの中の次・前の当たり（F3 でも）"],
   [`⇧${MOD}F`, "フォルダ全体を探す（「検索」タブ）"],
   [`${MOD}B`, "左の欄を隠す・出す"],
+  ["⌃`", "下のターミナルを出す・隠す（シェルは動いたまま）"],
   ["⌥H / ⌥L", "戻る・進む（マウスの戻る・進むのボタンでも）"],
   ["⇧← / ⇧→", "となりのタブへ"],
   [`${MOD}+クリック`, "定義へ移る"],
@@ -103,6 +106,22 @@ function KeyList({ onClose }: { onClose: () => void }) {
   );
 }
 
+
+/** ターミナル（xterm.js は大きいので、出したときに初めて読み込む） */
+type DockProps = { onHide: () => void };
+let dockMod: Promise<{ TerminalDock: (p: DockProps) => ComponentChildren }> | null = null;
+function LazyTerminalDock(props: DockProps) {
+  const [Dock, setDock] = useState<((p: DockProps) => ComponentChildren) | null>(null);
+  useEffect(() => {
+    dockMod ??= import("../terminal/TerminalDock.tsx");
+    let alive = true;
+    dockMod.then((m) => alive && setDock(() => m.TerminalDock));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return Dock ? <Dock {...props} /> : <section class="term-dock term-loading sub">ターミナルを読み込んでいます…</section>;
+}
 export function Workspace({ route }: { route: ProjectRoute }) {
   const data = useProjectData(route.id);
   const [tab, setTab] = useState<Tab>("files");
@@ -134,6 +153,9 @@ export function Workspace({ route }: { route: ProjectRoute }) {
   const [sideHidden, setSideHidden] = useStored("icv.sideHidden", (raw) => raw === "1", (v) => (v ? "1" : "0"));
   const [sideWidth, setSideWidth] = useStored("icv.sideWidth", (raw) => Math.min(800, Math.max(160, Number(raw) || SIDE_DEFAULT)));
   const [showKeys, setShowKeys] = useState(false);
+  // 下の欄のターミナル（出しているか）。⌃` でも切り替える
+  const [shellOpen, setShellOpen] = useStored("icv.termOpen", (raw) => raw === "1", (v) => (v ? "1" : "0"));
+  shellOpenRef.v = shellOpen;
   const [jaAll, toggleJaAll] = useJaAllToggle();
   const [fileBar, setFileBar] = useFileBarShown();
   const [annotations, setAnnotations] = useAnnotationsShown();
@@ -152,6 +174,10 @@ export function Workspace({ route }: { route: ProjectRoute }) {
         setTab("search");
         setSideHidden(false);
         openSearch(sel || getLastWord(), !sel);
+      } else if (e.ctrlKey && !e.metaKey && !e.altKey && (e.code === "Backquote" || e.key === "`")) {
+        // ⌃`: ターミナルを出す・隠す（VS Code と同じ）。ターミナルの中からでも効く
+        e.preventDefault();
+        setShellOpen(!shellOpenRef.v);
       } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "b" && !typing) {
         // 入力欄の中では横取りしない
         e.preventDefault();
@@ -356,6 +382,9 @@ export function Workspace({ route }: { route: ProjectRoute }) {
           >
             日本語訳 {jaAll ? "オン" : "オフ"}
           </button>
+          <button class="toggle" aria-pressed={shellOpen} onClick={() => setShellOpen(!shellOpen)} title="下にターミナル（このフォルダで、ふだんのシェル）を出す・隠す（⌃`）。隠してもシェルは動いたまま">
+            ターミナル {shellOpen ? "オン" : "オフ"}
+          </button>
           <span class="keys-wrap">
             <button class="link" aria-expanded={showKeys} onClick={() => setShowKeys(!showKeys)} title="キーボードの操作の一覧">
               キー操作
@@ -415,6 +444,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
           </div>
           <div class="side-resize" onPointerDown={startResize} onDblClick={() => setSideWidth(SIDE_DEFAULT)} title="ドラッグで幅を変える（ダブルクリックで元の幅）" />
         </aside>
+        <div class="main-col">
         <Panes
           route={route}
           render={(key, lines, md, mdBeside) => {
@@ -428,6 +458,8 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             return <ProjectHome />;
           }}
         />
+        {shellOpen && <LazyTerminalDock onHide={() => setShellOpen(false)} />}
+        </div>
       </div>
       <TourPlayer />
       <SelectionAsk />

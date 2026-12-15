@@ -2,6 +2,7 @@
 import type { Layout } from "../../shared/layout.ts";
 import type {
   ClaudeUsage,
+  TerminalInfo,
   WalkResult,
   BlameInfo,
   EntryPaths,
@@ -192,6 +193,12 @@ export const api = {
   readers: (id: string) => request<ReadersResult>("GET", `/api/projects/${q(id)}/readers`),
   entryPaths: (id: string, path: string) => request<EntryPaths>("GET", `/api/projects/${q(id)}/entry-paths?path=${q(path)}`),
   layout: (id: string) => request<{ layout: Layout }>("GET", `/api/projects/${q(id)}/layout`).then((r) => r.layout),
+  terminals: (id: string) => request<{ terminals: TerminalInfo[] }>("GET", `/api/projects/${q(id)}/terminals`).then((r) => r.terminals),
+  openTerminal: (id: string, cols: number, rows: number) => request<{ terminal: TerminalInfo }>("POST", `/api/projects/${q(id)}/terminals`, { cols, rows }).then((r) => r.terminal),
+  terminalStreamUrl: (tid: string) => `/api/terminals/${q(tid)}/stream`,
+  terminalInput: (tid: string, data: string) => request("POST", `/api/terminals/${q(tid)}/input`, { data }),
+  terminalResize: (tid: string, cols: number, rows: number) => request("POST", `/api/terminals/${q(tid)}/resize`, { cols, rows }),
+  closeTerminal: (tid: string) => request("DELETE", `/api/terminals/${q(tid)}`),
   walk: (id: string, path: string) => request<WalkResult>("GET", `/api/projects/${q(id)}/walk?path=${q(path)}`),
   fileSummary: (id: string, path: string) => request<{ summary: FileSummary }>("GET", `/api/projects/${q(id)}/file-summary?path=${q(path)}`).then((r) => r.summary),
   related: (id: string, path: string) => request<RelatedDocs>("GET", `/api/projects/${q(id)}/related?path=${q(path)}`),

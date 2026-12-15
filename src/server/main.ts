@@ -74,6 +74,7 @@ function openBrowser(url: string) {
 }
 
 const stop = (code: number) => {
+  app.terminals.closeAll();
   app.workspace.closeAll();
   process.exit(code);
 };

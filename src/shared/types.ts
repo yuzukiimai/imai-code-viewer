@@ -598,6 +598,8 @@ export type MapData = {
 };
 
 /** 入口のファイルを動かすもの（package.json の scripts・Dockerfile の CMD など）と、その書いてある場所 */
+/** ターミナル（画面の下の欄）。exited: 終わったときの終了コード */
+export type TerminalInfo = { id: string; project: string; cwd: string; title: string; exited?: number };
 /** 「たどる」の進める先。at: 今のファイルで使っている行。line: 行き先の定義の行 */
 export type WalkNext = { path: string; how: string; label: string; at?: number; line?: number };
 export type WalkResult = { nexts: WalkNext[]; more: WalkNext[] };

@@ -46,6 +46,7 @@ src/
     git/                 git・gh・glab を動かす道具（run.ts）と、ref を調べる道具（refs.ts）、行の変更履歴（blame.ts）
     hosts/               PR（GitHub の gh）・MR（GitLab の glab）を同じ形（Host）で読む。detect.ts がどちらかを決める
     checkouts/           ブランチ・PR/MR の一覧と、git worktree での取り出し・取り直し・片付け
+    terminal/            下の欄のターミナル（node-pty でシェルを動かす。出力は SSE、入力・大きさは POST。道は routes/terminal.ts）
     changes/             差分（diff-parse.ts は git の出力を読む純粋な関数）、PR/MR のコメント、質問に足す変更の情報と、まとめの指示（change-prompt.ts）、変更のまとめ（summary-service.ts）
   web/
     main.tsx             画面の入口
@@ -58,6 +59,7 @@ src/
     features/learn/      日本語訳の列、まとめて日本語化、コードツアー（一覧・再生）、用語集、前提知識、組み込み・ライブラリの関数。
                          説明の中の言葉から前提知識・用語集へのリンクは lib/term-links.ts
     features/nav/        ホバーの説明、定義へ移動・参照（左の「参照」タブ）。名前で探すのは、ツリーの検索欄（files/tree-search.ts）
+    features/terminal/   下の欄のターミナル（TerminalDock.tsx。xterm.js で描く。出したときに初めて読み込む）
     features/walk/       左の欄の「たどる」。入口から 1 つずつ先へ進む（WalkPanel.tsx）。進める先の決め方はサーバーの code/walk.ts
     features/convert/    コードの変換の結果のタブ（ConvertView.tsx。map=conv:js:<path>）とルールの編集。見出しのボタン（JS にする・やさしく・JS＋やさしく）は viewer/ConvertButtons.tsx
     features/syntax/     文法の早見表と、辞書の項目の表示

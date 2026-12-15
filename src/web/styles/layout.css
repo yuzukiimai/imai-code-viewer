@@ -35,7 +35,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 .ws.side-hidden { grid-template-columns: 0 minmax(0, 1fr); }
 .ws.side-hidden .side { display: none; }
 /* 左の欄を隠すと .side がグリッドから外れるので、本体の置き場所を決めておく（決めないと幅 0 の 1 列目に入って見えなくなる） */
-.ws > .panes { grid-column: 2; grid-row: 2; }
+.ws > .main-col { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.main-col > .panes { flex: 1; }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; border: 0; background: none; padding: 0 6px; color: var(--sub); font-size: 20px; line-height: 1; border-radius: 4px; }
 .folder-ico { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 .icon-btn:hover { background: var(--line); color: var(--ink); }
@@ -242,3 +243,18 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 .walk-featnote { margin: 2px 0; font-size: 11px; }
 .walk-feat { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .walk-side { display: inline-flex; gap: 2px; }
+
+/* 下の欄のターミナル */
+.term-dock { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); background: var(--bar); }
+.term-resize { position: absolute; top: -3px; left: 0; right: 0; height: 6px; cursor: row-resize; z-index: 5; }
+.term-resize:hover, body.resizing-y .term-resize { background: var(--accent); opacity: .5; }
+.term-bar { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-bottom: 1px solid var(--bg2); }
+.term-label { color: var(--sub); font-size: 12px; }
+.term-tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; }
+.term-tab { display: flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: 4px; color: var(--sub); cursor: pointer; white-space: nowrap; font-size: 12px; }
+.term-tab[aria-selected="true"] { background: var(--bg); color: var(--ink); }
+.term-body { position: relative; flex: 1; min-height: 0; }
+.term-view { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 4px 0 0 8px; }
+.term-view[hidden] { display: none; }
+.term-xterm { flex: 1; min-height: 0; }
+.term-ended { margin: 2px 0 4px; font-size: 12px; }
