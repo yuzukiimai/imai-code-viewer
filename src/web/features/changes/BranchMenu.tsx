@@ -4,7 +4,7 @@
 // - 絞り込みに番号（12・#12・!12）を入れると、一覧に無い PR/MR（古い merge 済み・close 済み）も開ける
 // - 取り出したもの（子のプロジェクト）の、開く・取り出し直す・片付け（まとめて選んで消す）もここで行う
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { FetchResult, OpenCheckoutBody, ProjectInfo, RefsResult, ReviewRequest } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
 import { ConfirmButton } from "../../components/ConfirmButton.tsx";
@@ -39,6 +39,12 @@ export function BranchMenu() {
   /** 一覧を開く前から、帯のボタンに今のブランチの名前を出す */
   const [branch, setBranch] = useState<string | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  // 一覧の幅は、いちばん長い行に合わせる。画面の右端を越えるときだけ、右端までにする（その分は … で省く）
+  useLayoutEffect(() => {
+    const el = popRef.current;
+    if (el) el.style.maxWidth = `${Math.max(360, innerWidth - el.getBoundingClientRect().left - 12)}px`;
+  });
   const project = ws.project;
   const re = useRefreshCheckout();
 
@@ -223,7 +229,7 @@ export function BranchMenu() {
         ⎇ {label} ▾
       </button>
       {open && (
-        <div class="branch-pop">
+        <div class="branch-pop" ref={popRef}>
           <div class="branch-pop-head">
             <input value={filter} placeholder={`${kindName} の番号・題・ブランチ名で絞る（番号かブランチ名を入れると、一覧に無いものも開ける）`} autoFocus onInput={(e) => setFilter(e.currentTarget.value)} />
             <button
