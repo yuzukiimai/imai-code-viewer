@@ -9,18 +9,24 @@
 .branch-pop-body { overflow: auto; padding-bottom: 8px; }
 .branch-pop .error { padding: 4px 12px; margin: 0; }
 .branch-note { margin: 6px 12px 0; font-size: var(--fs-sm); }
-.branch-pop h3 { margin: 10px 12px 4px; font-size: var(--fs-sm); color: var(--cyan); }
+/* 一覧の見出し。どれも「名前 + 数」。間に細い線 */
+.branch-pop h3.ref-head { display: flex; align-items: center; gap: 6px; margin: 12px 0 2px; padding: 8px 12px 0; border-top: 1px solid var(--bar); font-size: var(--fs-sm); color: var(--cyan); cursor: default; }
+.ref-head .tidy-open { margin-left: auto; font-weight: normal; }
+.ref-count { padding: 0 7px; border-radius: 9px; background: var(--bg); color: var(--sub); font-size: 11px; font-weight: normal; line-height: 18px; }
 .ref-list { list-style: none; margin: 0; padding: 0; }
-.ref-list li { display: flex; align-items: center; }
+.ref-list li { display: flex; align-items: center; gap: 4px; padding-right: 8px; }
 .ref-list li.here { background: var(--bg); }
-.ref-item { flex: 1; display: flex; align-items: baseline; gap: 8px; border: 0; border-radius: 0; background: none; padding: 4px 12px; text-align: left; white-space: nowrap; }
+/* 1 行目: 番号・ブランチ名と題。2 行目: だれ・いつ・中身（小さく薄く） */
+.ref-item { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 1px; border: 0; border-radius: 4px; background: none; padding: 5px 12px; text-align: left; }
 .ref-item:hover:not(:disabled) { background: var(--bg); }
-.ref-item small { color: var(--sub); flex: none; }
+.ref-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
+.ref-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-size: 11px; }
 .ref-num { flex: none; font-family: var(--mono); color: var(--purple); }
-.ref-title { flex: 1; overflow: hidden; text-overflow: ellipsis; }
-.ref-branch { flex: 1; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
-.ref-branch.remote { color: var(--sub); }
-.ref-draft { margin-right: 6px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--sub); font-size: 11px; }
+.ref-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ref-branch { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); color: var(--ink); }
+.ref-draft { flex: none; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--sub); font-size: 11px; line-height: 16px; }
+.ref-draft.now { border-color: var(--green, #50fa7b); color: var(--green, #50fa7b); }
+.branch-pop .empty { margin: 2px 12px 4px; }
 
 /* ---- 左の「変更」タブ ---- */
 .chg { display: flex; flex-direction: column; min-height: 0; flex: 1; }
