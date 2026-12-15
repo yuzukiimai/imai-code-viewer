@@ -208,6 +208,7 @@
   - 出す所: ツリーの層が始まるフォルダの札（`arch` のある層だけ）・帯「このファイル」のいちばん上の 1 行・層のつながり（profile に layers が無ければ ARCH_LAYERS の順。当たるファイルの無い層は出さない）
   - domain の中の repositories は domain（約束）、infrastructure の中は infrastructure（実装）。先に当たったものを使うので、domain を infrastructure より前に置く
   - 画面のルーターの routes（.tsx など）は「画面」にして、URL を受ける routes と分ける
+  - クラウドの設定（IaC。直下の infra/・cdk/・terraform/、packages/infra/、.tf など）は「インフラの設定」にして、アプリの infrastructure 層にしない（利用者の指摘。AWS CDK の infra/ が infrastructure 層に出ていた）。層のつながりにも入れない
   - 質問・メモの札は、見出しの「▾」で解決済みにしないまま畳める（利用者の希望。前は解決済みにしないと畳めなかった）。畳んだ札の id はブラウザに覚える（`lib/folded.ts`。2000 個まで）。札へ移るときは開く
   - 上の帯の「質問・メモ オン／オフ」で、すべてのファイル（コード・.md のプレビュー）の行の下の札をまとめて隠す（利用者の希望。`icv.annotations.show`）。行番号の色は残す。札へ移るとき（focusCard。一覧から選ぶ・送る）はオンに戻す。PR/MR のコメントは隠さない
   - 上の帯の「このファイル オン／オフ」で、すべてのファイルの帯をまとめて出す・隠す（利用者の希望）。ブラウザに覚えさせる（`icv.fileBar.show`）。見出しの ▾ でたたむのとは別で、オフなら帯ごと出さない

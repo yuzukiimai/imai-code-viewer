@@ -73,6 +73,11 @@ test("profile が無くても、レイヤードアーキテクチャのよくあ
   assert.equal(l.layerOf("src/services/__tests__/a.test.ts")?.name, "テスト");
   assert.equal(arch("src/components/Button.tsx"), null);
   assert.equal(arch("app/web/src/main.tsx"), null);
+  // クラウドの設定（IaC）は、名前が infra でもアプリの層にしない
+  for (const p of ["infra/lib/app-stack.ts", "infrastructure/main.tf", "packages/infra/src/stack.ts", "deploy/cdk/bin/app.ts", "ops/network.tf"]) {
+    assert.equal(arch(p), null, p);
+    assert.equal(l.layerOf(p)?.name, "インフラの設定（AWS などのクラウド）", p);
+  }
 });
 
 test("profile の置き場所を返す（形の違うものは捨てる）", async () => {

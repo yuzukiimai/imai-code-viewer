@@ -15,6 +15,17 @@ export type Layout = { layers: LayerRule[]; fileRules: FileRule[]; packages: Pac
 export type Layer = { name: string; desc: string; color: LayerColor; dir: string; arch?: string };
 
 /**
+ * クラウド（AWS など）の設定をコードで書いた所（IaC）。アプリの infrastructure 層と名前が重なるので、先に分ける。
+ * リポジトリの直下の infra/・cdk/・terraform/ など、packages/・apps/ の下の infra/ など、どこにあっても cdk/・terraform/・pulumi/、.tf のファイル
+ */
+export const IAC_LAYER: LayerRule = {
+  pattern: "^(infra|infrastructure|iac|deploy|deployment|terraform|cdk|pulumi)/|^(packages|apps)/(infra|infrastructure|iac|cdk)/|(^|/)(cdk|terraform|pulumi)/|\\.tf$",
+  name: "インフラの設定（AWS などのクラウド）",
+  desc: "クラウド（AWS など）に作るもの（サーバー・DB・ネットワークなど）を、コードで書いた設定（IaC）。アプリのコードの層ではない。",
+  color: "other",
+};
+
+/**
  * レイヤードアーキテクチャでよく使うフォルダの名前（profile に layers が無くても、どのリポジトリでも効く）。
  * 並びは外側（URL・画面）から内側（domain）、その外（DB・外のサービス）の順。層のつながりの列の順にも使う。
  * 名前の合うフォルダが無いリポジトリでは何も出ない
@@ -44,6 +55,7 @@ const BUILTIN_LAYERS: LayerRule[] = [
   { pattern: "^docs?/", name: "文書", desc: "設計・使い方・決まりごとなどの文書。", color: "other" },
   { pattern: "(^|/)scripts?/", name: "スクリプト", desc: "開発や運用の手順を動かす小さなプログラム。", color: "other" },
   { pattern: "(^|/)migrations?/", name: "マイグレーション", desc: "DB の形（テーブルなど）を変える手順。順に当てていく。", color: "data" },
+  IAC_LAYER,
   ...ARCH_LAYERS,
   { pattern: "(^|/)public/", name: "public（そのまま配るファイル）", desc: "画像・アイコンなど、加工せずにそのまま配るファイル。", color: "view" },
   { pattern: "(^|/)components?/", name: "components（画面の部品）", desc: "画面の部品（コンポーネント）。", color: "view" },

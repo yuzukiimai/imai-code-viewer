@@ -6,7 +6,7 @@
 // - 層のつながり: profile の layers の順に、近いファイル（使う側・使うもの）を並べる
 import { posix } from "node:path";
 import type { EntryHow, EntryInfo, EntryPaths, EntryStep } from "../../shared/types.ts";
-import { ARCH_LAYERS, compileLayout } from "../../shared/layout.ts";
+import { ARCH_LAYERS, IAC_LAYER, compileLayout } from "../../shared/layout.ts";
 import { isJsLike, outlineTs, type TsOutline } from "../../shared/syntax/outline.ts";
 import type { Profile } from "../projects/profile.ts";
 import type { Graph } from "./code-service.ts";
@@ -330,7 +330,9 @@ function layerChain(ctx: Ctx, entries: Map<string, EntryInfo>, path: string): Pi
   const roleOf = (f: string) =>
     ctx.graph.impls.get(f)?.size ? "interface（約束）" : ctx.graph.ifaceOf.get(f)?.size ? "実装" : entries.get(f)?.kind === "api" ? "ルートの定義" : undefined;
   const layout = compileLayout({ layers: own });
-  const rankOf = (f: string) => (layout.layerOf(f) ? layout.layerRank(f) : -1);
+  // クラウドの設定（IaC）は層に入れない（infra/ がアプリの infrastructure 層に当たらないように）
+  const iac = new RegExp(IAC_LAYER.pattern);
+  const rankOf = (f: string) => (builtin && iac.test(f) ? -1 : layout.layerOf(f) ? layout.layerRank(f) : -1);
   const here = rankOf(path);
   if (here < 0 || here >= own.length) return { layerChain: [] };
   const g = ctx.graph;
