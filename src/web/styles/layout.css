@@ -96,8 +96,6 @@ body.resizing-y { cursor: row-resize; user-select: none; }
 .tree-row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .tree-row .chev { flex: none; width: 10px; color: var(--sub); text-align: center; transition: transform .12s; }
 .tree-row[aria-expanded="true"] .chev { transform: rotate(90deg); }
-.tree-row .read-count { color: var(--sub); font-size: var(--fs-sm); }
-.tree-row .read-count.done { color: var(--green); }
 
 /* ---- ファイルのアイコン ---- */
 .ficon { flex: none; width: 16px; height: 16px; }

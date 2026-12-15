@@ -24,10 +24,10 @@ function Highlighted({ text, positions }: { text: string; positions: number[] })
   return <>{[...text].map((ch, i) => (set.has(i) ? <b key={i}>{ch}</b> : ch))}</>;
 }
 
-type DirCount = { read: number; total: number; ja: number };
+type DirCount = { ja: number };
 type Shared = {
   current: string | null;
-  /** フォルダのパス → 中のファイルの数（読んだ・訳のある） */
+  /** フォルダのパス → 中の訳のあるファイルの数 */
   dirCounts: Map<string, DirCount>;
   /** 中のファイルが変わったフォルダ */
   changedDirs: Set<string>;
@@ -43,14 +43,12 @@ const dirsOf = (path: string) => {
   return parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join("/"));
 };
 
-/** フォルダごとに、読んだファイル・訳のあるファイルの数を数える */
-function countDirs(files: string[], reads: Record<string, string>, ja: Record<string, string>): Map<string, DirCount> {
+/** フォルダごとに、訳のあるファイルの数を数える（読んだ数・質問の数は出さない。利用者が決めた） */
+function countDirs(files: string[], ja: Record<string, string>): Map<string, DirCount> {
   const m = new Map<string, DirCount>();
   for (const f of files) {
     for (const dir of dirsOf(f)) {
-      const c = m.get(dir) ?? { read: 0, total: 0, ja: 0 };
-      c.total++;
-      if (reads[f]) c.read++;
+      const c = m.get(dir) ?? { ja: 0 };
       if (ja[f] === "done") c.ja++;
       m.set(dir, c);
     }
@@ -132,11 +130,6 @@ function FolderRow({ node, depth, s }: { node: TreeNode; depth: number; s: Share
             訳 {c.ja}
           </span>
         )}
-        {c && c.read > 0 && (
-          <span class={`read-count ${c.read === c.total ? "done" : ""}`} title="読んだファイルの数 / ファイルの数">
-            {c.read}/{c.total}
-          </span>
-        )}
         {s.changedDirs.has(node.path) && <span class="chg-dot" title="中のファイルが変わった" />}
       </button>
       {open && node.children!.map((ch) => <Node key={ch.path} node={ch} depth={depth + 1} s={s} />)}
@@ -200,7 +193,7 @@ export function FileTree({ current }: { current: string | null }) {
     bodyRef.current?.querySelector(".tree-row.kb")?.scrollIntoView({ block: "nearest" });
   }, [kb]);
   const tree = useMemo(() => buildTree(base, ws.feature?.order.map((o) => o.path)), [base, ws.feature]);
-  const dirCounts = useMemo(() => countDirs(ws.files, ws.reads, ws.jaStates), [ws.files, ws.reads, ws.jaStates]);
+  const dirCounts = useMemo(() => countDirs(ws.files, ws.jaStates), [ws.files, ws.jaStates]);
   const changedDirs = useMemo(() => new Set([...ws.changedFiles.keys()].flatMap(dirsOf)), [ws.changedFiles]);
   const allDirs = useMemo(() => [...new Set(base.flatMap(dirsOf))], [base]);
   /** 絞っている間の、フォルダの開け閉め（絞りを変えたら、全部開き直す） */
