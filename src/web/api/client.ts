@@ -195,7 +195,7 @@ export const api = {
   layout: (id: string) => request<{ layout: Layout }>("GET", `/api/projects/${q(id)}/layout`).then((r) => r.layout),
   terminals: (id: string) => request<{ terminals: TerminalInfo[] }>("GET", `/api/projects/${q(id)}/terminals`).then((r) => r.terminals),
   openTerminal: (id: string, cols: number, rows: number) => request<{ terminal: TerminalInfo }>("POST", `/api/projects/${q(id)}/terminals`, { cols, rows }).then((r) => r.terminal),
-  terminalStreamUrl: (tid: string) => `/api/terminals/${q(tid)}/stream`,
+  terminalsStreamUrl: (id: string) => `/api/projects/${q(id)}/terminals/stream`,
   terminalInput: (tid: string, data: string) => request("POST", `/api/terminals/${q(tid)}/input`, { data }),
   terminalResize: (tid: string, cols: number, rows: number) => request("POST", `/api/terminals/${q(tid)}/resize`, { cols, rows }),
   closeTerminal: (tid: string) => request("DELETE", `/api/terminals/${q(tid)}`),

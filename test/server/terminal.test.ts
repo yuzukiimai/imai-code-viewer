@@ -24,8 +24,8 @@ function fakeRes() {
   const text = () =>
     out
       .filter((s) => s.startsWith("data: "))
-      .map((s) => JSON.parse(s.slice(6)) as { d?: string; exit?: number })
-      .map((m) => m.d ?? `[exit ${m.exit}]`)
+      .map((s) => JSON.parse(s.slice(6)) as { id: string; d?: string; exit?: number; closed?: boolean })
+      .map((m) => (m.closed ? `[closed ${m.id.slice(0, 4)}]` : (m.d ?? `[exit ${m.exit}]`)))
       .join("");
   return { res, text };
 }
@@ -38,13 +38,16 @@ const waitFor = async (f: () => boolean, ms = 3000) => {
   }
 };
 
-test("ターミナル: 開いて、入力を渡し、出力を受け、終わりを知らせる。つなぎ直すと覚えた出力を送り直す", async () => {
+test("ターミナル: 開いて、入力を渡し、出力を受け、終わりを知らせる。出力はプロジェクトごとに 1 本で流し、つなぎ直すと覚えた出力を送り直す", async () => {
   const terms = createTerminalService({ shell: "/bin/sh", args: ["-c", "echo ready; read x; echo got-$x"] });
   const t = terms.open("p1", process.cwd(), { cols: 80, rows: 24 });
   assert.deepEqual(terms.list("p1").map((x) => x.id), [t.id]);
   assert.deepEqual(terms.list("p2"), []);
   const a = fakeRes();
-  assert.ok(terms.attach(t.id, a.res));
+  terms.attach("p1", a.res);
+  // ほかのプロジェクトの出力は流れない
+  const other = fakeRes();
+  terms.attach("p2", other.res);
   await waitFor(() => a.text().includes("ready"));
   assert.ok(terms.input(t.id, "hello\r"));
   await waitFor(() => a.text().includes("got-hello") && a.text().includes("[exit 0]"));
@@ -52,9 +55,16 @@ test("ターミナル: 開いて、入力を渡し、出力を受け、終わり
   assert.equal(terms.input(t.id, "x"), false);
   // あとからつないでも、覚えた出力と終わりが届く
   const b = fakeRes();
-  terms.attach(t.id, b.res);
+  terms.attach("p1", b.res);
   assert.match(b.text(), /ready[\s\S]*got-hello[\s\S]*\[exit 0\]/);
+  // 2 つ目も同じ 1 本に流れる。閉じると知らせる
+  const t2 = terms.open("p1", process.cwd(), { cols: 80, rows: 24 });
+  terms.input(t2.id, "two\r");
+  await waitFor(() => a.text().includes("got-two"));
+  assert.ok(terms.close(t2.id));
+  assert.ok(a.text().includes(`[closed ${t2.id.slice(0, 4)}]`));
   assert.ok(terms.close(t.id));
   assert.deepEqual(terms.list("p1"), []);
-  assert.equal(terms.attach("nope", fakeRes().res), false);
+  assert.equal(other.text(), "");
+  terms.closeAll();
 });

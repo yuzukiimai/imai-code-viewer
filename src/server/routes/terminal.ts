@@ -12,8 +12,10 @@ export function registerTerminalRoutes(r: Router, ws: Workspace, terms: Terminal
     const body = await readJsonBody<{ cols?: number; rows?: number }>(req);
     return { terminal: terms.open(params.id!, p.info.root, { cols: Number(body.cols), rows: Number(body.rows) }) };
   });
-  r.get("/api/terminals/:tid/stream", ({ params, res }) => {
-    if (!terms.attach(params.tid!, res)) throw new HttpError(404, "ターミナルがありません");
+  // そのプロジェクトの全部のターミナルの出力（SSE。1 本で id 付き）
+  r.get("/api/projects/:id/terminals/stream", ({ params, res }) => {
+    ws.get(params.id!);
+    terms.attach(params.id!, res);
     return undefined;
   });
   r.post("/api/terminals/:tid/input", async ({ params, req }) => {

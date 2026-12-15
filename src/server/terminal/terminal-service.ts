@@ -1,6 +1,8 @@
 // ターミナル: 画面の下の欄で、本物のシェル（ふだんのログインシェル）を動かす。
 // - 端末は node-pty で開く（vim・less・claude の対話画面なども動く）
-// - 画面への出力は SSE、キーの入力・大きさの変更は POST で受ける（WebSocket の部品を足さないため）
+// - 画面への出力は SSE、キーの入力・大きさの変更は POST で受ける（WebSocket の部品を足さないため）。
+//   SSE はプロジェクトごとに 1 本で、全部のターミナルの出力を id 付きで流す（ターミナルごとに 1 本だと、
+//   ブラウザの「同じ相手へのつなぎは 6 本まで」を使い切り、閉じるなどの呼び出しが待たされたままになる）
 // - 出力は最後の BUF_MAX 字を覚えておき、つなぎ直したとき（再読み込み・起動し直した画面）に、まとめて送り直す
 // - 端末はサーバーが止まるまで残る（画面を閉じても消えない）。「×」か exit で閉じる
 // - ほかのサイトからは使えない: 呼び出しの守り（http/security.ts の Host・Origin・JSON の確かめ）と、推測できない端末の id
@@ -17,7 +19,9 @@ const require = createRequire(import.meta.url);
 const BUF_MAX = 200_000;
 const PING_MS = 25_000;
 
-type Session = TerminalInfo & { pty: IPty; buf: string; clients: Set<ServerResponse> };
+type Session = TerminalInfo & { pty: IPty; buf: string };
+/** 出力の知らせ。reset: ここまでの出力を全部送り直すので、先に画面を消す。closed: 閉じた */
+type OutMsg = { id: string; d?: string; exit?: number; reset?: boolean; closed?: boolean };
 
 /**
  * pnpm で入れると、node-pty の作り置き（macOS）の spawn-helper に実行の許可が付かず、
@@ -47,7 +51,12 @@ export function createTerminalService(opts: { shell?: string; args?: string[] } 
     pty = require("node-pty") as typeof import("node-pty");
     return pty;
   };
-  const send = (res: ServerResponse, msg: { d?: string; exit?: number }) => res.write(`data: ${JSON.stringify(msg)}\n\n`);
+  /** プロジェクトごとの、つないでいる画面 */
+  const hubs = new Map<string, Set<ServerResponse>>();
+  const send = (res: ServerResponse, msg: OutMsg) => res.write(`data: ${JSON.stringify(msg)}\n\n`);
+  const broadcast = (project: string, msg: OutMsg) => {
+    for (const c of hubs.get(project) ?? []) send(c, msg);
+  };
   const info = (s: Session): TerminalInfo => ({ id: s.id, project: s.project, cwd: s.cwd, title: s.title, exited: s.exited });
 
   return {
@@ -65,33 +74,35 @@ export function createTerminalService(opts: { shell?: string; args?: string[] } 
       // 名前はシェルの名前（zsh・zsh 2 …）
       const name = shell.split(/[\\/]/).at(-1)!.replace(/\.exe$/i, "");
       const n = [...sessions.values()].filter((s) => s.project === project).length + 1;
-      const s: Session = { id: randomUUID(), project, cwd, title: n > 1 ? `${name} ${n}` : name, pty: p, buf: "", clients: new Set() };
+      const s: Session = { id: randomUUID(), project, cwd, title: n > 1 ? `${name} ${n}` : name, pty: p, buf: "" };
       p.onData((d) => {
         s.buf = (s.buf + d).slice(-BUF_MAX);
-        for (const c of s.clients) send(c, { d });
+        // 閉じた後に届いた出力は流さない
+        if (sessions.has(s.id)) broadcast(project, { id: s.id, d });
       });
       p.onExit(({ exitCode }) => {
         s.exited = exitCode;
-        for (const c of s.clients) send(c, { exit: exitCode });
+        broadcast(project, { id: s.id, exit: exitCode });
       });
       sessions.set(s.id, s);
       return info(s);
     },
-    /** 出力をつなぐ（SSE）。覚えている出力を先に送る */
-    attach(id: string, res: ServerResponse) {
-      const s = sessions.get(id);
-      if (!s) return false;
+    /** そのプロジェクトの全部のターミナルの出力をつなぐ（SSE。1 本）。覚えている出力を先に送る */
+    attach(project: string, res: ServerResponse) {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
       res.write("retry: 1000\n\n");
-      if (s.buf) send(res, { d: s.buf });
-      if (s.exited !== undefined) send(res, { exit: s.exited });
-      s.clients.add(res);
+      for (const s of sessions.values()) {
+        if (s.project !== project) continue;
+        send(res, { id: s.id, reset: true, d: s.buf });
+        if (s.exited !== undefined) send(res, { id: s.id, exit: s.exited });
+      }
+      const set = hubs.get(project) ?? hubs.set(project, new Set()).get(project)!;
+      set.add(res);
       const ping = setInterval(() => res.write(": ping\n\n"), PING_MS);
       res.on("close", () => {
         clearInterval(ping);
-        s.clients.delete(res);
+        set.delete(res);
       });
-      return true;
     },
     input(id: string, data: string) {
       const s = sessions.get(id);
@@ -109,12 +120,13 @@ export function createTerminalService(opts: { shell?: string; args?: string[] } 
       const s = sessions.get(id);
       if (!s) return false;
       if (s.exited === undefined) s.pty.kill();
-      for (const c of s.clients) c.end();
       sessions.delete(id);
+      broadcast(s.project, { id, closed: true });
       return true;
     },
     closeAll() {
       for (const id of [...sessions.keys()]) this.close(id);
+      for (const set of hubs.values()) for (const c of set) c.end();
     },
   };
 }

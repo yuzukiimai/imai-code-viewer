@@ -5,6 +5,8 @@
 // - 欄（ペイン）ごとの右上の × で、その欄を閉じる（シェルも終わる）。タブの × はタブの中の全部
 // - 隠しても、画面を読み込み直しても、シェルは動いたまま。出すとつなぎ直し、それまでの出力も出す
 // - 上の縁をドラッグで高さを変える（ダブルクリックで元の高さ）
+// - 出力は、プロジェクトごとに 1 本の SSE で全部のターミナルの分が id 付きで届く（ブラウザのつなぎの数を使い切らないため）。
+//   ここで受けて、それぞれのターミナルへ渡す
 // - 描くのは xterm.js。字は Hack Nerd Font（無ければふだんの等幅）。大きさは欄に合わせ、変わったらサーバーにも伝える
 import "@xterm/xterm/css/xterm.css";
 import { FitAddon } from "@xterm/addon-fit";
@@ -19,6 +21,11 @@ const H_DEFAULT = 260;
 const H_MIN = 100;
 /** ターミナルの字。Nerd Font の記号も 1 文字分の幅に収まる Mono を先に */
 const TERM_FONT = '"Hack Nerd Font Mono", "Hack Nerd Font", ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+
+/** 出力の知らせ（サーバーの terminal-service.ts の OutMsg） */
+type OutMsg = { id: string; d?: string; exit?: number; reset?: boolean; closed?: boolean };
+type Sink = (m: OutMsg) => void;
+type Subscribe = (id: string, sink: Sink) => () => void;
 
 const readGroups = (raw: string | null): string[][] => {
   try {
@@ -37,6 +44,40 @@ export function TerminalDock({ onHide }: { onHide: () => void }) {
   const [saved, setGroups] = useStored<string[][]>(`icv.termGroups.${ws.id}`, readGroups, (v) => JSON.stringify(v));
   const [height, setHeight] = useStored<number>("icv.termHeight", (v) => Math.max(H_MIN, Number(v) || H_DEFAULT), String);
   const [err, setErr] = useState("");
+
+  // 出力を 1 本の SSE で受け、ターミナルごとに渡す。まだ描く用意ができていないターミナルの分は、ためておく
+  const sinks = useRef(new Map<string, Sink>());
+  const queued = useRef(new Map<string, OutMsg[]>());
+  const subscribe: Subscribe = (id, sink) => {
+    sinks.current.set(id, sink);
+    for (const m of queued.current.get(id) ?? []) sink(m);
+    queued.current.delete(id);
+    return () => void sinks.current.delete(id);
+  };
+  useEffect(() => {
+    const es = new EventSource(api.terminalsStreamUrl(ws.id));
+    let reloading = false;
+    es.onmessage = (e) => {
+      const m = JSON.parse(e.data) as OutMsg;
+      if (m.closed) {
+        // ほかの画面で閉じたものも外す
+        setList((l) => l?.filter((t) => t.id !== m.id) ?? l);
+        return;
+      }
+      const sink = sinks.current.get(m.id);
+      if (sink) return sink(m);
+      const q = queued.current.get(m.id) ?? [];
+      if (m.reset) q.length = 0;
+      q.push(m);
+      queued.current.set(m.id, q);
+      // 知らないターミナル（ほかの画面で開いたもの）なら、一覧を読み直す
+      if (!reloading) {
+        reloading = true;
+        api.terminals(ws.id).then((l) => setList((cur) => (cur && l.every((t) => cur.some((c) => c.id === t.id)) ? cur : l)), () => {}).finally(() => (reloading = false));
+      }
+    };
+    return () => es.close();
+  }, [ws.id]);
 
   // 覚えたグループを、サーバーにあるターミナルに合わせる（無くなったものを外し、知らないものは 1 つずつのタブに）
   const byId = new Map((list ?? []).map((t) => [t.id, t]));
@@ -68,8 +109,9 @@ export function TerminalDock({ onHide }: { onHide: () => void }) {
     );
   }, [ws.id]);
 
-  const close = async (ids: string[]) => {
-    await Promise.all(ids.map((id) => api.closeTerminal(id).catch(() => {})));
+  // 閉じる: 先に画面から外す（サーバーの返事を待たない）
+  const close = (ids: string[]) => {
+    for (const id of ids) api.closeTerminal(id).catch(() => {});
     const rest = (list ?? []).filter((t) => !ids.includes(t.id));
     const restGroups = groups.map((g) => g.filter((id) => !ids.includes(id))).filter((g) => g.length);
     setList(rest);
@@ -139,6 +181,7 @@ export function TerminalDock({ onHide }: { onHide: () => void }) {
               split={g.length > 1}
               after={k > 0}
               place={{ left: `${(k * 100) / g.length}%`, width: `${100 / g.length}%` }}
+              subscribe={subscribe}
               onFocus={() => setActive(t.id)}
               onClose={() => close([t.id])}
             />
@@ -149,10 +192,10 @@ export function TerminalDock({ onHide }: { onHide: () => void }) {
   );
 }
 
-type ViewProps = { t: TerminalInfo; shown: boolean; focused: boolean; split: boolean; after: boolean; place: { left: string; width: string }; onFocus: () => void; onClose: () => void };
+type ViewProps = { t: TerminalInfo; shown: boolean; focused: boolean; split: boolean; after: boolean; place: { left: string; width: string }; subscribe: Subscribe; onFocus: () => void; onClose: () => void };
 
 /** 1 つのターミナル。切り替えても消さずに隠す（出力と状態を残す） */
-function TermView({ t, shown, focused, split, after, place, onFocus, onClose }: ViewProps) {
+function TermView({ t, shown, focused, split, after, place, subscribe, onFocus, onClose }: ViewProps) {
   const box = useRef<HTMLDivElement>(null);
   const termRef = useRef<{ term: Terminal; fit: FitAddon } | null>(null);
   const [ended, setEnded] = useState<number | undefined>(t.exited);
@@ -203,17 +246,12 @@ function TermView({ t, shown, focused, split, after, place, onFocus, onClose }: 
       if (!sending) flush();
     });
 
-    // 出力: SSE。つなぐたびに、サーバーが覚えている出力を全部送ってくるので、先に画面を消す
-    const es = new EventSource(api.terminalStreamUrl(t.id));
-    es.onopen = () => term.reset();
-    es.onmessage = (e) => {
-      const m = JSON.parse(e.data) as { d?: string; exit?: number };
+    // 出力: 1 本の SSE から、このターミナルの分を受ける。つなぎ直すと全部送り直してくる（reset）ので、先に画面を消す
+    const unsub = subscribe(t.id, (m) => {
+      if (m.reset) term.reset();
       if (m.d) term.write(m.d);
-      if (m.exit !== undefined) {
-        setEnded(m.exit);
-        es.close();
-      }
-    };
+      if (m.exit !== undefined) setEnded(m.exit);
+    });
 
     // 大きさ: 欄に合わせ、変わったらサーバーにも伝える
     let last = "";
@@ -244,7 +282,7 @@ function TermView({ t, shown, focused, split, after, place, onFocus, onClose }: 
     return () => {
       ro.disconnect();
       onData.dispose();
-      es.close();
+      unsub();
       term.dispose();
       termRef.current = null;
     };
