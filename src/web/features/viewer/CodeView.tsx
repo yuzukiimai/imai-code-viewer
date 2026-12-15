@@ -52,7 +52,7 @@ import { FindBar } from "./FindBar.tsx";
 import { RelatedDocsMenu } from "./RelatedDocsMenu.tsx";
 import { FileBar, isTestPath, useFileSummary } from "./FileBar.tsx";
 import { OutlineMenu } from "./OutlineMenu.tsx";
-import { useDiffView, useJaView, useMdPreview } from "./preferences.ts";
+import { useDiffView, useFileBarShown, useJaView, useMdPreview } from "./preferences.ts";
 import { useScrollMemory } from "./scroll-memory.ts";
 import { ASK_AT_EVENT, FIND_EVENT, seedText, setLastWord, takeAsk, takeFind } from "../../lib/handoff.ts";
 import { LineMenu, type LineMenuAt } from "./LineMenu.tsx";
@@ -109,6 +109,7 @@ export function CodeView({
   // 日本語訳は、JS・TS 以外のファイルではホバーにも出すので、訳を出していなくても読む
   const ja = useJa(path, !preview && !deleted);
   const [diffView, setDiffView] = useDiffView();
+  const [fileBarShown] = useFileBarShown();
   const textLines = useMemo(() => text?.split("\n") ?? null, [text]);
   const diff = useFileDiff(path, diffView && !preview, textLines);
   const { byLine: reviewByLine, top: reviewTop } = useReviewByLine(path);
@@ -537,7 +538,7 @@ export function CodeView({
         {!deleted && <LearnMenu path={path} canJa={!preview} onWholeFile={() => setComposing(WHOLE_FILE)} showJa={() => setJaView(true)} jaShown={showJa} />}
       </div>
 
-      {!deleted && <FileBar path={path} sum={sum} />}
+      {!deleted && fileBarShown && <FileBar path={path} sum={sum} />}
 
       {find && !preview && (
         <FindBar

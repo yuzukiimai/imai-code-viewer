@@ -13,6 +13,10 @@ const flag = (key: string, initial: boolean) =>
 /** .md をプレビューで出すか（はじめはプレビュー） */
 export const useMdPreview = () => flag("icv.mdPreview", true);
 
+/** 上の帯の「このファイル オン／オフ」: すべてのファイルで、コードの上の「このファイル」の帯を出すか（はじめは出す）。
+ * 帯の見出しの ▾ で畳むのとは別で、オフなら帯ごと出さない */
+export const useFileBarShown = () => flag("icv.fileBar.show", true);
+
 /** 上の帯の「日本語訳 オン／オフ」: すべてのファイルで、コードの右に日本語訳を出すか（はじめは出さない） */
 export const useJaAll = () => flag("icv.jaView", false);
 

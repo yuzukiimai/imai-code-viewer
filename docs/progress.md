@@ -190,6 +190,7 @@
 - import のつながりは正規表現で文字を読んで作る（`server/code/code-service.ts`。.vue・.svelte・.astro も）。ファイルごとに覚え、変わったファイルだけ読み直す
 - 場所の直し方（`server/code/resolve.ts`）: 相対パス・`.js` と書いて `.ts` を読む・`index`、tsconfig の paths（extends をたどる）、同じリポジトリのパッケージ（package.json の name）、profile の `importAliases`
 - ファイルの帯「このファイル」（`shared/syntax/outline.ts`。字句解析で読む）: ひとことで・このファイルにあるもの・使っているもの・使われている所・テスト・入口。行の並びは このファイル → 機能 → データの流れ → 入口からの道 → 層のつながり → 関係図 → 置き場所。たためる
+  - 上の帯の「このファイル オン／オフ」で、すべてのファイルの帯をまとめて出す・隠す（利用者の希望）。ブラウザに覚えさせる（`icv.fileBar.show`）。見出しの ▾ でたたむのとは別で、オフなら帯ごと出さない
 - テストの見つけ方: 名前が対になるもの（`x.test.ts`・`x.spec.ts`）、このファイルを import しているテスト、profile の testPairs。`testing/` のフォルダもテスト
 - 置き場所・ファイルの名前の説明（`shared/layout.ts`）: profile の layers・fileRules を先に、本体のよくあるものを後に当てる。正規表現が作れないものは黙って使わない
 - 機能で絞る: profile の `features`（group に合うファイルを入口にし、traverse で import の先へ・使う側へたどる。within・stop・assembly で範囲を決める）。無いときは `features/〇〇/`・`modules/〇〇/` のフォルダごと。読む順は 置き場所の順 → 入口からの近さ → 名前。組み立て役はどちらへたどっても最後

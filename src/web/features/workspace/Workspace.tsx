@@ -23,7 +23,7 @@ import { QuickOpen } from "../files/QuickOpen.tsx";
 import { TourPlayer } from "../learn/TourPlayer.tsx";
 import { PageQuestions } from "../threads/PageQuestions.tsx";
 import { SelectionAsk } from "../threads/SelectionAsk.tsx";
-import { useJaAllToggle } from "../viewer/preferences.ts";
+import { useFileBarShown, useJaAllToggle } from "../viewer/preferences.ts";
 import { NavPanel } from "../nav/NavPanel.tsx";
 import { SymbolSearch } from "../nav/SymbolSearch.tsx";
 import { useNav } from "../nav/useNav.ts";
@@ -141,6 +141,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
   const [sideWidth, setSideWidth] = useStored("icv.sideWidth", (raw) => Math.min(800, Math.max(160, Number(raw) || SIDE_DEFAULT)));
   const [showKeys, setShowKeys] = useState(false);
   const [jaAll, toggleJaAll] = useJaAllToggle();
+  const [fileBar, setFileBar] = useFileBarShown();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -342,6 +343,9 @@ export function Workspace({ route }: { route: ProjectRoute }) {
               変更
             </button>
           )}
+          <button class="toggle" aria-pressed={fileBar} onClick={() => setFileBar(!fileBar)} title="すべてのファイルで、コードの上の「このファイル」の帯を出す・隠す">
+            このファイル {fileBar ? "オン" : "オフ"}
+          </button>
           <button
             class="toggle"
             aria-pressed={jaAll}
