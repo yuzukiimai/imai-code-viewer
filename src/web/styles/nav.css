@@ -1,4 +1,4 @@
-/* コードの移動: ホバーの説明・参照の一覧・名前で探す。部品は features/nav/。 */
+/* コードの移動: ホバーの説明・参照の一覧。部品は features/nav/。 */
 .hover-pop { position: fixed; z-index: 20; max-width: min(640px, 90vw); max-height: 50vh; display: flex; flex-direction: column; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0009; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; line-height: 1.5; }
 .hover-body { overflow: auto; padding: 6px 10px; }
 .hover-body > :first-child { margin-top: 0; }
@@ -20,8 +20,6 @@
 .nav-hit code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
 .nav-ext { padding: 2px 4px 2px 22px; }
 .nav-ext pre { margin: 2px 0; padding: 6px 8px; background: var(--bar); border-radius: 6px; overflow: auto; font-size: var(--fs-sm); }
-.qo-note { margin: 0; padding: 4px 14px 8px; color: var(--sub); font-size: var(--fs-sm); }
-.quick-open .badge { flex: none; }
 
 /* ---- 文法の解説・カッコ（lib/syntax/・features/syntax/） ---- */
 .br.d0 { color: var(--yellow); }

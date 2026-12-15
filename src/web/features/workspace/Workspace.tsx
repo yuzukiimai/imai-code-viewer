@@ -2,7 +2,7 @@
 // ファイルを開いていないときは、フォルダ全体への質問・コードツアー・用語集を出す。
 // コードツアーの再生中は、右下に案内（TourPlayer）を浮かべる。
 // 差分があれば（ブランチ・PR/MR）、左に「変更」タブを出す。上の帯の「⎇ ▾」で、ほかのブランチ・PR/MR を取り出して開く。
-// ⌘P / Ctrl+P でファイル名で探す。⇧⌘F で「検索」タブ。⌘K / Ctrl+K で関数・型などの名前で探す。⌘B / Ctrl+B で左を隠す。
+// ⌘P / Ctrl+P・⌘K / Ctrl+K で左のツリーの検索欄へ（ファイル名と、関数・型などの名前を探す）。⇧⌘F で「検索」タブ。⌘B / Ctrl+B で左を隠す。
 // ⌥H / ⌥L（とマウスの戻る・進むのボタン）で、前に見ていた所へ戻る・進む。
 // 右の本体はタブと分割（Panes.tsx）。⇧← / ⇧→ でとなりのタブへ。
 // 左のタブは切り替えても消さずに隠すだけにする（ツリーの開き具合・検索の結果を残す）。
@@ -10,7 +10,7 @@ import { ChangesPage } from "../changes/ChangesPage.tsx";
 import { JaBatchButton } from "../learn/JaBatchButton.tsx";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { focusCard } from "../../lib/focus-card.ts";
-import { getLastWord, openSearch, REVEAL_DIR_EVENT, selectedText } from "../../lib/handoff.ts";
+import { getLastWord, openSearch, REVEAL_DIR_EVENT, seedText, selectedText } from "../../lib/handoff.ts";
 import { useStored } from "../../lib/stored.ts";
 import { buildTermIndex } from "../../lib/term-links.ts";
 import { canGoBack, navigate, type Route } from "../../app/route.ts";
@@ -19,13 +19,12 @@ import { BranchMenu } from "../changes/BranchMenu.tsx";
 import { ChangesPanel } from "../changes/ChangesPanel.tsx";
 import { FileTree } from "../files/FileTree.tsx";
 import { useFeatures } from "../feature-scope/useFeatures.ts";
-import { QuickOpen } from "../files/QuickOpen.tsx";
 import { TourPlayer } from "../learn/TourPlayer.tsx";
 import { PageQuestions } from "../threads/PageQuestions.tsx";
 import { SelectionAsk } from "../threads/SelectionAsk.tsx";
 import { useFileBarShown, useJaAllToggle } from "../viewer/preferences.ts";
 import { NavPanel } from "../nav/NavPanel.tsx";
-import { SymbolSearch } from "../nav/SymbolSearch.tsx";
+import { focusTreeSearch } from "../files/tree-search.ts";
 import { useNav } from "../nav/useNav.ts";
 import { SearchPanel } from "../search/SearchPanel.tsx";
 import { NoteList } from "../notes/NoteList.tsx";
@@ -57,8 +56,8 @@ const SIDE_DEFAULT = 320;
 const sideHiddenRef = { v: false };
 
 const KEYS: [string, string][] = [
-  [`${MOD}P`, "ファイル名で探す"],
-  [`${MOD}K`, "関数・型などの名前で探す"],
+  [`${MOD}P`, "左のツリーの検索欄へ（ファイル名・関数や型の名前で探す）"],
+  [`${MOD}K`, "同じ欄へ、選んだ文字・押した名前を入れて移る"],
   [`${MOD}F`, "ファイルの中を探す（選んだ文字・押した名前が入る）"],
   [`${MOD}G / ⇧${MOD}G`, "ファイルの中の次・前の当たり（F3 でも）"],
   [`⇧${MOD}F`, "フォルダ全体を探す（「検索」タブ）"],
@@ -112,7 +111,6 @@ export function Workspace({ route }: { route: ProjectRoute }) {
     const name = co ? `${co.label}${co.kind === "request" && co.title ? ` ${co.title}` : ""}` : data.project?.name;
     document.title = name ? `${name} - imai-code-viewer` : "imai-code-viewer";
   }, [co?.label, co?.title, data.project?.name]);
-  const [quickOpen, setQuickOpen] = useState(false);
   // 再生中のツアーは覚えておき、ページを読み直しても続ける
   const [tourPlay, setTourPlay] = useStored<TourPlay | null>(
     `icv.tourPlay.${route.id}`,
@@ -126,14 +124,6 @@ export function Workspace({ route }: { route: ProjectRoute }) {
     },
     (v) => JSON.stringify(v),
   );
-  const [symbolSearch, setSymbolSearch] = useState(false);
-  /** ⌘K と ⌘P を切り替えたとき、打っていた文字を持っていく */
-  const [paletteText, setPaletteText] = useState<string | null>(null);
-  const switchPalette = (m: "file" | "sym", text: string) => {
-    setPaletteText(text);
-    setQuickOpen(m === "file");
-    setSymbolSearch(m === "sym");
-  };
   const [cheatFocus, setCheatFocus] = useState<string | null>(null);
   const [termFocus, setTermFocus] = useState<WorkspaceCtx["termFocus"]>(null);
   const termIndex = useMemo(() => buildTermIndex(data.primer, data.glossary.entries), [data.primer, data.glossary.entries]);
@@ -163,10 +153,14 @@ export function Workspace({ route }: { route: ProjectRoute }) {
         setSideHidden(!sideHiddenRef.v);
       } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "p") {
         e.preventDefault(); // ブラウザの印刷を開かない
-        switchPalette("file", ""), setPaletteText(null);
+        setTab("files");
+        setSideHidden(false);
+        focusTreeSearch();
       } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        switchPalette("sym", ""), setPaletteText(null);
+        setTab("files");
+        setSideHidden(false);
+        focusTreeSearch(seedText() || null);
       }
     };
     // マウスの戻る（3）・進む（4）のボタン
@@ -325,12 +319,6 @@ export function Workspace({ route }: { route: ProjectRoute }) {
           <BranchMenu />
           <span class="spacer" />
           {nav.flash && <span class="flash">{nav.flash}</span>}
-          <button class="link" onClick={() => (switchPalette("file", ""), setPaletteText(null))} title={`ファイル名で探す（${MOD}P）`}>
-            ファイルを探す
-          </button>
-          <button class="link" onClick={() => (switchPalette("sym", ""), setPaletteText(null))} title={`関数・クラス・型などの名前で探す（${MOD}K）`}>
-            名前で探す
-          </button>
           <button class="link" onClick={() => navigate({ page: "project", id: route.id, file: null, lines: null })}>
             全体に質問
           </button>
@@ -427,8 +415,6 @@ export function Workspace({ route }: { route: ProjectRoute }) {
       <TourPlayer />
       <SelectionAsk />
       <PageQuestions />
-      {symbolSearch && <SymbolSearch initial={paletteText ?? undefined} onClose={() => setSymbolSearch(false)} onSwitch={switchPalette} />}
-      {quickOpen && <QuickOpen initial={paletteText ?? ""} onClose={() => setQuickOpen(false)} onSwitch={switchPalette} />}
     </WorkspaceContext.Provider>
   );
 }

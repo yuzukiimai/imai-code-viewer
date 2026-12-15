@@ -57,7 +57,7 @@ src/
     features/markdown/   .md のプレビュー、マーメイドの図、Markdown の中のリンクのクリック
     features/learn/      日本語訳の列、まとめて日本語化、コードツアー（一覧・再生）、用語集、前提知識、組み込み・ライブラリの関数。
                          説明の中の言葉から前提知識・用語集へのリンクは lib/term-links.ts
-    features/nav/        ホバーの説明、定義へ移動・参照（左の「参照」タブ）、名前で探す（⌘K）
+    features/nav/        ホバーの説明、定義へ移動・参照（左の「参照」タブ）。名前で探すのは、ツリーの検索欄（files/tree-search.ts）
     features/convert/    コードの変換の結果のタブ（ConvertView.tsx。map=conv:js:<path>）とルールの編集。見出しの「変換 ▾」は viewer/ConvertMenu.tsx
     features/syntax/     文法の早見表と、辞書の項目の表示
     features/changes/    ブランチ・PR/MR: 上の帯の一覧（BranchMenu）、真ん中の「変更」タブ（ChangesPage。タブの名前は map:changes）、左の「変更」タブ（ファイルの一覧）、コードの差分の色、PR/MR のコメント
