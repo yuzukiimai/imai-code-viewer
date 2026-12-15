@@ -10,6 +10,7 @@
 //   ツリーは絞らない）を切り替えて選ぶ。はじめに、その機能の入口から選べる。進める先は、機能の中のものを先に、
 //   機能の外のものはたたむ。「次の分かれ道へ」も機能の中を先に探す
 // - 起動の入口も、選んでいる側のパッケージ（package.json のあるフォルダ。その側の機能の入口があるもの）のものを出し、ほかはたたむ
+// - 上の帯の ‹ ›（戻る・進む）で道の上のファイルへ移ると、今の段もそこへ合わせる（道の外なら「ここから続ける」）
 // - 開き方はツリーと同じ: 1 回のクリックは仮のタブ（斜めの字。次に開くと入れ替わる）、ダブルクリックでタブを残す
 // - 道はプロジェクトごとにブラウザに覚える
 import { useEffect, useState } from "preact/hooks";
@@ -135,6 +136,17 @@ export function WalkPanel({ current }: { current: string | null }) {
   const begin = (p: string) => (setWalk({ nodes: [{ path: p, via: "入口", parent: null }], at: 0 }), open(p));
   const jump = (i: number) => (setWalk({ ...walk, at: i }), open(walk.nodes[i]!.path));
   const visited = new Set(walk.nodes.map((n) => n.path));
+  // 上の帯の ‹ ›（ブラウザの戻る・進む）などで、道の上のファイルへ移ったら、今の段もそこへ合わせる。
+  // 同じファイルが何段もあれば、今の段の前の段（根の方）→ 今の段の先 → ほかの順に探す
+  useEffect(() => {
+    if (!current || current === here || !walk.nodes.length) return;
+    const up: number[] = [];
+    for (let i: number | null = walk.nodes[walk.at]?.parent ?? null; i !== null; i = walk.nodes[i]!.parent) up.push(i);
+    const down = walk.nodes.map((n, j) => ({ n, j })).filter((x) => x.n.parent === walk.at).map((x) => x.j);
+    const all = walk.nodes.map((_, j) => j);
+    const hit = [...up, ...down, ...all].find((j) => walk.nodes[j]!.path === current);
+    if (hit !== undefined) setWalk({ ...walk, at: hit });
+  }, [current]);
 
   /** 今の段から根の方へさかのぼり、まだ行っていない先へ */
   const nextBranch = async () => {
