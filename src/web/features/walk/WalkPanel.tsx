@@ -81,7 +81,7 @@ export function WalkPanel({ current }: { current: string | null }) {
   const feat = ws.feature;
   const inFeat = (p: string) => !feat || feat.files.includes(p);
   const featStarts = feat ? feat.order.filter((o) => o.sec === START_SEC).map((o) => o.path) : [];
-  const features = (ws.featureList ?? []).filter((f) => f.kind === "feature" || f.kind === "screen");
+  const features = (ws.featureList ?? []).filter((f) => f.kind === "feature" || f.kind === "api" || f.kind === "screen");
   const open = (p: string, line?: number) => ws.openFile(p, line ? { start: line, end: line } : null);
   /** 離れるファイルに読んだ印 */
   const markRead = (p: string | null) => {
@@ -188,7 +188,7 @@ export function WalkPanel({ current }: { current: string | null }) {
               <option value="">（機能を選ばない）</option>
               {features.map((f) => (
                 <option key={f.id} value={f.id}>
-                  {f.kind === "screen" ? `画面 ${f.name}` : f.name}
+                  {f.kind === "screen" ? `画面 ${f.name}` : f.kind === "api" ? `API ${f.name}` : f.name}
                 </option>
               ))}
             </select>
