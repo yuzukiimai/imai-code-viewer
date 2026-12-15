@@ -195,10 +195,11 @@ mark.find-hit.current { background: var(--orange); color: var(--bar); }
 .pdf-acts { gap: 0; }
 .pdf-count { margin-left: 3px; padding: 0 5px; border-radius: 8px; background: var(--purple); color: var(--bg); font-size: 10px; line-height: 15px; }
 .pdf-zoom-menu { position: relative; display: inline-flex; border-left: 1px solid var(--line); }
-.pdf-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; min-width: 260px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); box-shadow: 0 8px 24px #0008; }
-.pdf-menu button { display: grid; grid-template-columns: 16px auto 1fr; align-items: baseline; gap: 6px; width: 100%; padding: 5px 8px; border: 0; border-radius: 5px; background: none; color: var(--ink); text-align: left; white-space: nowrap; }
+/* 「▾」のメニュー。項目は 2 段（1 段目: 名前、2 段目: 説明）。説明は枠の中で折り返す */
+.pdf-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; width: max-content; max-width: min(280px, 90vw); padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); box-shadow: 0 8px 24px #0008; }
+.pdf-menu button { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: baseline; column-gap: 6px; width: 100%; padding: 5px 10px 5px 8px; border: 0; border-radius: 5px; background: none; color: var(--ink); text-align: left; }
 .pdf-menu button:hover { background: var(--bg); }
-.pdf-menu small { font-size: 11px; }
+.pdf-menu small { grid-column: 2; font-size: 11px; line-height: 1.4; white-space: normal; }
 .pdf-check { color: var(--green, #50fa7b); }
 /* 文字の層（pdf.js の textLayer。pdf_viewer.css から、要るものだけ）。透明な文字を絵に重ね、選べるようにする */
 .textLayer { position: absolute; inset: 0; overflow: clip; opacity: 1; line-height: 1; text-align: initial; letter-spacing: normal; word-spacing: normal; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; caret-color: CanvasText; z-index: 0;
