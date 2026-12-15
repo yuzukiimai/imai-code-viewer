@@ -6,7 +6,7 @@
 // - 「次の分かれ道へ」: 今の段から根の方へさかのぼり、まだ行っていない先のある段から、その先へ進む
 // - 先へ進むと、離れたファイルに「読んだ」の印を付ける
 // - 「Claude に道案内」: たどった道と進める先を渡し、このファイルの役目と、次に読むものを聞く（今のファイルへの質問になる）
-// - 機能でたどる: 「画面側」（ツリーの「機能で絞る」と同じ。選ぶとツリーも絞る）と「API 側」（routes/・services/・workers/ などのフォルダ。
+// - 機能でたどる: 「web 側」（ツリーの「機能で絞る」と同じ。選ぶとツリーも絞る）と「api 側」（routes/・services/・workers/ などのフォルダ。
 //   ツリーは絞らない）を切り替えて選ぶ。はじめに、その機能の入口から選べる。進める先は、機能の中のものを先に、
 //   機能の外のものはたたむ。「次の分かれ道へ」も機能の中を先に探す
 // - 起動の入口も、選んでいる側のパッケージ（package.json のあるフォルダ。その側の機能の入口があるもの）のものを出し、ほかはたたむ
@@ -80,13 +80,13 @@ export function WalkPanel({ current }: { current: string | null }) {
 
   const starts = (ws.featureList ?? []).filter((f) => f.kind === "start");
   /** 絞っている機能のファイル（絞っていなければ null） */
-  // たどる機能: 「画面側」（ツリーの「機能で絞る」と同じ一覧）と「API 側」（routes/・services/・workers/ などのフォルダ。ここだけで使う）を切り替える。
-  // 画面側で選ぶとツリーも絞る。API 側はツリーを絞らない（共通のものまで入って大きいため）
+  // たどる機能: 「web 側」（ツリーの「機能で絞る」と同じ一覧）と「api 側」（routes/・services/・workers/ などのフォルダ。ここだけで使う）を切り替える。
+  // web 側で選ぶとツリーも絞る。api 側はツリーを絞らない（共通のものまで入って大きいため）
   const [side, setSide] = useStored<"web" | "api">(`icv.walkSide.${ws.id}`, (v) => (v === "api" ? "api" : "web"), String);
   const [apiFeat, setApiFeat] = useStored<string>(`icv.walkApiFeature.${ws.id}`, (v) => v ?? "", String);
   const [apiList, setApiList] = useState<FeatureInfo[] | null>(null);
   useEffect(() => {
-    // 起動の入口を側で分けるのにも使うので、はじめの画面では画面側でも読む
+    // 起動の入口を側で分けるのにも使うので、はじめの画面では web 側でも読む
     if (side !== "api" && walk.nodes.length) return;
     let alive = true;
     api.apiFeatures(ws.id).then((l) => alive && setApiList(l), () => alive && setApiList([]));
@@ -98,7 +98,7 @@ export function WalkPanel({ current }: { current: string | null }) {
   const inFeat = (p: string) => !feat || feat.files.includes(p);
   const featStarts = feat ? feat.order.filter((o) => o.sec === START_SEC).map((o) => o.path) : [];
   const features = side === "api" ? (apiList ?? []) : (ws.featureList ?? []).filter((f) => f.kind === "feature" || f.kind === "screen");
-  // 起動の入口を、選んでいる側（画面側・API 側）のパッケージ（package.json のあるフォルダ）のものと、ほかに分ける
+  // 起動の入口を、選んでいる側（web 側・api 側）のパッケージ（package.json のあるフォルダ）のものと、ほかに分ける
   const pkgDirs = ws.files.filter((p) => /(^|\/)package\.json$/.test(p)).map((p) => p.slice(0, p.lastIndexOf("/") + 1)).sort((a, b) => b.length - a.length);
   const pkgOf = (f: string) => pkgDirs.find((d) => f.startsWith(d)) ?? "";
   const entryPkgs = (fs: { order: { path: string; sec: string }[] }[]) => new Set(fs.flatMap((f) => f.order.filter((o) => o.sec === START_SEC).map((o) => pkgOf(o.path))));
@@ -223,11 +223,11 @@ export function WalkPanel({ current }: { current: string | null }) {
         <div class="walk-feat">
           <span class="sub">機能でたどる </span>
           <span class="walk-side" role="group" aria-label="機能の側">
-            <button class="toggle" aria-pressed={side === "web"} onClick={() => setSide("web")} title="画面側の機能（features/ のフォルダ・画面）。選ぶとツリーも絞る">
-              画面側
+            <button class="toggle" aria-pressed={side === "web"} onClick={() => setSide("web")} title="web 側の機能（features/ のフォルダ・画面）。選ぶとツリーも絞る">
+              web 側
             </button>
             <button class="toggle" aria-pressed={side === "api"} onClick={() => setSide("api")} title="API・裏の処理の側の機能（routes/・services/・workers/ などのフォルダ）。ツリーは絞らない">
-              API 側
+              api 側
             </button>
           </span>
           <label>
@@ -265,7 +265,7 @@ export function WalkPanel({ current }: { current: string | null }) {
         {sideStarts.map(startRow)}
         {otherStarts.length > 0 && (
           <>
-            <button class="link walk-more" onClick={() => setShowOtherStarts(!showOtherStarts)} title={`${side === "api" ? "API 側" : "画面側"}のパッケージの外の入口（インフラ・ほかの道具など）`}>
+            <button class="link walk-more" onClick={() => setShowOtherStarts(!showOtherStarts)} title={`${side === "api" ? "api 側" : "web 側"}のパッケージの外の入口（インフラ・ほかの道具など）`}>
               {showOtherStarts ? "▾" : "▸"} ほかの入口（{otherStarts.length}）
             </button>
             {showOtherStarts && otherStarts.map(startRow)}
@@ -356,7 +356,7 @@ export function WalkPanel({ current }: { current: string | null }) {
       {res && !res.nexts.length && <p class="sub">ここから先へ進むファイルはありません（行き止まり）。「次の分かれ道へ」でほかの道へ。</p>}
       {feat && (
         <p class="sub walk-featnote">
-          {side === "api" ? "API 側の" : ""}機能「{feat.name}」の中を先に出しています。{" "}
+          {side === "api" ? "api 側の" : ""}機能「{feat.name}」の中を先に出しています。{" "}
           <button class="link" onClick={() => pickFeat("")} title="機能の中・外を分けずに出す">
             機能をやめる
           </button>
