@@ -55,6 +55,26 @@ after(() => {
   rmSync(folder, { recursive: true, force: true });
 });
 
+test("profile が無くても、レイヤードアーキテクチャのよくある名前のフォルダは層が分かる", () => {
+  const l = compileLayout({});
+  const arch = (p: string) => l.layerOf(p)?.arch ?? null;
+  assert.equal(arch("app/api/src/routes/users/handler.ts"), "presentation 層");
+  assert.equal(arch("src/controllers/user.ts"), "presentation 層");
+  assert.equal(arch("src/services/list-users.ts"), "application 層");
+  assert.equal(arch("src/usecases/list-users.ts"), "application 層");
+  assert.equal(arch("src/domain/user.ts"), "domain 層");
+  // domain の中の repositories（約束）は domain、infrastructures の中は infrastructure
+  assert.equal(arch("src/domain/repositories/user-repo.ts"), "domain 層");
+  assert.equal(arch("src/infrastructures/repositories/user-repo.ts"), "infrastructure 層");
+  assert.equal(arch("src/db/schema.ts"), "infrastructure 層");
+  // 画面のルーターの routes は「画面」
+  assert.equal(l.layerOf("web/src/routes/index.tsx")?.name, "画面（routes）");
+  // テストは「テスト」のまま。よくある名前に合わなければ層は無い
+  assert.equal(l.layerOf("src/services/__tests__/a.test.ts")?.name, "テスト");
+  assert.equal(arch("src/components/Button.tsx"), null);
+  assert.equal(arch("app/web/src/main.tsx"), null);
+});
+
 test("profile の置き場所を返す（形の違うものは捨てる）", async () => {
   const r = await api("GET", `/api/projects/${id}/layout`);
   assert.equal(r.status, 200);

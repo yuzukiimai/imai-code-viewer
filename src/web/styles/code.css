@@ -128,6 +128,8 @@ mark.find-hit.current { background: var(--orange); color: var(--bar); }
 .outline-item .oname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
 .outline-item kbd { flex: none; color: var(--sub); font-size: var(--fs-sm); }
 /* 置き場所（層） */
+.file-bar .farch { margin-bottom: 2px; }
+.file-bar .farch b { color: var(--ink); }
 .file-bar .fkindline { color: var(--ink); }
 .file-bar .dname { color: var(--cyan); font-weight: 600; }
 .file-bar .flayer { margin-left: 6px; color: var(--cyan); font-size: var(--fs-sm); opacity: .8; }

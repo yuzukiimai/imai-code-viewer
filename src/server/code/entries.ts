@@ -6,7 +6,7 @@
 // - 層のつながり: profile の layers の順に、近いファイル（使う側・使うもの）を並べる
 import { posix } from "node:path";
 import type { EntryHow, EntryInfo, EntryPaths, EntryStep } from "../../shared/types.ts";
-import { compileLayout } from "../../shared/layout.ts";
+import { ARCH_LAYERS, compileLayout } from "../../shared/layout.ts";
 import { isJsLike, outlineTs, type TsOutline } from "../../shared/syntax/outline.ts";
 import type { Profile } from "../projects/profile.ts";
 import type { Graph } from "./code-service.ts";
@@ -319,10 +319,13 @@ export function entryPaths(ctx: Ctx, entries: Map<string, EntryInfo>, path: stri
   return { entry: entries.get(path) ?? null, paths, ...chain };
 }
 
-/** 層のつながり: 今のファイルから、使うもの（下）と使う側（上）へ 4 段まで。profile の layers に当たるファイルだけを、層の順に */
+/**
+ * 層のつながり: 今のファイルから、使うもの（下）と使う側（上）へ 4 段まで。層に当たるファイルだけを、層の順に。
+ * 層は profile の layers。無ければ、よくある層の名前（ARCH_LAYERS。routes・services・domain・infrastructure など）
+ */
 function layerChain(ctx: Ctx, entries: Map<string, EntryInfo>, path: string): Pick<EntryPaths, "layerChain" | "hereRole" | "assembly"> {
-  const own = ctx.profile.layers ?? [];
-  if (!own.length) return { layerChain: [] };
+  const builtin = !ctx.profile.layers?.length;
+  const own = builtin ? ARCH_LAYERS : ctx.profile.layers!;
   // 役目の印: interface（実装がある）・実装（interface がある）・ルートの定義（URL を受けるファイル）
   const roleOf = (f: string) =>
     ctx.graph.impls.get(f)?.size ? "interface（約束）" : ctx.graph.ifaceOf.get(f)?.size ? "実装" : entries.get(f)?.kind === "api" ? "ルートの定義" : undefined;
@@ -358,6 +361,8 @@ function layerChain(ctx: Ctx, entries: Map<string, EntryInfo>, path: string): Pi
   const hi = Math.max(...used);
   own.forEach((l, i) => {
     if (i < lo || i > hi) return;
+    // よくある層の名前のときは、当たるファイルの無い層を出さない（そのリポジトリに無い層が「—」で並ばないように）
+    if (builtin && i !== here && ![...dist.keys()].some((f) => rankOf(f) === i)) return;
     const items = [...dist]
       .filter(([f]) => rankOf(f) === i)
       .sort((a, b) => a[1].d - b[1].d || a[0].localeCompare(b[0]))

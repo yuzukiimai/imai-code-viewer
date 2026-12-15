@@ -102,12 +102,16 @@ function FolderRow({ node, depth, s }: { node: TreeNode; depth: number; s: Share
   const open = s.open.has(node.path);
   // フォルダの役目（置き場所）。中のファイルのパスで決める
   const layer = ws.layout.layerOf(`${node.path}/_`);
+  // 層が始まるフォルダ（親とは層が違う）にだけ、層の札を出す（レイヤードアーキテクチャの層だけ）
+  const parent = node.path.includes("/") ? node.path.slice(0, node.path.lastIndexOf("/")) : "";
+  const starts = !!layer?.arch && (!parent || ws.layout.layerOf(`${parent}/_`)?.name !== layer.name);
   return (
     <div>
       <button class="tree-row folder" data-dir={node.path} style={{ "--depth": depth }} aria-expanded={open} onClick={() => s.toggle(node.path)} title={layer ? `${node.path}/\n${layer.name}: ${layer.desc}` : node.path}>
         <span class="chev">›</span>
         <FileIcon path={node.path} kind="folder" open={open} />
         <span class="name">{node.name}</span>
+        {starts && <span class={`flayertag tree-arch ${layer!.color}`}>{layer!.arch!.replace(/ 層$/, "")}</span>}
         {s.changedDirs.has(node.path) && <span class="chg-dot" title="中のファイルが変わった" />}
       </button>
       {open && node.children!.map((ch) => <Node key={ch.path} node={ch} depth={depth + 1} s={s} />)}

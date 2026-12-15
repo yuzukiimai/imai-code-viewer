@@ -353,3 +353,22 @@ test("起動の入口: URL・画面を登録するファイルで流れが止ま
     ["/posts/:id", "web/src/routes/posts.$id.tsx", 3, true, "screen:/posts/:id"],
   ]);
 });
+
+test("層のつながり: profile に layers が無くても、よくある層の名前で出す（当たるファイルの無い層は出さない）", () => {
+  const m: Record<string, string> = {
+    "src/routes/users.ts": 'import { listUsers } from "../services/list-users";\nlistUsers();',
+    "src/services/list-users.ts": 'import type { User } from "../domain/user";\nimport { db } from "../db/index";\nexport function listUsers(): User[] { return db.all(); }',
+    "src/domain/user.ts": "export type User = { id: string };",
+    "src/db/index.ts": "export const db = { all: () => [] };",
+  };
+  const code = createCodeService({ files: files(m), profile: () => ({}) });
+  assert.deepEqual(
+    code.entryPaths("src/services/list-users.ts").layerChain.map((c) => [c.name, c.here, c.items.map((i) => `${i.dir} ${i.path}`)]),
+    [
+      ["URL を受ける所（routes・controllers）", false, ["up src/routes/users.ts"]],
+      ["仕事の手順（services・usecases）", true, []],
+      ["業務の決まり（domain）", false, ["down src/domain/user.ts"]],
+      ["DB（接続・スキーマ）", false, ["down src/db/index.ts"]],
+    ],
+  );
+});

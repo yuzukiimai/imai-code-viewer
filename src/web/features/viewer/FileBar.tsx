@@ -152,6 +152,13 @@ export function FileBar({ path, sum }: { path: string; sum: FileSummary | null }
   const parts: preact.ComponentChildren[] = [];
   const layer = ws.layout.layerOf(path);
   const rule = ws.layout.fileRule(path);
+  // 層（レイヤードアーキテクチャ）: どの範囲を受け持つファイルか。いちばん上に 1 行で
+  if (!isTest && layer?.arch)
+    parts.push(
+      <div class="farch" title={layer.desc}>
+        <span class={`flayertag ${layer.color}`}>{layer.arch}</span> <b>{layer.name}</b> <small>{layer.desc.split("。")[0]}。</small>
+      </div>,
+    );
   // 種類と、ひとことで
   if (!isTest && rule) parts.push(<div class="fkindline">{rule}</div>);
   if (isTest) {
