@@ -221,6 +221,8 @@ export type Thread = Anchored & {
   ref?: string;
   /** 変更の画面で、どの変わったファイルについてか */
   file?: string;
+  /** PDF への質問で、ページを決めたときのページ（1 から） */
+  pdfPage?: number;
   id: string;
   createdAt: string;
   messages: Message[];
@@ -246,6 +248,8 @@ export type NewThreadBody = {
   path?: string;
   startLine?: number;
   endLine?: number;
+  /** PDF への質問で、ページを決めたときのページ（1 から） */
+  pdfPage?: number;
   model?: string;
   length?: AnswerLength;
 };

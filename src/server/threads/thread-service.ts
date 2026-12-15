@@ -16,6 +16,9 @@ import { readJsonFile, writeJsonFile } from "../store/json-file.ts";
 import { HttpError } from "../http/respond.ts";
 import { createAnchorDeps, reanchor } from "../anchoring/anchor.ts";
 
+/** PDF のファイル（行ではなく、ファイル全体かページに質問する） */
+const PDF_PATH = /\.pdf$/i;
+
 export type ThreadServiceDeps = {
   config: Config;
   root: string;
@@ -197,6 +200,12 @@ export function createThreadService(deps: ThreadServiceDeps) {
         if (body.secLabel) t.secLabel = String(body.secLabel).slice(0, 300);
         if (body.secText) t.snippet = String(body.secText).slice(0, 8000);
         if (body.file) t.file = String(body.file).slice(0, 500);
+      } else if (body.path && PDF_PATH.test(String(body.path))) {
+        // PDF: 中身は Claude が Read で読む（Claude Code の Read は PDF を読める）。行は無いので、ページだけ覚える
+        if (!deps.files.has(String(body.path))) throw new HttpError(404, "ファイルがありません");
+        t.path = String(body.path);
+        const page = Math.trunc(Number(body.pdfPage));
+        if (Number.isFinite(page) && page >= 1) t.pdfPage = Math.min(page, 100_000);
       } else if (body.path) {
         const r = deps.files.read(String(body.path));
         if ("error" in r) throw new HttpError(r.status, r.error);

@@ -93,6 +93,12 @@ export function threadContext(t: Thread): string {
     return `このアプリの${PAGE_NAME[t.page]}${t.page === "map" ? `の、${mapName(t.ref)}` : ""}${part}\n\n必要なら Read・Grep・Glob でファイルを調べてください。`;
   }
   if (!t.path) return "このフォルダ全体についての質問です。必要なら Read・Grep・Glob でファイルを調べてください。";
+  if (/\.pdf$/i.test(t.path)) {
+    // Read は PDF を読める。大きい PDF は pages で必要なページだけ読む
+    return t.pdfPage
+      ? `PDF \`${t.path}\` の ${t.pdfPage} ページ目についての質問です。まず Read でこの PDF の ${t.pdfPage} ページ目を読んでください（pages に "${t.pdfPage}" を渡す）。前後のページが要れば、それも読んでかまいません。`
+      : `PDF \`${t.path}\` 全体についての質問です。まず Read でこの PDF を読んでください（ページが多ければ、pages で何ページかずつ読む）。答えの中でページを示すときは「p.3」のように書いてください。`;
+  }
   if (!t.startLine) return `ファイル \`${t.path}\` 全体についての質問です。まず Read でこのファイルを読んでください。`;
   const range = t.startLine === t.endLine ? `${t.startLine}行目` : `${t.startLine}〜${t.endLine}行目`;
   return `ファイル \`${t.path}\` の${range}についての質問です。\n\n選んだコード:\n\`\`\`\n${t.snippet ?? ""}\n\`\`\``;

@@ -108,6 +108,23 @@ for (const git of [true, false]) {
       assert.equal((await api("GET", `/api/projects/${id}/threads`)).body.threads.length, 0);
     });
 
+    test("PDF への質問: 全体とページ。Claude には Read で PDF を読むよう頼む", async () => {
+      const whole = await api("POST", `/api/projects/${id}/threads`, { question: "要点は？", path: "docs/spec.pdf" });
+      assert.equal(whole.status, 200);
+      assert.equal(whole.body.thread.path, "docs/spec.pdf");
+      assert.equal(whole.body.thread.pdfPage, undefined);
+      const paged = await api("POST", `/api/projects/${id}/threads`, { question: "この図は？", path: "docs/spec.pdf", pdfPage: 3 });
+      assert.equal(paged.body.thread.pdfPage, 3);
+      const ids = [whole.body.thread.id, paged.body.thread.id];
+      await waitFor(async () => (await api("GET", `/api/projects/${id}/threads`)).body.threads.filter((t: { id: string; status: string }) => ids.includes(t.id) && t.status === "done").length === 2);
+      const prompts = readFileSync(env.log, "utf8").trim().split("\n").map((l) => JSON.parse(l).prompt as string);
+      assert.ok(prompts.some((p) => /PDF `docs\/spec\.pdf` 全体についての質問です/.test(p)));
+      assert.ok(prompts.some((p) => /PDF `docs\/spec\.pdf` の 3 ページ目/.test(p) && p.includes('pages に "3"')));
+      // 一覧に無い PDF は断る
+      assert.equal((await api("POST", `/api/projects/${id}/threads`, { question: "?", path: "docs/none.pdf" })).status, 404);
+      for (const t of ids) await api("DELETE", `/api/projects/${id}/threads/${t}`);
+    });
+
     test("読んだ印: 付ける・全部外す", async () => {
       await api("POST", `/api/projects/${id}/reads`, { path: "src/a.ts", read: true });
       assert.ok((await api("GET", `/api/projects/${id}/reads`)).body.reads["src/a.ts"]);

@@ -14,6 +14,7 @@ import { QuestionForm } from "./QuestionForm.tsx";
 export function threadPlace(t: Thread): string {
   if (t.page) return `${t.page === "home" ? "全体への質問" : t.page === "map" ? `地図（${t.ref === "overview" ? "設計" : (t.ref ?? "")}）` : "変更"}${t.secLabel ? `・${t.secLabel}` : ""}`;
   if (!t.path) return "フォルダ全体";
+  if (t.pdfPage) return `${t.path}（p.${t.pdfPage}）`;
   if (!t.startLine) return `${t.path}（ファイル全体）`;
   return `${t.path}:${t.startLine}${t.endLine !== t.startLine ? `-${t.endLine}` : ""}`;
 }
@@ -26,6 +27,7 @@ export function threadHead(t: Thread): string {
     return t.page === "changes" ? "このブランチ・MR の変更" : "リポジトリ全体";
   }
   if (!t.path) return "リポジトリ全体";
+  if (t.pdfPage) return `${t.pdfPage} ページ目`;
   if (!t.startLine) return "ファイル全体";
   return t.endLine && t.endLine !== t.startLine ? `${t.startLine}〜${t.endLine}行目` : `${t.startLine}行目`;
 }
