@@ -114,7 +114,8 @@
 .syn-group { margin-left: 6px; }
 
 /* 上の帯の使用量（小さいもの） */
-.usage-meter { display: inline-flex; align-items: center; gap: 10px; flex: none; }
+.usage-meter { display: inline-flex; align-items: center; gap: 10px; flex: none; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; }
+.usage-meter-title { font-size: var(--fs-sm); color: var(--ink); }
 .usage-mini { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); color: var(--sub); }
 .usage-mini .usage-bar { width: 56px; height: 6px; }
 .usage-mini-pct { min-width: 3ch; font-family: var(--mono); text-align: right; }

@@ -37,6 +37,7 @@ export function UsageMeter() {
   if (!u || (!u.fiveHour && !u.sevenDay)) return null;
   return (
     <span class="usage-meter" title={`Claude の使用量（${new Date(u.at).toLocaleString("ja-JP")} に Claude を使ったときの値）`}>
+      <span class="usage-meter-title">Claude の使用量</span>
       <Mini label="5時間" w={u.fiveHour} />
       <Mini label="7日" w={u.sevenDay} />
     </span>
