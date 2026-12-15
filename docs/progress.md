@@ -4,7 +4,7 @@
 
 ## 全体の決めごと
 
-- 置き場所: アプリは `~/imai-code-viewer/`。保存データはアプリと分けて `~/.imai-code-viewer/`（環境変数 `ICV_HOME` で替えられる）。見ているフォルダには何も書かない
+- 置き場所: アプリは `~/imai-code-viewer/`。保存データはアプリのフォルダの `data/`（git では無視する。環境変数 `ICV_HOME` で替えられる）。ホームの直下に置くと管理しにくいため、1 か所にまとめた（利用者が決めた。2026-12-15 に `~/.imai-code-viewer/` から移した）。見ているフォルダには何も書かない
 - ポート: ふだん使いは 47317、開発中の Vite は 47318（4317・5173 などはほかの開発とぶつかるため）。確認用のサーバーは 47319
 - 使い方: 起動後に画面で見るフォルダを選ぶ。git のリポジトリでも、普通のフォルダでもよい。`icv <フォルダ>` でそのフォルダを開いて起動することもできる
 - 技術構成: TypeScript、Vite、Preact
@@ -164,7 +164,7 @@
 ## ブランチ・PR/MR の差分とコメント
 
 - GitHub（gh）と GitLab（glab）を同じ形の `Host` で読む（`server/hosts/`）。どちらかは remote の URL、分からなければ `profile.json` の `host`
-- PR/MR・ブランチは `~/.imai-code-viewer/worktrees/<元の id>/<key>/` に `git worktree add --detach` で取り出す。今の作業フォルダのブランチは切り替えない。取ってきたコミットの目印は `refs/icv/mr-62` などに置く（ブランチを増やさない）
+- PR/MR・ブランチは `data/worktrees/<元の id>/<key>/` に `git worktree add --detach` で取り出す。今の作業フォルダのブランチは切り替えない。取ってきたコミットの目印は `refs/icv/mr-62` などに置く（ブランチを増やさない）
 - 取り出したものは「子のプロジェクト」として登録し、元のプロジェクトの `profile.json` を使う。同じ元の取り出しは 1 つずつ行う。worktree には元のフォルダの `node_modules` へのリンクを置く（言語サーバーがライブラリの型を読むため）
 - ほかの worktree で取り出してある手元のブランチも、取り出し直す（そのフォルダを取り出したものとして扱うと、「片付ける」で利用者のフォルダを消してしまうおそれがあるため）
 - 比べる元: profile.json の `map.baseRef`、無ければ origin の HEAD → develop・main・master。差分を出さないのは、比べる元のブランチと develop・main・master に居るときだけ。ブランチの外（detached）でも出す
