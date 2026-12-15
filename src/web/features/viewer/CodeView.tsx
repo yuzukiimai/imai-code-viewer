@@ -9,7 +9,7 @@
 // - ⌘F / Ctrl+F でファイル内検索（コードで見ているとき。プレビューではブラウザの検索を使う）
 // - 見出しの「日本語」で、コードの右に日本語訳を出す（features/learn/）
 // - 見出しの「JS にする」「やさしく」「JS＋やさしく」で、書き直したものを右のペインに出す（ConvertButtons.tsx）
-// - 見出しの「学ぶ ▾」で、ファイルの概要・理解度チェック（決まった質問）・ファイル全体への質問・日本語訳の作り直し（LearnMenu.tsx）
+// - 見出しの「学ぶ ▾」で、ファイルの概要・理解度チェック（決まった質問）・ファイル全体への質問（LearnMenu.tsx）
 // - 名前にマウスを置くと説明、⌘（Ctrl）+ クリックで定義へ、⌘ + Shift + クリックで参照（features/nav/）
 // - 右クリックでメニュー（定義・参照・呼び出し階層・文法の解説・質問・メモ・変更履歴）（LineMenu.tsx）
 // - 名前をふつうにクリックすると、ファイルの中の同じ名前を光らせる（Esc か、名前でない所のクリックで消える）
@@ -534,7 +534,7 @@ export function CodeView({
           </button>
         )}
         {!deleted && !preview && <ConvertButtons path={path} />}
-        {!deleted && <LearnMenu path={path} canJa={!preview} onWholeFile={() => setComposing(WHOLE_FILE)} showJa={() => setJaView(true)} jaShown={showJa} />}
+        {!deleted && <LearnMenu path={path} onWholeFile={() => setComposing(WHOLE_FILE)} />}
       </div>
 
       {!deleted && fileBarShown && <FileBar path={path} sum={sum} />}
