@@ -277,6 +277,18 @@ export function FileTree({ current }: { current: string | null }) {
         <button class="link" onClick={() => (narrowed ? setNarrowOpen(new Set()) : setOpenList([]))} title="すべてのフォルダを閉じる">
           すべて閉じる
         </button>
+        {Object.keys(ws.reads).length > 0 && (
+          <button
+            class="link"
+            title="読んだ印（チェック）を全部外す"
+            onClick={() => {
+              const n = Object.keys(ws.reads).length;
+              if (confirm(`読んだ印を全部（${n} ファイル）外しますか？`)) api.clearReads(ws.id).catch((e) => ws.nav.say(e.message));
+            }}
+          >
+            チェックを全部外す
+          </button>
+        )}
         {ws.changedFiles.size > 0 && (
           <label class="tree-only-changed" title="比べる元から変わったファイルだけを出す">
             <input type="checkbox" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.currentTarget.checked)} />

@@ -223,6 +223,7 @@ export function registerRoutes(r: Router, ws: Workspace, registry: Registry, rul
     const body = await readJsonBody<{ path?: string; read?: boolean }>(req);
     return { reads: ws.get(params.id!).reads.set(String(body.path ?? ""), !!body.read) };
   });
+  r.delete("/api/projects/:id/reads", ({ params }) => ({ reads: ws.get(params.id!).reads.clear() }));
 
   // ---- 学ぶ: 日本語訳・コードツアー・用語集 ----
   r.get("/api/projects/:id/ja", ({ params, query }) => ({ ja: ws.get(params.id!).ja.get(query.get("path") ?? "") }));

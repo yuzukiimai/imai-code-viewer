@@ -101,6 +101,14 @@ for (const git of [true, false]) {
       assert.equal((await api("GET", `/api/projects/${id}/threads`)).body.threads.length, 0);
     });
 
+    test("読んだ印: 付ける・全部外す", async () => {
+      await api("POST", `/api/projects/${id}/reads`, { path: "src/a.ts", read: true });
+      assert.ok((await api("GET", `/api/projects/${id}/reads`)).body.reads["src/a.ts"]);
+      const del = await api("DELETE", `/api/projects/${id}/reads`);
+      assert.deepEqual(del.body.reads, {});
+      assert.deepEqual((await api("GET", `/api/projects/${id}/reads`)).body.reads, {});
+    });
+
     test("メモ: 書く・直す・解決・消す。空のメモは断る", async () => {
       const bad = await api("POST", `/api/projects/${id}/notes`, { path: "src/a.ts", startLine: 2, text: "  " });
       assert.equal(bad.status, 400);

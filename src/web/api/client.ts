@@ -129,6 +129,7 @@ export const api = {
   removeNote: (id: string, nid: string) => request("DELETE", `/api/projects/${q(id)}/notes/${q(nid)}`),
 
   reads: (id: string) => request<{ reads: Reads }>("GET", `/api/projects/${q(id)}/reads`).then((r) => r.reads),
+  clearReads: (id: string) => request<{ reads: Reads }>("DELETE", `/api/projects/${q(id)}/reads`).then((r) => r.reads),
   setRead: (id: string, path: string, read: boolean) =>
     request<{ reads: Reads }>("POST", `/api/projects/${q(id)}/reads`, { path, read }).then((r) => r.reads),
 
