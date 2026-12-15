@@ -174,14 +174,6 @@ export function Workspace({ route }: { route: ProjectRoute }) {
         setTab("search");
         setSideHidden(false);
         openSearch(sel || getLastWord(), !sel);
-      } else if (
-        (e.ctrlKey && !e.metaKey && !e.altKey && (e.code === "Backquote" || e.key === "`")) ||
-        ((MOD === "⌘" ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyJ")
-      ) {
-        // ⌘J（Mac 以外は Ctrl+J）・⌃`: ターミナルを出す・隠す（VS Code と同じ）。ターミナルの中からでも効く。
-        // Mac の ⌃J はシェルの改行なので取らない
-        e.preventDefault();
-        setShellOpen(!shellOpenRef.v);
       } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "b" && !typing) {
         // 入力欄の中では横取りしない
         e.preventDefault();
@@ -206,15 +198,29 @@ export function Workspace({ route }: { route: ProjectRoute }) {
         else goForward();
       }
     };
+    // ⌘J（Mac 以外は Ctrl+J）・⌃`: ターミナルを出す・隠す（VS Code と同じ）。Mac の ⌃J はシェルの改行なので取らない。
+    // ターミナルの中からでも効くよう、いちばん先（capture）で受け、ターミナル（xterm）には渡さない
+    // （渡すと、ターミナルに文字が打たれてしまう）
+    const onShellKey = (e: KeyboardEvent) => {
+      const toggle =
+        (e.ctrlKey && !e.metaKey && !e.altKey && (e.code === "Backquote" || e.key === "`")) ||
+        ((MOD === "⌘" ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyJ");
+      if (!toggle) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) setShellOpen(!shellOpenRef.v);
+    };
     // ⌘（Ctrl）を押している間は、コードの上を指の形にする
     const onMod = (e: KeyboardEvent) => document.body.classList.toggle("mod-down", e.metaKey || e.ctrlKey);
     const offMod = () => document.body.classList.remove("mod-down");
+    addEventListener("keydown", onShellKey, true);
     addEventListener("keydown", onKey);
     addEventListener("keydown", onMod);
     addEventListener("keyup", onMod);
     addEventListener("blur", offMod);
     addEventListener("mouseup", onMouse);
     return () => {
+      removeEventListener("keydown", onShellKey, true);
       removeEventListener("keydown", onKey);
       removeEventListener("keydown", onMod);
       removeEventListener("keyup", onMod);

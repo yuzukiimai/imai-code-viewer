@@ -14,6 +14,7 @@ import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { TerminalInfo } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
+import { MOD } from "../../lib/platform.ts";
 import { useStored } from "../../lib/stored.ts";
 import { useWorkspace } from "../workspace/context.ts";
 
@@ -224,6 +225,10 @@ function TermView({ t, shown, focused, split, after, place, subscribe, onFocus, 
         brightBlack: v("--sub", "#6272a4"),
       },
     });
+    // アプリのキー（⌘J・⌃`）は、ターミナルに文字として渡さない（念のため。ふつうは Workspace.tsx が先に受けて止める）
+    term.attachCustomKeyEventHandler(
+      (e) => !((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === "KeyJ" && !(e.ctrlKey && MOD === "⌘")) && !(e.ctrlKey && e.code === "Backquote"),
+    );
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(box.current!);
