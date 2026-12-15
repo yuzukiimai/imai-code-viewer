@@ -10,7 +10,6 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../../api/client.ts";
 import { focusCard } from "../../lib/focus-card.ts";
 import { useStored } from "../../lib/stored.ts";
-import { FileIcon } from "../files/FileIcon.tsx";
 import { QuestionForm } from "../threads/QuestionForm.tsx";
 import { ThreadView } from "../threads/ThreadView.tsx";
 import { useWorkspace } from "../workspace/context.ts";
@@ -175,9 +174,7 @@ export function PdfView({ path }: { path: string }) {
   return (
     <div class="code pdf-wrap" data-pdf={path}>
       <div class="code-head">
-        <FileIcon path={path} />
-        <code class="code-path">{path}</code>
-        <span class="spacer" />
+        {/* ファイルの名前はタブに出ているので、帯には出さない（道具だけ） */}
         {pages > 0 && (
           <>
             {/* ページ: ‹ [3] / 12 › */}
