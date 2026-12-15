@@ -57,13 +57,20 @@ function ReadCheck({ path }: { path: string }) {
   );
 }
 
-/** ファイルの行の右の印（訳・変わった）。読んだかどうかはチェックボックス、質問・メモの数は出さない（利用者が決めた） */
+/** ファイルの行の右の印（層・訳・変わった）。読んだかどうかはチェックボックス、質問・メモの数は出さない（利用者が決めた） */
 function FileMarks({ path }: { path: string }) {
   const ws = useWorkspace();
   const ch = ws.changedFiles.get(path);
   const ja = ws.jaStates[path];
+  // レイヤードアーキテクチャの層（フォルダだけでなく、ファイルにも出す。利用者の希望）
+  const layer = ws.layout.layerOf(path);
   return (
     <>
+      {layer?.arch && (
+        <span class={`flayertag tree-arch ${layer.color}`} title={`${layer.name}: ${layer.desc}`}>
+          {layer.arch.replace(/ 層$/, "")}
+        </span>
+      )}
       {ja && (
         <span class={`ja-mark ${ja}`} title={JA_MARK[ja][1]}>
           {JA_MARK[ja][0]}
