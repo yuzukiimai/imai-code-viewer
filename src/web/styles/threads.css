@@ -40,7 +40,9 @@
 .thread-list { flex: 1; overflow: auto; }
 .thread-list ul { list-style: none; margin: 0; padding: 0; }
 .segmented { display: flex; gap: 4px; padding: 8px; }
-.segmented button { flex: 1; padding: 3px 4px; color: var(--sub); }
+/* ボタンは字の幅より狭くしない（「解決済み 3」が見切れないように）。入らなければ、帯の中で次の行へ回る */
+.segmented { flex-wrap: wrap; }
+.segmented button { flex: 1 0 auto; padding: 3px 4px; color: var(--sub); white-space: nowrap; }
 .segmented button[aria-pressed="true"] { color: var(--ink); border-color: var(--accent); }
 .thread-item { display: flex; flex-direction: column; gap: 2px; width: 100%; border: 0; border-radius: 0; border-bottom: 1px solid var(--bar); background: none; padding: 6px 10px; text-align: left; }
 .thread-item:hover { background: var(--bg); }
