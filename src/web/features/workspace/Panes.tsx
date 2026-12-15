@@ -317,7 +317,7 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
                 ▢
               </button>
             )}
-            <button class="icon-btn" title={multi ? "このペインを閉じる" : "タブを全部閉じる"} aria-label={multi ? "このペインを閉じる" : "タブを全部閉じる"} onClick={() => update((x) => (multi ? closePane(x, p.id) : closeTabs(x, p.id, closable(p.tabs))))}>
+            <button class="icon-btn" title={multi ? "このペインを閉じる" : "タブを全部閉じる"} aria-label={multi ? "このペインを閉じる" : "タブを全部閉じる"} onClick={() => update((x) => (multi ? closePane(x, p.id) : closeTabs(x, p.id, [...p.tabs])))}>
               ✕
             </button>
           </span>
@@ -381,10 +381,10 @@ function TabMenu({ menu, layout, onClose, update }: { menu: Menu; layout: Layout
       {text}
     </button>
   );
-  // まとめて閉じるときは、全体の質問・全体の地図を残す
+  // 「ほか」「右」を閉じるときは、全体の質問・全体の地図を残す。「全部閉じる」は全部閉じる（利用者が決めた）
   const others = closable(p.tabs.filter((k) => k !== menu.key));
   const right = closable(p.tabs.slice(i + 1));
-  const all = closable(p.tabs);
+  const all = p.tabs;
   const multi = allPanes(layout).length > 1;
   return (
     <div class="tab-menu" style={{ left: `${menu.x}px`, top: `${menu.y}px` }}>
