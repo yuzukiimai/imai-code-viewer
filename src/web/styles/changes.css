@@ -3,7 +3,7 @@
 /* ---- 上の帯の「⎇ ▾」 ---- */
 .branch-menu { position: relative; }
 .branch-menu > button { font-family: var(--mono); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.branch-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; width: max-content; min-width: 560px; max-height: 70vh; display: flex; flex-direction: column; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0008; }
+.branch-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; width: max-content; min-width: min(560px, calc(100vw - 24px)); max-height: 70vh; display: flex; flex-direction: column; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0008; }
 .branch-pop-head { display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid var(--bar); }
 .branch-pop-head input { flex: 1; }
 .branch-pop-body { overflow: auto; padding-bottom: 8px; }

@@ -21,8 +21,9 @@
 .topbar .brand { color: var(--purple); font-size: 15px; }
 .topbar small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side { display: flex; flex-direction: column; min-height: 0; background: var(--bg2); border-right: 1px solid var(--bar); }
-.tabs { display: flex; border-bottom: 1px solid var(--bar); }
-.tabs button { flex: 1; border: 0; border-radius: 0; background: none; padding: 8px 4px; color: var(--sub); border-bottom: 2px solid transparent; }
+/* 左の欄のタブ。欄が狭いときは、字を途中で折らずに、タブごと次の行へ回す */
+.tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--bar); }
+.tabs button { flex: 1 0 auto; white-space: nowrap; border: 0; border-radius: 0; background: none; padding: 8px 4px; color: var(--sub); border-bottom: 2px solid transparent; }
 .tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
 .tabs small { color: var(--orange); }
 .side-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -45,7 +46,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* ‹ › は字そのものが小さく下に寄るので、大きくして少し上げ、↺ と見た目の大きさをそろえる */
 .icon-btn.hist-arrow { font-size: 30px; padding-bottom: 4px; }
 .keys-wrap { position: relative; }
-.keys-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; padding: 8px 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0008; white-space: nowrap; }
+.keys-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; max-width: calc(100vw - 24px); max-height: 80vh; overflow: auto; padding: 8px 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0008; white-space: nowrap; }
 .keys-pop td { padding: 2px 6px; font-size: var(--fs-sm); }
 /* 縦のスクロールバーの場所をいつも空けておく（ターミナル・帯の出し隠しで高さが変わり、バーが出たり消えたりしても、見出しの帯が横にずれないように） */
 .main { min-height: 0; overflow: auto; scrollbar-gutter: stable; }
@@ -167,7 +168,7 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 
 /* 機能で絞る・読む順（feature-scope/） */
 .feature-menu .link.on { color: var(--green); }
-.feature-pop { left: 0; right: auto; width: 440px; }
+.feature-pop { left: 0; right: auto; width: 440px; max-width: calc(100vw - 24px); }
 .feature-kind { margin: 8px 12px 2px; color: var(--cyan); font-size: var(--fs-sm); }
 .feature-kind small { color: var(--sub); }
 .feature-pop .related-item { justify-content: space-between; }

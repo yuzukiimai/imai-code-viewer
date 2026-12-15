@@ -49,3 +49,6 @@ input:focus, select:focus, textarea:focus { outline: 1px solid var(--accent); bo
 ::-webkit-scrollbar { width: 12px; height: 12px; }
 ::-webkit-scrollbar-thumb { background: #44475a80; border: 3px solid transparent; background-clip: content-box; border-radius: 8px; }
 ::-webkit-scrollbar-corner, ::-webkit-scrollbar-track { background: transparent; }
+
+/* 狭い所（分けたペイン・PDF の質問の欄など）で、ボタンの並びが右へはみ出して見切れないよう、次の行へ回す */
+.qform-bar, .thread-head, .composer-head, .co-actions, .convert-rules-bar, .tour-card-head, .chg-review-head, .nav-head, .usage-row { flex-wrap: wrap; row-gap: 4px; }

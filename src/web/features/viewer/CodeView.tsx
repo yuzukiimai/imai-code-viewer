@@ -121,6 +121,15 @@ export function CodeView({
   const diff = useFileDiff(path, diffView && !preview, textLines);
   const { byLine: reviewByLine, top: reviewTop } = useReviewByLine(path);
   const rootRef = useRef<HTMLDivElement>(null);
+  // 上の帯の高さを --head-h に入れる（狭いペインで帯が折り返して高くなっても、探す帯をその下に付けるため）
+  useEffect(() => {
+    const root = rootRef.current;
+    const head = root?.querySelector<HTMLElement>(":scope > .code-head");
+    if (!root || !head) return;
+    const ro = new ResizeObserver(() => root.style.setProperty("--head-h", `${head.offsetHeight}px`));
+    ro.observe(head);
+    return () => ro.disconnect();
+  }, []);
   /** 自分で選んだ行（行番号・「+」・選んだところに質問）。URL の L= がこれと同じなら、移動も光らせもしない */
   const [picked, setPicked] = useState<Range | null>(null);
   const pick = (r: Range) => {
