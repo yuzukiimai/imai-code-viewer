@@ -99,7 +99,7 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     save.current(next);
   }, [routeKey]);
 
-  // 今と同じ URL を開こうとしたとき（タブを全部閉じたあとの「全体に質問」、プレビューのペインを選んでいるときなど）、
+  // 今と同じ URL を開こうとしたとき（タブを全部閉じたあとの「全体に質問」・題、プレビューのペインを選んでいるときなど）、
   // 選んでいるペインにそのタブが無ければ開く
   useEffect(() => {
     const again = () => {
@@ -198,8 +198,8 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
   /** 横に Markdown のプレビューを出しているか。出していれば、ほかのペインの .md はコードで見せる（VS Code と同じ） */
   const mdBeside = allPanes(l).some((p) => p.active === MDPREV);
   const label = (k: string) => {
-    // 名前（全体の質問・流れ: GET /x・画面の流れ: /x・地図: ワーカー X）
-    if (k === HOME) return "全体の質問";
+    // 名前（トップ・流れ: GET /x・画面の流れ: /x・地図: ワーカー X）
+    if (k === HOME) return "トップ";
     if (k === MDPREV) return l.mdFollow ? `プレビュー: ${base(l.mdFollow)}` : "プレビュー";
     const { file, map } = routeOfKey(k);
     if (file) return base(file);
@@ -382,7 +382,7 @@ function TabMenu({ menu, layout, onClose, update }: { menu: Menu; layout: Layout
       {text}
     </button>
   );
-  // 「ほか」「右」を閉じるときは、全体の質問・全体の地図を残す。「全部閉じる」は全部閉じる（利用者が決めた）
+  // 「ほか」「右」を閉じるときは、トップ・全体の地図を残す。「全部閉じる」は全部閉じる（利用者が決めた）
   const others = closable(p.tabs.filter((k) => k !== menu.key));
   const right = closable(p.tabs.slice(i + 1));
   const all = p.tabs;

@@ -9,7 +9,7 @@
 import { ChangesPage } from "../changes/ChangesPage.tsx";
 import { UsageMeter } from "../learn/UsageMeter.tsx";
 import { WalkPanel } from "../walk/WalkPanel.tsx";
-import { JaBatchButton } from "../learn/JaBatchButton.tsx";
+import { HOME_SECTION_EVENT, JaBatchButton } from "../learn/JaBatchButton.tsx";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { focusCard } from "../../lib/focus-card.ts";
 import { getLastWord, openSearch, REVEAL_DIR_EVENT, seedText, selectedText } from "../../lib/handoff.ts";
@@ -330,7 +330,15 @@ export function Workspace({ route }: { route: ProjectRoute }) {
           <span class="spacer" />
           {nav.flash && <span class="flash">{nav.flash}</span>}
           <UsageMeter />
-          <button class="link" onClick={() => navigate({ page: "project", id: route.id, file: null, lines: null })}>
+          <button
+            class="link"
+            title="トップの「全体への質問」を開く"
+            onClick={() => {
+              localStorage.setItem("icv.homeSection", "ask");
+              navigate({ page: "project", id: route.id, file: null, lines: null });
+              window.dispatchEvent(new CustomEvent(HOME_SECTION_EVENT, { detail: "ask" }));
+            }}
+          >
             全体に質問
           </button>
           <button class="link" title="設計の考え方・フォルダの役割・URL・テーブル・画面・機能の一覧" onClick={() => openMap("overview")}>
