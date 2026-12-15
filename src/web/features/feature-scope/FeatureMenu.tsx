@@ -230,14 +230,23 @@ export function ReadOrder({ current, count, changedOnly }: { current: string | n
         <div class="ro-flows">
           {f.calls.length ? (
             <>
-              <b>この画面が呼ぶ api</b> <small class="sub">（そのファイルも入れている）</small>
+              <b>{f.kind === "screen" ? "この画面" : "この機能"}が呼ぶ api</b> <small class="sub">（受けるファイルと、その先の service・domain なども入れている）</small>
               <ul>
                 {f.calls.map((c) => (
                   <li key={`${c.method} ${c.url}`}>
                     <code>
                       {c.method} {c.url}
                     </code>
-                    {c.kind && <small class="sub"> {c.kind}</small>} {c.feature && <FeatButton id={c.feature} />}
+                    {c.kind && <small class="sub"> {c.kind}</small>}{" "}
+                    {c.feature ? (
+                      <FeatButton id={c.feature} />
+                    ) : (
+                      c.file && (
+                        <button class="link" title={c.file} onClick={() => ws.openFile(c.file!)}>
+                          → {c.file.split("/").slice(-2).join("/")}
+                        </button>
+                      )
+                    )}
                   </li>
                 ))}
               </ul>

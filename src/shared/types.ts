@@ -572,7 +572,8 @@ export type FeatureInfo = {
   /** 組み立て役が、この機能の入口に、ほかから import でつながらないファイルをつないでいる所 */
   handoffs?: Handoff[];
   /** 画面: 呼んでいる URL と、それを受ける機能（api など）の id */
-  calls?: { method: string; url: string; kind?: string; feature?: string }[];
+  /** 呼ぶ URL（画面・機能）。feature: 受ける機能（自分でなければ）。file: 受けるファイル */
+  calls?: { method: string; url: string; kind?: string; feature?: string; file?: string }[];
   /** テーブル: 説明・読み書きしている所（メソッドごと）・使う機能・出てくる画面（機能の id） */
   table?: { comment: string; users: { path: string; ops: string[]; methods: { name: string; line: number; ops: string[] }[] }[]; feats: string[]; screens: string[] };
   /** 起動の入口: 動かすコマンド・起動の流れ（入口と組み立て役。role は役目）・登録する URL（feature はそれを受ける機能の id） */

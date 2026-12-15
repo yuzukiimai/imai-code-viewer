@@ -214,6 +214,12 @@
 - テストの見つけ方: 名前が対になるもの（`x.test.ts`・`x.spec.ts`）、このファイルを import しているテスト、profile の testPairs。`testing/` のフォルダもテスト
 - 置き場所・ファイルの名前の説明（`shared/layout.ts`）: profile の layers・fileRules を先に、本体のよくあるものを後に当てる。正規表現が作れないものは黙って使わない
 - 機能で絞る: profile の `features`（group に合うファイルを入口にし、traverse で import の先へ・使う側へたどる。within・stop・assembly で範囲を決める）。無いときは `features/〇〇/`・`modules/〇〇/` のフォルダごと。読む順は 置き場所の順 → 入口からの近さ → 名前。組み立て役はどちらへたどっても最後
+- 機能のたどり方（利用者の指摘。どこからたどればよいか迷う・機能が 300 ファイルに広がっていた）:
+  - 読む順の先頭に「ここから読む（機能の入口）」を置く（入口のファイル）
+  - 起動の入口が組み立てるファイル（起動の流れのファイルと、起動の入口が使うファイルのうち 10 個以上 import するもの。app.ts・container.ts など）は通らない。全部をつなぐ所なので、通ると機能が全部に広がる
+  - 型だけの import で別のパッケージ（package.json の別のフォルダ。画面 → API の `import type { AppType }` など）へは行かない
+  - 代わりに、機能・画面が呼ぶ URL を受けるファイルと service から、その先（domain・infrastructure など）もたどる（`follow`）。画面 → URL を受ける所 → service → domain → … と縦につながる。読む順は自分の側が先、呼ぶ URL の側が後
+  - ふつうの機能にも「この機能が呼ぶ api」を出す。受ける機能が無ければ、受けるファイルを開くボタン
 - 機能で絞ったとき、ツリーの上に説明（起動の入口: 動かすコマンド・起動の流れ・登録する URL・画面、画面: 呼ぶ api、テーブル: 読み書きしている所・使っている機能・出てくる画面）。フォルダの並びは読む順
 - 起動の入口は設定なしで探す（`server/code/entries.ts`）: package.json の scripts と bin（`pnpm --filter`・`-F`・`yarn workspace` で呼ぶほかのパッケージの scripts も）、Dockerfile、compose、シェルスクリプト、new Worker、vite の index.html。profile の `entries` も入口にする
 - 起動の流れは、入口と組み立て役（profile の `assembly`）のほか、URL・画面を登録するファイル（`app.route(...)` を書いたファイルと、TanStack Router の `routeTree.gen.ts`）も入れる。前は入口が直に読むファイルで止まり、その先がどこへつながるか分からなかった（利用者の指摘）。画面の一覧のファイルからは、外枠でない画面へ線を引く（`start.mounts` の `screen: true`）

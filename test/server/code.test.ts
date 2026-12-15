@@ -181,7 +181,7 @@ test("機能: 入口から import と interface の実装をたどり、置き�
   assert.deepEqual(
     users.order.map((o) => `${o.sec} ${o.path}`),
     [
-      "入口 api/routes/users/handler.ts",
+      "ここから読む（機能の入口） api/routes/users/handler.ts",
       "仕事の手順 api/services/list-users.ts",
       "決まり api/domain/rule.ts",
       "決まり api/domain/user-repo.ts",
@@ -371,4 +371,28 @@ test("層のつながり: profile に layers が無くても、よくある層�
       ["DB（接続・スキーマ）", false, ["down src/db/index.ts"]],
     ],
   );
+});
+
+test("機能: 起動の入口が組み立てるファイルと、別のパッケージへの型だけの import は通らない。呼ぶ URL の側からはたどる", () => {
+  const m: Record<string, string> = {
+    "package.json": JSON.stringify({ scripts: { start: "node api/src/index.ts" } }),
+    "api/package.json": "{}",
+    "web/package.json": "{}",
+    "api/src/index.ts": 'import { app } from "./app";\nimport { container } from "./container";\napp.listen(container);',
+    "api/src/app.ts": 'import { Hono } from "hono";\nimport users from "./routes/users/handler";\nimport health from "./routes/health/handler";\nexport const app = new Hono().basePath("/api");\napp.route("/users", users);\napp.route("/health", health);\nexport type AppType = typeof app;',
+    "api/src/container.ts": 'import { listUsers } from "./services/list-users";\nimport { checkHealth } from "./services/check-health";\nexport const container = { listUsers, checkHealth };',
+    "api/src/routes/users/handler.ts": 'import { Hono } from "hono";\nimport { listUsers } from "../../services/list-users";\nexport default new Hono().get("/", (c) => c.json(listUsers()));',
+    "api/src/routes/health/handler.ts": 'import { Hono } from "hono";\nimport { checkHealth } from "../../services/check-health";\nexport default new Hono().get("/", (c) => c.json(checkHealth()));',
+    "api/src/services/list-users.ts": 'import type { User } from "../domain/user";\nexport function listUsers(): User[] { return []; }',
+    "api/src/services/check-health.ts": "export function checkHealth() { return 'ok'; }",
+    "api/src/domain/user.ts": "export type User = { id: string };",
+    "web/src/lib/api-client.ts": 'import type { AppType } from "../../../api/src/app";\nimport { hc } from "hono/client";\nexport const client = hc<AppType>("/");',
+    "web/src/features/users/list.ts": 'import { client } from "../../lib/api-client";\nexport const load = () => client.api.users.$get();',
+  };
+  const code = createCodeService({ files: files(m), profile: () => ({}) });
+  const f = code.features().find((x) => x.id === "feature:users")!;
+  // app.ts・container.ts を通って health へ広がらない。呼ぶ URL（/api/users）を受ける側は、domain までたどる
+  assert.deepEqual(f.files, ["api/src/domain/user.ts", "api/src/routes/users/handler.ts", "api/src/services/list-users.ts", "web/src/features/users/list.ts", "web/src/lib/api-client.ts"]);
+  assert.deepEqual(f.order[0], { path: "web/src/features/users/list.ts", sec: "ここから読む（機能の入口）" });
+  assert.deepEqual(f.calls, [{ method: "GET", url: "/api/users", file: "api/src/routes/users/handler.ts" }]);
 });
