@@ -339,7 +339,6 @@ export function Workspace({ route }: { route: ProjectRoute }) {
   }
 
   // タブの数は、解決したものも含めた全部（利用者に確かめて決めた）
-  const openCount = data.threads.length;
   const openNotes = data.notes.length;
 
   return (
@@ -423,7 +422,6 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             {(Object.keys(TABS) as Tab[]).filter((k) => k !== "changes" || data.changes).map((k) => (
               <button key={k} aria-selected={tab === k} onClick={() => setTab(k)}>
                 {TABS[k]}
-                {k === "threads" && openCount > 0 && <small> {openCount}</small>}
                 {k === "notes" && openNotes > 0 && <small> {openNotes}</small>}
                 {k === "changes" && data.changes && <small> {data.changes.files.length}</small>}
               </button>

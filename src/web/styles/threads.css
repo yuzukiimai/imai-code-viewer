@@ -62,8 +62,10 @@
 @keyframes card-flash { 0%, 30% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .thread-list-bar { display: flex; align-items: center; gap: 6px; padding: 0 0 6px; }
 .thread-item small { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.thread-item small code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.scope { flex: none; padding: 0 5px; border-radius: 4px; background: var(--line); color: var(--ink); font-size: 11px; }
+/* 場所は … で縮める。札（行・ファイルなど）と「✓ 解決済み」などは縮めず、折り返さず、同じ高さにそろえる */
+.thread-item small code { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-item small > span { flex: none; white-space: nowrap; line-height: 1.4; }
+.scope { flex: none; display: inline-flex; align-items: center; padding: 0 5px; border-radius: 4px; background: var(--line); color: var(--ink); font-size: 11px; line-height: 1.5; }
 .thread-list-bar { flex-wrap: wrap; }
 .thread-list-bar button { white-space: nowrap; }
 .thread-list-bar .segmented button { padding: 2px 8px; }
