@@ -42,6 +42,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 .icon-btn:hover { background: var(--line); color: var(--ink); }
 .icon-btn:disabled { opacity: .35; background: none; cursor: default; }
 .history-btns { display: inline-flex; }
+/* ‹ › は字そのものが小さく下に寄るので、大きくして少し上げ、↺ と見た目の大きさをそろえる */
+.icon-btn.hist-arrow { font-size: 30px; padding-bottom: 4px; }
 .keys-wrap { position: relative; }
 .keys-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; padding: 8px 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0008; white-space: nowrap; }
 .keys-pop td { padding: 2px 6px; font-size: var(--fs-sm); }

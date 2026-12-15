@@ -365,10 +365,10 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             </svg>
           </button>
           <span class="history-btns">
-            <button class="icon-btn" onClick={goBack} disabled={!canGoBack()} title="戻る（⌥H・マウスの戻るボタン）" aria-label="戻る">
+            <button class="icon-btn hist-arrow" onClick={goBack} disabled={!canGoBack()} title="戻る（⌥H・マウスの戻るボタン）" aria-label="戻る">
               ‹
             </button>
-            <button class="icon-btn" onClick={goForward} disabled={!canGoForward()} title="進む（⌥L・マウスの進むボタン）" aria-label="進む">
+            <button class="icon-btn hist-arrow" onClick={goForward} disabled={!canGoForward()} title="進む（⌥L・マウスの進むボタン）" aria-label="進む">
               ›
             </button>
             <button class="icon-btn" onClick={resetHistory} title="戻る・進むの履歴をリセットする（今の画面から始める）" aria-label="戻る・進むをリセット">
