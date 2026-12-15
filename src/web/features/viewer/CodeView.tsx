@@ -1,6 +1,6 @@
 // コードを表示する。
 // - 行番号（か、その左の「+」）を押すと、その行に質問やメモを書く欄を開く。Shift を押しながら別の行番号を押すと、範囲を選べる
-// - ファイルを開いたら先頭から。前に開いたファイルなら、前に読んでいた所から（scroll-memory.ts）
+// - ファイルを開いたら先頭から。前に開いたファイルなら、前に読んでいた所から（scroll-memory.ts。ペインの本体で覚える）
 // - 質問とメモは、その範囲の最後の行の下に出す。ファイル全体への質問は上に出す
 // - URL の L=〇〇 の行へ移動して、色を付ける
 // - .md のファイルは、プレビュー（features/markdown/MarkdownPreview.tsx）とコードを切り替えられる
@@ -53,7 +53,6 @@ import { RelatedDocsMenu } from "./RelatedDocsMenu.tsx";
 import { FileBar, isTestPath, useFileSummary } from "./FileBar.tsx";
 import { OutlineMenu } from "./OutlineMenu.tsx";
 import { useAnnotationsShown, useDiffView, useFileBarShown, useJaView, useMdPreview } from "./preferences.ts";
-import { useScrollMemory } from "./scroll-memory.ts";
 import { ASK_AT_EVENT, FIND_EVENT, seedText, setLastWord, takeAsk, takeFind } from "../../lib/handoff.ts";
 import { LineMenu, type LineMenuAt } from "./LineMenu.tsx";
 import { LearnMenu } from "./LearnMenu.tsx";
@@ -132,7 +131,6 @@ export function CodeView({
   }, [sum]);
   /** テスト ⇄ 本体 */
   const pair = sum ? (isTestPath(path) ? sum.testOf : sum.tests) : [];
-  useScrollMemory(path, () => rootRef.current?.closest(".main") ?? null, text !== null, !!lines);
 
   // ⌘F / Ctrl+F で検索の帯を開く（プレビューのときと、文字の入力欄の中では、ブラウザの検索に任せる）。
   // 選んでいる文字（帯を閉じていたときは、最後にクリックした名前も）を入れる。

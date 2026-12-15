@@ -13,6 +13,7 @@ import { WROTE_EVENT } from "../../api/client.ts";
 import { useStored } from "../../lib/stored.ts";
 import { FileIcon } from "../files/FileIcon.tsx";
 import { useWorkspace } from "./context.ts";
+import { useScrollMemory } from "../viewer/scroll-memory.ts";
 import { PaneContext } from "./pane-context.ts";
 import {
   allPanes,
@@ -323,7 +324,7 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
           </span>
         </div>
         <PaneContext.Provider value={{ id: p.id, focused: isFocus }}>
-          <section class="main pane-body">
+          <PaneBody tab={active} toLine={!!(isFocus && active === routeKey && route.lines)}>
             {active ? render(active, isFocus && active === routeKey ? route.lines : null, l.mdFollow, mdBeside) : <p class="pane-empty">タブがありません。左のファイルを押すと、ここで開きます。</p>}
             {drag && (
               <div class="pane-drop">
@@ -334,7 +335,7 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
                 <div class="pd-down" title="下に分けて開く" onDragOver={(e) => e.preventDefault()} onDrop={dropSplit(p.id, "down")} />
               </div>
             )}
-          </section>
+          </PaneBody>
         </PaneContext.Provider>
       </div>
     );
@@ -405,4 +406,15 @@ function TabMenu({ menu, layout, onClose, update }: { menu: Menu; layout: Layout
 function ConvIcon({ k }: { k: string }) {
   const c = parseConvertKey(k.slice(4));
   return c ? <FileIcon path={convertedName(c.path, c.kind)} /> : null;
+}
+
+/** ペインの本体（スクロールする箱）。タブごとに、読んでいた所を覚えて戻す（scroll-memory.ts） */
+function PaneBody({ tab, toLine, children }: { tab: string | null; toLine: boolean; children: preact.ComponentChildren }) {
+  const ref = useRef<HTMLElement>(null);
+  useScrollMemory(() => ref.current, tab, toLine);
+  return (
+    <section class="main pane-body" ref={ref}>
+      {children}
+    </section>
+  );
 }
