@@ -7,6 +7,7 @@
 .line { display: grid; grid-template-columns: 22px 5ch minmax(0, 1fr); align-items: start; }
 .line:hover { background: #44475a40; }
 .line.sel { background: #bd93f926; }
+.line.navmark { background: #f1fa8c1f; box-shadow: inset 3px 0 var(--yellow, #f1fa8c); }
 .line.tourline { background: #ff79c61a; box-shadow: inset 3px 0 var(--pink); }
 .line .add { visibility: hidden; width: 18px; height: 18px; margin: 1px 2px; padding: 0; line-height: 16px; border-radius: 4px; border-color: var(--accent); background: var(--accent); color: var(--bar); font-weight: 700; }
 .line:hover .add { visibility: visible; }

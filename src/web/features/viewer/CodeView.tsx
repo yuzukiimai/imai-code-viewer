@@ -66,6 +66,8 @@ export type Range = { start: number; end: number };
 /** ファイル全体への質問欄を開いているときの印 */
 const WHOLE_FILE: Range = { start: 0, end: 0 };
 
+/** 移ってきた行の印（ファイルごと。開いている間だけ覚える） */
+const navMarks = new Map<string, Range>();
 export function CodeView({
   path,
   lines,
@@ -118,10 +120,28 @@ export function CodeView({
   const [picked, setPicked] = useState<Range | null>(null);
   const pick = (r: Range) => {
     setPicked(r);
+    setMark(null);
     ws.openFile(path, r, { replace: true });
   };
   /** よそから移ってきた行（定義へ・検索・質問の一覧など） */
   const navLines = lines && !(picked && picked.start === lines.start && picked.end === lines.end) ? lines : null;
+  /** 移ってきた行の印。消えずに残し、タブを切り替えて戻っても出す（ファイルごとに覚える）。自分で行を選ぶか Esc で消す */
+  const [mark, setMarkState] = useState<Range | null>(() => navMarks.get(path) ?? null);
+  const setMark = (r: Range | null) => {
+    if (r) navMarks.set(path, r);
+    else navMarks.delete(path);
+    setMarkState(r);
+  };
+  useEffect(() => setMarkState(navMarks.get(path) ?? null), [path]);
+  useEffect(() => {
+    if (navLines) setMark(navLines);
+  }, [navLines?.start, navLines?.end, path]);
+  useEffect(() => {
+    if (!mark) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMark(null);
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [mark, path]);
   /** 帯「このファイル」の中身。import の行の色にも使う */
   const sum = useFileSummary(path, !deleted && text !== null);
   const importGroup = useMemo(() => {
@@ -653,7 +673,7 @@ export function CodeView({
     return (
       <Fragment key={n}>
         {renderRemoved(n - 1)}
-        <div data-line={n} class={`line ${inSel(n) ? "sel" : ""} ${inTour(n) ? "tourline" : ""} ${items || reviews ? "has-thread" : ""} ${diffClass} ${importGroup.has(n) ? `imp-${importGroup.get(n)}` : ""}`}>
+        <div data-line={n} class={`line ${inSel(n) ? "sel" : ""} ${inTour(n) ? "tourline" : ""} ${mark && n >= mark.start && n <= mark.end ? "navmark" : ""} ${items || reviews ? "has-thread" : ""} ${diffClass} ${importGroup.has(n) ? `imp-${importGroup.get(n)}` : ""}`}>
           <button
             class="add"
             disabled={deleted}
