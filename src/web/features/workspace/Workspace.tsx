@@ -293,8 +293,22 @@ export function Workspace({ route }: { route: ProjectRoute }) {
       {/* ほかのブランチ・PR/MR を見ているときは、帯に橙の線を引く（既定のブランチではないことが一目で分かるように） */}
       <div class={`ws ${sideHidden ? "side-hidden" : ""} ${data.changes ? "branchmode" : ""}`}>
         <header class="topbar">
-          <button class="link" onClick={() => navigate({ page: "picker" })} title="フォルダを選ぶ画面へ">
-            ← フォルダ
+          {/* 題を押すと、フォルダのトップへ */}
+          <strong
+            class="brand"
+            role="link"
+            tabIndex={0}
+            title="フォルダのトップへ"
+            style={{ cursor: "pointer" }}
+            onClick={() => navigate({ page: "project", id: route.id, file: null, lines: null })}
+            onKeyDown={(e) => e.key === "Enter" && navigate({ page: "project", id: route.id, file: null, lines: null })}
+          >
+            Imai-Code-Viewer
+          </strong>
+          <button class="icon-btn" onClick={() => navigate({ page: "picker" })} title="フォルダを選ぶ画面へ" aria-label="フォルダを選ぶ画面へ">
+            <svg class="folder-ico" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z" />
+            </svg>
           </button>
           <span class="history-btns">
             <button class="icon-btn" onClick={goBack} disabled={!canGoBack()} title="戻る（⌥H・マウスの戻るボタン）" aria-label="戻る">
@@ -310,18 +324,6 @@ export function Workspace({ route }: { route: ProjectRoute }) {
           <button class="icon-btn" aria-pressed={!sideHidden} onClick={() => setSideHidden(!sideHidden)} title={`左の欄を${sideHidden ? "出す" : "隠す"}（${MOD}B）`}>
             ☰
           </button>
-          {/* 題を押すと、フォルダのトップへ */}
-          <strong
-            class="brand"
-            role="link"
-            tabIndex={0}
-            title="フォルダのトップへ"
-            style={{ cursor: "pointer" }}
-            onClick={() => navigate({ page: "project", id: route.id, file: null, lines: null })}
-            onKeyDown={(e) => e.key === "Enter" && navigate({ page: "project", id: route.id, file: null, lines: null })}
-          >
-            Imai-Code-Viewer
-          </strong>
           <BranchMenu />
           <span class="spacer" />
           {nav.flash && <span class="flash">{nav.flash}</span>}
