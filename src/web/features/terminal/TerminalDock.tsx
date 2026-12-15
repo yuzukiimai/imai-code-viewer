@@ -1,9 +1,10 @@
 // 画面の下の欄のターミナル（本物のシェル。サーバーの terminal/terminal-service.ts）。
-// - 上の帯の「ターミナル」か ⌃`（Ctrl + バッククォート）で出す・隠す。初めて出すと 1 つ開く
-// - 複数開ける（＋）。タブを押すと切り替え、× で閉じる（シェルも終わる）
+// - ⌘J（Ctrl+J）・⌃`・上の帯の「ターミナル」で出す・隠す。初めて出すと 1 つ開く
+// - タブ（グループ）ごとに、横に分けて並べられる（◫ で今のタブに足す）。＋ で新しいタブ
+// - タブの × はタブの中の全部を、分けた欄の × はその 1 つを閉じる（シェルも終わる）
 // - 隠しても、画面を読み込み直しても、シェルは動いたまま。出すとつなぎ直し、それまでの出力も出す
 // - 上の縁をドラッグで高さを変える（ダブルクリックで元の高さ）
-// - 描くのは xterm.js。大きさは欄に合わせ（FitAddon）、変わったらサーバーにも伝える
+// - 描くのは xterm.js。字は Hack Nerd Font（無ければふだんの等幅）。大きさは欄に合わせ、変わったらサーバーにも伝える
 import "@xterm/xterm/css/xterm.css";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
@@ -15,24 +16,40 @@ import { useWorkspace } from "../workspace/context.ts";
 
 const H_DEFAULT = 260;
 const H_MIN = 100;
+/** ターミナルの字。Nerd Font の記号も 1 文字分の幅に収まる Mono を先に */
+const TERM_FONT = '"Hack Nerd Font Mono", "Hack Nerd Font", ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+
+const readGroups = (raw: string | null): string[][] => {
+  try {
+    const v = JSON.parse(raw ?? "[]");
+    return Array.isArray(v) ? v.filter(Array.isArray).map((g: unknown[]) => g.filter((x): x is string => typeof x === "string")) : [];
+  } catch {
+    return [];
+  }
+};
 
 export function TerminalDock({ onHide }: { onHide: () => void }) {
   const ws = useWorkspace();
   const [list, setList] = useState<TerminalInfo[] | null>(null);
   const [active, setActive] = useStored<string>(`icv.termActive.${ws.id}`, (v) => v ?? "", String);
+  /** タブ（グループ）ごとの、横に並べるターミナルの id */
+  const [saved, setGroups] = useStored<string[][]>(`icv.termGroups.${ws.id}`, readGroups, (v) => JSON.stringify(v));
   const [height, setHeight] = useStored<number>("icv.termHeight", (v) => Math.max(H_MIN, Number(v) || H_DEFAULT), String);
   const [err, setErr] = useState("");
 
-  const reload = () =>
-    api.terminals(ws.id).then(
-      (l) => (setList(l), l),
-      (e) => (setErr((e as Error).message), [] as TerminalInfo[]),
-    );
-  const openNew = async () => {
+  // 覚えたグループを、サーバーにあるターミナルに合わせる（無くなったものを外し、知らないものは 1 つずつのタブに）
+  const byId = new Map((list ?? []).map((t) => [t.id, t]));
+  const groups = list ? saved.map((g) => g.filter((id) => byId.has(id))).filter((g) => g.length) : saved;
+  if (list) for (const t of list) if (!groups.some((g) => g.includes(t.id))) groups.push([t.id]);
+  const activeGroup = groups.findIndex((g) => g.includes(active));
+
+  const openNew = async (split: boolean) => {
     setErr("");
     try {
       const t = await api.openTerminal(ws.id, 80, 24);
       setList((l) => [...(l ?? []), t]);
+      const gi = split ? activeGroup : -1;
+      setGroups(gi >= 0 ? groups.map((g, i) => (i === gi ? [...g, t.id] : g)) : [...groups, [t.id]]);
       setActive(t.id);
     } catch (e) {
       setErr(`開けませんでした: ${(e as Error).message}`);
@@ -40,17 +57,26 @@ export function TerminalDock({ onHide }: { onHide: () => void }) {
   };
   // 出したとき: 開いているものを読み、無ければ 1 つ開く
   useEffect(() => {
-    reload().then((l) => {
-      if (!l.length) openNew();
-      else if (!l.some((t) => t.id === active)) setActive(l[0]!.id);
-    });
+    api.terminals(ws.id).then(
+      (l) => {
+        setList(l);
+        if (!l.length) openNew(false);
+        else if (!l.some((t) => t.id === active)) setActive(l[0]!.id);
+      },
+      (e) => setErr((e as Error).message),
+    );
   }, [ws.id]);
 
-  const close = async (id: string) => {
-    await api.closeTerminal(id).catch(() => {});
-    const rest = (list ?? []).filter((t) => t.id !== id);
+  const close = async (ids: string[]) => {
+    await Promise.all(ids.map((id) => api.closeTerminal(id).catch(() => {})));
+    const rest = (list ?? []).filter((t) => !ids.includes(t.id));
+    const restGroups = groups.map((g) => g.filter((id) => !ids.includes(id))).filter((g) => g.length);
     setList(rest);
-    if (active === id) setActive(rest.at(-1)?.id ?? "");
+    setGroups(restGroups);
+    if (ids.includes(active)) {
+      const gi = Math.min(Math.max(activeGroup, 0), restGroups.length - 1);
+      setActive(restGroups[gi]?.at(-1) ?? "");
+    }
     if (!rest.length) onHide();
   };
 
@@ -69,41 +95,52 @@ export function TerminalDock({ onHide }: { onHide: () => void }) {
     addEventListener("pointerup", up);
   };
 
+  const titleOf = (g: string[]) => g.map((id) => byId.get(id)?.title ?? "…").join(" | ");
+
   return (
     <section class="term-dock" style={{ height: `${height}px` }}>
       <div class="term-resize" onPointerDown={startResize} onDblClick={() => setHeight(H_DEFAULT)} title="ドラッグで高さを変える（ダブルクリックで元の高さ）" />
       <div class="term-bar">
-        <b class="term-label">ターミナル</b>
         <div class="term-tabs" role="tablist">
-          {(list ?? []).map((t) => (
-            <div key={t.id} role="tab" aria-selected={t.id === active} class="term-tab" title={t.cwd} onClick={() => setActive(t.id)}>
-              <span>{t.title}</span>
-              <button class="ptab-x" aria-label="閉じる" title="閉じる（シェルも終わる）" onClick={(e) => (e.stopPropagation(), close(t.id))}>
+          {groups.map((g, i) => (
+            <div key={g[0]} role="tab" aria-selected={i === activeGroup} class="term-tab" title={byId.get(g[0]!)?.cwd} onClick={() => setActive(g.at(-1)!)}>
+              <span>{titleOf(g)}</span>
+              <button class="ptab-x" aria-label="閉じる" title={g.length > 1 ? "このタブのターミナルを全部閉じる（シェルも終わる）" : "閉じる（シェルも終わる）"} onClick={(e) => (e.stopPropagation(), close(g))}>
                 ×
               </button>
             </div>
           ))}
         </div>
-        <button class="icon-btn" title="ターミナルをもう 1 つ開く" aria-label="ターミナルを開く" onClick={openNew}>
+        <button class="icon-btn" title="新しいタブでターミナルを開く" aria-label="ターミナルを開く" onClick={() => openNew(false)}>
           ＋
+        </button>
+        <button class="icon-btn" title="今のタブを横に分けて、ターミナルをもう 1 つ開く" aria-label="横に分ける" disabled={activeGroup < 0} onClick={() => openNew(true)}>
+          ◫
         </button>
         <span class="spacer" />
         {err && <small class="error">{err}</small>}
-        <button class="icon-btn" title="隠す（シェルは動いたまま。⌃`）" aria-label="ターミナルを隠す" onClick={onHide}>
+        <button class="icon-btn" title="隠す（シェルは動いたまま。⌘J）" aria-label="ターミナルを隠す" onClick={onHide}>
           ▾
         </button>
       </div>
       <div class="term-body">
-        {(list ?? []).map((t) => (
-          <TermView key={t.id} t={t} shown={t.id === active} />
+        {groups.map((g, i) => (
+          <div key={g[0]} class="term-group" hidden={i !== activeGroup}>
+            {g.map((id) => {
+              const t = byId.get(id);
+              return t ? <TermView key={id} t={t} shown={i === activeGroup} focused={id === active} split={g.length > 1} onFocus={() => setActive(id)} onClose={() => close([id])} /> : null;
+            })}
+          </div>
         ))}
       </div>
     </section>
   );
 }
 
+type ViewProps = { t: TerminalInfo; shown: boolean; focused: boolean; split: boolean; onFocus: () => void; onClose: () => void };
+
 /** 1 つのターミナル。切り替えても消さずに隠す（出力と状態を残す） */
-function TermView({ t, shown }: { t: TerminalInfo; shown: boolean }) {
+function TermView({ t, shown, focused, split, onFocus, onClose }: ViewProps) {
   const box = useRef<HTMLDivElement>(null);
   const termRef = useRef<{ term: Terminal; fit: FitAddon } | null>(null);
   const [ended, setEnded] = useState<number | undefined>(t.exited);
@@ -112,11 +149,10 @@ function TermView({ t, shown }: { t: TerminalInfo; shown: boolean }) {
     const css = getComputedStyle(document.documentElement);
     const v = (n: string, d: string) => css.getPropertyValue(n).trim() || d;
     const term = new Terminal({
-      fontFamily: v("--mono", "monospace"),
+      fontFamily: TERM_FONT,
       fontSize: 13,
       cursorBlink: true,
       scrollback: 5000,
-      allowProposedApi: false,
       theme: {
         background: v("--bar", "#191a21"),
         foreground: v("--ink", "#f8f8f2"),
@@ -184,6 +220,14 @@ function TermView({ t, shown }: { t: TerminalInfo; shown: boolean }) {
     const ro = new ResizeObserver(() => requestAnimationFrame(doFit));
     ro.observe(box.current!);
     requestAnimationFrame(doFit);
+    // 字（Hack Nerd Font）を読み終えたら、字の幅を測り直す（読み終える前に測ると、ずれる）
+    document.fonts
+      ?.load('13px "Hack Nerd Font Mono"')
+      .then(() => {
+        term.options.fontFamily = TERM_FONT;
+        requestAnimationFrame(doFit);
+      })
+      .catch(() => {});
 
     return () => {
       ro.disconnect();
@@ -194,7 +238,7 @@ function TermView({ t, shown }: { t: TerminalInfo; shown: boolean }) {
     };
   }, [t.id]);
 
-  // 出したら大きさを合わせて、入力できるようにする
+  // 出したら大きさを合わせる。選んでいるものに入力できるようにする
   useEffect(() => {
     if (!shown) return;
     requestAnimationFrame(() => {
@@ -205,12 +249,20 @@ function TermView({ t, shown }: { t: TerminalInfo; shown: boolean }) {
       } catch {
         // 隠れているときは合わせられない
       }
-      r.term.focus();
+      if (focused) r.term.focus();
     });
-  }, [shown]);
+  }, [shown, focused]);
 
   return (
-    <div class="term-view" hidden={!shown}>
+    <div class={`term-view ${split && focused ? "focused" : ""}`} onPointerDown={onFocus}>
+      {split && (
+        <div class="term-pane-head">
+          <span>{t.title}</span>
+          <button class="ptab-x" aria-label="閉じる" title="このターミナルを閉じる（シェルも終わる）" onClick={(e) => (e.stopPropagation(), onClose())}>
+            ×
+          </button>
+        </div>
+      )}
       <div class="term-xterm" ref={box} />
       {ended !== undefined && <p class="term-ended sub">シェルが終わりました（終了コード {ended}）。× で閉じるか、＋ で新しく開いてください。</p>}
     </div>

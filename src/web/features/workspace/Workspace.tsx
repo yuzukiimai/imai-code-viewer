@@ -68,7 +68,7 @@ const KEYS: [string, string][] = [
   [`${MOD}G / ⇧${MOD}G`, "ファイルの中の次・前の当たり（F3 でも）"],
   [`⇧${MOD}F`, "フォルダ全体を探す（「検索」タブ）"],
   [`${MOD}B`, "左の欄を隠す・出す"],
-  ["⌃`", "下のターミナルを出す・隠す（シェルは動いたまま）"],
+  [`${MOD}J`, "下のターミナルを出す・隠す（シェルは動いたまま。⌃` でも）"],
   ["⌥H / ⌥L", "戻る・進む（マウスの戻る・進むのボタンでも）"],
   ["⇧← / ⇧→", "となりのタブへ"],
   [`${MOD}+クリック`, "定義へ移る"],
@@ -174,8 +174,12 @@ export function Workspace({ route }: { route: ProjectRoute }) {
         setTab("search");
         setSideHidden(false);
         openSearch(sel || getLastWord(), !sel);
-      } else if (e.ctrlKey && !e.metaKey && !e.altKey && (e.code === "Backquote" || e.key === "`")) {
-        // ⌃`: ターミナルを出す・隠す（VS Code と同じ）。ターミナルの中からでも効く
+      } else if (
+        (e.ctrlKey && !e.metaKey && !e.altKey && (e.code === "Backquote" || e.key === "`")) ||
+        ((MOD === "⌘" ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyJ")
+      ) {
+        // ⌘J（Mac 以外は Ctrl+J）・⌃`: ターミナルを出す・隠す（VS Code と同じ）。ターミナルの中からでも効く。
+        // Mac の ⌃J はシェルの改行なので取らない
         e.preventDefault();
         setShellOpen(!shellOpenRef.v);
       } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "b" && !typing) {
@@ -382,7 +386,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
           >
             日本語訳 {jaAll ? "オン" : "オフ"}
           </button>
-          <button class="toggle" aria-pressed={shellOpen} onClick={() => setShellOpen(!shellOpen)} title="下にターミナル（このフォルダで、ふだんのシェル）を出す・隠す（⌃`）。隠してもシェルは動いたまま">
+          <button class="toggle" aria-pressed={shellOpen} onClick={() => setShellOpen(!shellOpen)} title={`下にターミナル（このフォルダで、ふだんのシェル）を出す・隠す（${MOD}J）。隠してもシェルは動いたまま`}>
             ターミナル {shellOpen ? "オン" : "オフ"}
           </button>
           <span class="keys-wrap">

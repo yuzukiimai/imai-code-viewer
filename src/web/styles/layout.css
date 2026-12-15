@@ -249,12 +249,17 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 .term-resize { position: absolute; top: -3px; left: 0; right: 0; height: 6px; cursor: row-resize; z-index: 5; }
 .term-resize:hover, body.resizing-y .term-resize { background: var(--accent); opacity: .5; }
 .term-bar { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-bottom: 1px solid var(--bg2); }
-.term-label { color: var(--sub); font-size: 12px; }
 .term-tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; }
 .term-tab { display: flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: 4px; color: var(--sub); cursor: pointer; white-space: nowrap; font-size: 12px; }
 .term-tab[aria-selected="true"] { background: var(--bg); color: var(--ink); }
 .term-body { position: relative; flex: 1; min-height: 0; }
-.term-view { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 4px 0 0 8px; }
-.term-view[hidden] { display: none; }
+/* 1 つのタブ（グループ）。分けたターミナルを横に並べる */
+.term-group { position: absolute; inset: 0; display: flex; }
+.term-group[hidden] { display: none; }
+.term-view { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 4px 0 0 8px; }
+.term-view + .term-view { border-left: 1px solid var(--line); }
+.term-pane-head { display: flex; align-items: center; gap: 4px; margin: -2px 4px 2px 0; color: var(--sub); font-size: 11px; }
+.term-pane-head span { flex: 1; }
+.term-view.focused .term-pane-head { color: var(--ink); }
 .term-xterm { flex: 1; min-height: 0; }
 .term-ended { margin: 2px 0 4px; font-size: 12px; }
