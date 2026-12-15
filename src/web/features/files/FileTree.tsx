@@ -42,7 +42,7 @@ const dirsOf = (path: string) => {
 
 // フォルダの行には、中の数（質問・読んだ・訳）は出さない（利用者が決めた）。出すのは中が変わった印だけ
 
-/** 行の右端の「読んだ」のチェックボックス。チェックするとファイル名に取り消し線（コードの見出しの「読んだ」と同じ記録） */
+/** ファイルのアイコンの直前の「読んだ」のチェックボックス（フォルダの › の位置）。チェックするとファイル名に取り消し線（コードの見出しの「読んだ」と同じ記録） */
 function ReadCheck({ path }: { path: string }) {
   const ws = useWorkspace();
   const on = !!ws.reads[path];
@@ -81,20 +81,18 @@ function FileMarks({ path }: { path: string }) {
 function FileRow({ node, depth, s }: { node: TreeNode; depth: number; s: Shared }) {
   const ws = useWorkspace();
   return (
-    <div class={`tree-file ${s.current === node.path ? "current" : ""}`}>
+    <div class={`tree-file ${s.current === node.path ? "current" : ""}`} style={{ "--depth": depth }}>
+      <ReadCheck path={node.path} />
       <button
         class={`tree-row ${s.current === node.path ? "current" : ""} ${ws.reads[node.path] ? "read" : ""}`}
-        style={{ "--depth": depth }}
         onClick={() => (s.current === node.path ? dispatchEvent(new CustomEvent(PIN_EVENT, { detail: node.path })) : ws.openFile(node.path))}
         onDblClick={() => dispatchEvent(new CustomEvent(PIN_EVENT, { detail: node.path }))}
         title={[node.path, ws.layout.fileRule(node.path)].filter(Boolean).join("\n")}
       >
-        <span class="chev" />
         <FileIcon path={node.path} />
         <span class="name">{node.name}</span>
         <FileMarks path={node.path} />
       </button>
-      <ReadCheck path={node.path} />
     </div>
   );
 }
@@ -291,10 +289,10 @@ export function FileTree({ current }: { current: string | null }) {
               const p = h.path;
               const cut = p.lastIndexOf("/") + 1;
               return (
-                <div key={p} class={`tree-file ${current === p ? "current" : ""}`}>
+                <div key={p} class={`tree-file ${current === p ? "current" : ""}`} style={{ "--depth": 0 }}>
+                  <ReadCheck path={p} />
                   <button
                     class={`tree-row ${current === p ? "current" : ""} ${kb === i ? "kb" : ""} ${ws.reads[p] ? "read" : ""}`}
-                    style={{ "--depth": 0 }}
                     onMouseEnter={() => setKb(i)}
                     onClick={() => ws.openFile(p)}
                     title={p}
@@ -311,7 +309,6 @@ export function FileTree({ current }: { current: string | null }) {
                     </span>
                     <FileMarks path={p} />
                   </button>
-                  <ReadCheck path={p} />
                 </div>
               );
             })}
