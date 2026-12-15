@@ -8,6 +8,7 @@
 // 左のタブは切り替えても消さずに隠すだけにする（ツリーの開き具合・検索の結果を残す）。
 import { ChangesPage } from "../changes/ChangesPage.tsx";
 import { UsageMeter } from "../learn/UsageMeter.tsx";
+import { WalkPanel } from "../walk/WalkPanel.tsx";
 import { JaBatchButton } from "../learn/JaBatchButton.tsx";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { focusCard } from "../../lib/focus-card.ts";
@@ -41,9 +42,9 @@ import { Panes } from "./Panes.tsx";
 import { MDPREV, routeOfKey } from "./panes.ts";
 import { useProjectData } from "./useProjectData.ts";
 
-type Tab = "files" | "changes" | "search" | "refs" | "threads" | "notes";
+type Tab = "files" | "walk" | "changes" | "search" | "refs" | "threads" | "notes";
 // 並び（ファイル・検索・質問・メモ・参照）。「変更」は差分があるときだけ、ファイルの次に出す
-const TABS: Record<Tab, string> = { files: "ファイル", changes: "変更", search: "検索", threads: "質問", notes: "メモ", refs: "参照" };
+const TABS: Record<Tab, string> = { files: "ファイル", walk: "たどる", changes: "変更", search: "検索", threads: "質問", notes: "メモ", refs: "参照" };
 
 type ProjectRoute = Extract<Route, { page: "project" }>;
 
@@ -376,6 +377,9 @@ export function Workspace({ route }: { route: ProjectRoute }) {
           <div class="side-body">
             <div class="side-pane" hidden={tab !== "files"}>
               <FileTree current={route.file} />
+            </div>
+            <div class="side-pane" hidden={tab !== "walk"}>
+              {tab === "walk" && <WalkPanel current={route.file} />}
             </div>
             {data.changes && (
               <div class="side-pane" hidden={tab !== "changes"}>

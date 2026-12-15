@@ -212,3 +212,22 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 
 /* ツリーのフォルダの、層の札（層が始まるフォルダだけ） */
 .tree-row .tree-arch { flex: none; padding: 0 5px; font-size: 11px; line-height: 1.5; }
+
+/* 左の欄の「たどる」 */
+.walk { padding: 6px 8px; overflow: auto; height: 100%; }
+.walk-lead { margin: 4px 0 8px; }
+.walk-head { display: flex; align-items: center; gap: 8px; }
+.walk-trail { list-style: none; margin: 4px 0 6px; padding: 0; }
+.walk-trail li { display: flex; align-items: center; gap: 4px; padding: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.walk-trail li button { display: inline-flex; align-items: center; gap: 4px; }
+.walk-trail li.on button { color: var(--accent); font-weight: 600; }
+.walk-trail li.ahead { opacity: .5; }
+.walk-step { display: inline-block; min-width: 1.6em; color: var(--sub); text-align: right; font-family: var(--mono); font-size: 11px; }
+.walk-next { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 28px; padding: 2px 6px; border: 0; border-radius: 4px; background: none; text-align: left; cursor: pointer; }
+.walk-next:hover { background: var(--bg); }
+.walk-next.visited .walk-name { opacity: .55; }
+.walk-how { flex: none; min-width: 5.5em; color: var(--purple); font-size: 11px; }
+.walk-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.walk-more { margin-top: 6px; }
+.walk-off { margin: 4px 0; }
+.walk-here { margin-top: 8px; }
