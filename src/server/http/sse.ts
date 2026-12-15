@@ -15,7 +15,8 @@ export function createEventHub() {
     /** つなぐ。initial は、つないだ直後に送る知らせ（回答の途中経過など） */
     attach(res: ServerResponse, initial: ServerEvent[] = []) {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
-      res.write(": connected\n\n");
+      // 切れたら 1 秒でつなぎ直してもらう（起動し直したとき、開いていた画面がすぐ戻り、ブラウザを開き直さずに済むように）
+      res.write("retry: 1000\n: connected\n\n");
       for (const e of initial) write(res, e);
       clients.add(res);
       const ping = setInterval(() => res.write(": ping\n\n"), PING_MS);
