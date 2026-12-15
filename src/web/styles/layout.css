@@ -45,7 +45,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 .keys-wrap { position: relative; }
 .keys-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; padding: 8px 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0008; white-space: nowrap; }
 .keys-pop td { padding: 2px 6px; font-size: var(--fs-sm); }
-.main { min-height: 0; overflow: auto; }
+/* 縦のスクロールバーの場所をいつも空けておく（ターミナル・帯の出し隠しで高さが変わり、バーが出たり消えたりしても、見出しの帯が横にずれないように） */
+.main { min-height: 0; overflow: auto; scrollbar-gutter: stable; }
 
 /* ---- タブと分割（Panes.tsx） ---- */
 .panes { display: flex; min-width: 0; min-height: 0; }
