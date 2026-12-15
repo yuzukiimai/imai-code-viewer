@@ -4,11 +4,14 @@
 // - 見えているページと、その近くだけ描く（大きい PDF でも軽く）
 // - 大きさは「幅に合わせる」か倍率。今のページ（いちばん上に見えているページ）を知らせる
 import { getDocument, GlobalWorkerOptions, TextLayer } from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+// worker（PDF を裏で読む）は、Vite に worker としてまとめさせる（.js になり、ふつうのスクリプトとして配れる）。
+// ?url で .mjs のまま配ると、ブラウザが worker として読めないことがあった
+import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker";
 import type { RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-GlobalWorkerOptions.workerSrc = workerUrl;
+// worker は 1 つを作って、どの PDF でも使い回す
+GlobalWorkerOptions.workerPort ??= new PdfWorker();
 /** pdf.js が読みに来る付属のファイル（サーバーの routes/pdfjs.ts） */
 const ASSETS = "/api/pdfjs";
 

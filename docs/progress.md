@@ -297,7 +297,8 @@
 - PDF にも質問できるようにした（利用者の希望）。PDF の右に質問の欄を出し、PDF 全体か、ページを決めて聞く（Thread の `pdfPage`）。行は無いので、中身は Claude が Read で読む（Claude Code の Read は PDF を読める。ページを決めたときは pages でそのページだけ読むよう頼む）。行の付け直しは行の無い質問を飛ばすので、そのままでよい
 - PDF の文字を選んで質問できるようにした（利用者の希望。コードと同じく）。ブラウザの PDF ビューアの中の選択は画面から読めないので、PDF を自分で描く形に変えた（利用者が選んだ）
   - 足した部品: `pdfjs-dist`（Mozilla の pdf.js。PDF を絵と文字の層に描く。自分で書くのは無理なため）。6.5.438（公開から 1 か月以上）。Node で描くための `@napi-rs/canvas`（あれば使う部品）は使わないので、pnpm-workspace.yaml の `ignoredOptionalDependencies` で入れない
-  - 大きい（本体 446 kB、裏で読む worker 1.2 MB）ので、PDF を開いたときに初めて読み込む。worker は .mjs なので、サーバーの静的ファイルの種類に足した
+  - 大きい（本体 446 kB、裏で読む worker 1.2 MB）ので、PDF を開いたときに初めて読み込む
+  - worker は `?worker` で Vite にまとめさせる（.js のふつうの worker になる）。はじめは `?url` で .mjs をそのまま配ったが、ブラウザが「Setting up fake worker failed」で読めなかった（利用者の指摘。サーバーは JS として返していたので、はっきりした原因は確かめられていない）
   - ページごとに絵（canvas）と透明な文字の層（textLayer）を重ねる。文字の層の CSS は pdf_viewer.css から要るものだけ写した（全部読むとほかの見た目に効くため）。見えているページと、その近くだけ描く
   - 日本語の PDF は、文字の対応表（cmaps）と基本の字の形（standard_fonts）が要ることがある。`/api/pdfjs/<dir>/<name>` で node_modules/pdfjs-dist から返す（決まったフォルダと名前だけ）
   - 選ぶと、選んだ文とページを右の質問の欄に入れる（PDF_ASK_EVENT）。Chrome のビューアの道具（検索・印刷）は無くなるので、「ブラウザで開く ↗」で使う
