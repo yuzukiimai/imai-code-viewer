@@ -259,8 +259,8 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 .term-group[hidden] { display: none; }
 .term-view { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 4px 0 0 8px; }
 .term-view + .term-view { border-left: 1px solid var(--line); }
-.term-pane-head { display: flex; align-items: center; gap: 4px; margin: -2px 4px 2px 0; color: var(--sub); font-size: 11px; }
-.term-pane-head span { flex: 1; }
-.term-view.focused .term-pane-head { color: var(--ink); }
+/* 分けているとき、選んでいる欄の上に細い線 */
+.term-view { border-top: 2px solid transparent; }
+.term-view.focused { border-top-color: var(--accent); }
 .term-xterm { flex: 1; min-height: 0; }
 .term-ended { margin: 2px 0 4px; font-size: 12px; }
