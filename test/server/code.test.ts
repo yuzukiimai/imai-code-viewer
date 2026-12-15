@@ -460,3 +460,22 @@ test("AWS CDK: cdk.json の app を入口にし、cdk.json と並ぶ lib/ は道
   // cdk.json の無い lib/ は、前と同じく道具
   assert.deepEqual(code.walk("api/main.ts").more.map((n) => [n.how, n.path]), [["道具", "api/lib/fmt.ts"]]);
 });
+
+test("機能: 呼ぶ URL でつながらない、ほかのパッケージの名前の合うファイル（ワーカーなど）も入れる。名前の長い機能を優先し、その先へはたどらない", () => {
+  const m: Record<string, string> = {
+    "web/package.json": "{}",
+    "api/package.json": "{}",
+    "web/src/features/summary/panel.tsx": "export const Panel = () => null;",
+    "web/src/features/summary-admin/page.tsx": "export const Page = () => null;",
+    "api/src/workers/summary/summarize-call.ts": 'import { db } from "../../db/client";\nexport const run = () => db;',
+    "api/src/domain/call-summary.ts": "export type CallSummary = {};",
+    "api/src/routes/summary-admin.ts": "export const r = 1;",
+    "api/src/db/client.ts": "export const db = 1;",
+    "api/src/lib/summary-format.ts": "export const f = 1;",
+  };
+  const code = createCodeService({ files: files(m), profile: () => ({}) });
+  const f = code.features().find((x) => x.id === "feature:summary")!;
+  assert.deepEqual(f.files.filter((p) => p.startsWith("api/")).sort(), ["api/src/domain/call-summary.ts", "api/src/workers/summary/summarize-call.ts"]);
+  const a = code.features().find((x) => x.id === "feature:summary-admin")!;
+  assert.deepEqual(a.files.filter((p) => p.startsWith("api/")), ["api/src/routes/summary-admin.ts"]);
+});

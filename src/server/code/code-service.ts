@@ -4,6 +4,7 @@
 // - 一度読んだファイルは覚えておき、ファイルが変わったら（filesChanged）そのファイルだけ読み直す
 // - 「このファイルは何か」は shared/syntax/outline.ts（JS・TS）と plain-outline.ts（それ以外）で作る
 import { walkFrom } from "./walk.ts";
+import { START_SEC } from "../../shared/feature-map.ts";
 import type { FeatureInfo, Handoff, FileSummary, UsedFile, UsedLib, WalkResult } from "../../shared/types.ts";
 import { compileLayout } from "../../shared/layout.ts";
 import { isJsLike, outlineTs } from "../../shared/syntax/outline.ts";
@@ -396,7 +397,7 @@ function wiringOf(starts: FeatureInfo[], g: Graph): Set<string> {
 }
 
 /** 読む順の先頭の区切り（機能の入口のファイル） */
-export const START_SEC = "ここから読む（機能の入口）";
+export { START_SEC };
 
 /** たどる段の数の上限 */
 const MAX_DEPTH = 9;
@@ -539,7 +540,21 @@ function buildFeatures(list: string[], g: Graph, pr: Profile, rules: PairRule[],
   const out: FeatureInfo[] = [];
   /** 機能ごとの、集め直すための材料 */
   const how = new Map<string, { starts: string[]; opt: Parameters<typeof collectFeature>[3] }>();
-  for (const rule of pr.features?.length ? pr.features : DEFAULT_FEATURES) {
+  const rules0 = pr.features?.length ? pr.features : DEFAULT_FEATURES;
+  // 名前の合う、ほかのパッケージのファイル（呼ぶ URL ではつながらない所。ワーカーが作る要約など）。名前の長い機能を優先する
+  const named = namedOtherSide(
+    list,
+    c,
+    rules0.flatMap((r) => {
+      const re = tryRe(r.group);
+      if (!re || r.traverse === "up") return [];
+      return list.flatMap((f) => {
+        const m = f.match(re);
+        return m ? [{ name: [...m].slice(1).filter(Boolean).at(-1) ?? m[0], file: f }] : [];
+      });
+    }),
+  );
+  for (const rule of rules0) {
     const group = tryRe(rule.group);
     if (!group) continue;
     const within = tryRe(rule.within);
@@ -561,8 +576,11 @@ function buildFeatures(list: string[], g: Graph, pr: Profile, rules: PairRule[],
       let f0 = collectFeature(c, { id, kind: rule.kind, kindLabel: rule.label, kindDesc, name }, starts, opt);
       // 呼ぶ URL を受けるファイル（API の側）からも、たどる（画面 → API → service → domain → … と、縦につながるように）
       const api = rd && !up ? apiSideOf(f0.files, rd) : [];
-      if (api.length) {
-        opt.follow = api;
+      // 名前の合う、ほかのパッケージのファイルは、入れるだけ（その先へはたどらない。広がりすぎるため）
+      const more = up ? [] : (named.get(name) ?? []).filter((f) => !f0.files.includes(f) && !api.includes(f));
+      if (more.length) opt.extra = [...(opt.extra ?? []), ...more];
+      if (api.length || more.length) {
+        if (api.length) opt.follow = api;
         f0 = collectFeature(c, f0, starts, opt);
       }
       how.set(id, { starts, opt });
@@ -644,6 +662,36 @@ export function findHandoffs(out: FeatureInfo[], how: Map<string, { starts: stri
  * - テーブル: テーブルを使うファイルから、使う側へたどる。URL を受けるファイルで止める
  */
 /** そのファイルたちが呼んでいる URL を受けるファイルと、その service（service には先頭に "\0" の印。読む順で受けるファイルの後にする） */
+/** 名前の語幹（summary → summar・dictionaries → dictionar） */
+const wordStem = (w: string) => (w.length >= 6 ? w.replace(/(ies|y|s)$/, "") : w);
+
+/**
+ * 機能の名前と、ファイルの名前が合う、ほかのパッケージのファイル（機能の名前 → ファイル）。
+ * 画面の機能（web の features/summary）から、呼ぶ URL ではつながらない API 側（ワーカーが動かす call-summarizer など）を拾うため。
+ * 名前の語（- と _ で分ける）が全部、順にファイル名かフォルダ名に出るものを合うとみる（パッケージの中のパスで見る）。2 つの機能に合うときは、語の多い・長い名前の機能だけに入れる。
+ * 道具（lib・utils）・テスト・組み立て役・機能のフォルダの中のファイルは入れない
+ */
+function namedOtherSide(list: string[], c: FeatureCtx, members: { name: string; file: string }[]): Map<string, string[]> {
+  const pkgs = new Map<string, Set<string>>();
+  for (const m of members) (pkgs.get(m.name) ?? pkgs.set(m.name, new Set()).get(m.name)!).add(c.pkgOf(m.file));
+  const inFeature = new Set(members.map((m) => m.file));
+  const res = [...pkgs.keys()].map((name) => {
+    const words = name.toLowerCase().split(/[-_]/).filter(Boolean).map(wordStem);
+    return { name, len: name.length, re: words.length && words.every((w) => w.length >= 4) ? new RegExp(`(^|[-_.])${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\w]*[-_]")}`) : null };
+  });
+  const out = new Map<string, string[]>();
+  for (const f of list) {
+    if (!SCAN_EXT.test(f) || isTestFile(f) || inFeature.has(f) || c.wiring.has(f) || /(^|\/)(lib|libs|utils?|helpers?|seeds?|testing|fixtures?)\//.test(f) || f.includes("node_modules/")) continue;
+    const pkg = c.pkgOf(f);
+    const segs = (pkg && f.startsWith(`${pkg}/`) ? f.slice(pkg.length + 1) : f).replace(/\.[^./]+$/, "").toLowerCase().split("/");
+    const hits = res.filter((r) => r.re && segs.some((s) => r.re!.test(s)) && !pkgs.get(r.name)!.has(pkg));
+    if (!hits.length) continue;
+    const best = Math.max(...hits.map((h) => h.len));
+    for (const h of hits.filter((x) => x.len === best)) (out.get(h.name) ?? out.set(h.name, []).get(h.name)!).push(f);
+  }
+  return out;
+}
+
 function apiSideOf(files: string[], rd: ReadersResult): string[] {
   const out = new Set<string>();
   const svc = new Set<string>();

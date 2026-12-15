@@ -6,8 +6,11 @@
 // - 「次の分かれ道へ」: 今の段から根の方へさかのぼり、まだ行っていない先のある段から、その先へ進む
 // - 先へ進むと、離れたファイルに「読んだ」の印を付ける
 // - 「Claude に道案内」: たどった道と進める先を渡し、このファイルの役目と、次に読むものを聞く（今のファイルへの質問になる）
+// - 機能で絞っているとき（ツリーの「機能で絞る」）: はじめに、その機能の入口から選べる。進める先は、機能の中のものを先に、
+//   機能の外のものはたたむ。「次の分かれ道へ」も機能の中を先に探す
 // - 道はプロジェクトごとにブラウザに覚える
 import { useEffect, useState } from "preact/hooks";
+import { START_SEC } from "../../../shared/feature-map.ts";
 import type { WalkNext, WalkResult } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
 import { focusCard } from "../../lib/focus-card.ts";
@@ -48,6 +51,7 @@ export function WalkPanel({ current }: { current: string | null }) {
   const here = node?.path ?? null;
   const [res, setRes] = useState<WalkResult | null>(null);
   const [showMore, setShowMore] = useState(false);
+  const [showOut, setShowOut] = useState(false);
   const [msg, setMsg] = useState("");
   const [asking, setAsking] = useState(false);
 
@@ -73,6 +77,11 @@ export function WalkPanel({ current }: { current: string | null }) {
   }, [ws.id, here, ws.filesVersion]);
 
   const starts = (ws.featureList ?? []).filter((f) => f.kind === "start");
+  /** 絞っている機能のファイル（絞っていなければ null） */
+  const feat = ws.feature;
+  const inFeat = (p: string) => !feat || feat.files.includes(p);
+  const featStarts = feat ? feat.order.filter((o) => o.sec === START_SEC).map((o) => o.path) : [];
+  const features = (ws.featureList ?? []).filter((f) => f.kind === "feature" || f.kind === "screen");
   const open = (p: string, line?: number) => ws.openFile(p, line ? { start: line, end: line } : null);
   /** 離れるファイルに読んだ印 */
   const markRead = (p: string | null) => {
@@ -100,9 +109,16 @@ export function WalkPanel({ current }: { current: string | null }) {
     setMsg("");
     for (let i: number | null = walk.at; i !== null; i = walk.nodes[i]!.parent) {
       const r = await load(walk.nodes[i]!.path).catch(() => null);
-      const n = r?.nexts.find((x) => !visited.has(x.path));
+      const n = r?.nexts.find((x) => !visited.has(x.path) && inFeat(x.path));
       if (n) return goFrom(i, n);
     }
+    // 機能の中に無ければ、機能の外も
+    if (feat)
+      for (let i: number | null = walk.at; i !== null; i = walk.nodes[i]!.parent) {
+        const r = await load(walk.nodes[i]!.path).catch(() => null);
+        const n = r?.nexts.find((x) => !visited.has(x.path));
+        if (n) return goFrom(i, n);
+      }
     setMsg("まだ行っていない分かれ道はありません。");
   };
 
@@ -165,6 +181,38 @@ export function WalkPanel({ current }: { current: string | null }) {
     return (
       <div class="walk">
         <p class="walk-lead">コードの入口から、1 つずつ先へ進んで読みます。どこから始めますか？</p>
+        <div class="walk-feat">
+          <label>
+            <span class="sub">機能でたどる </span>
+            <select value={feat?.id ?? ""} onChange={(e) => ws.setFeature(e.currentTarget.value || null)} title="機能を選ぶと、ツリーもその機能で絞る">
+              <option value="">（機能を選ばない）</option>
+              {features.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.kind === "screen" ? `画面 ${f.name}` : f.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {feat && (
+          <>
+            <p class="tree-sec">「{feat.name}」の入口</p>
+            {!featStarts.length && <p class="sub">この機能の入口が見つかりませんでした。下の起動の入口か、今開いているファイルから始めてください。</p>}
+            {featStarts.map((p) => (
+              <div key={p} class="walk-next">
+                <button class="walk-go" title={p} onClick={() => begin(p)}>
+                  <span class="walk-how">機能の入口</span>
+                  <FileIcon path={p} />
+                  <span class="walk-name">
+                    {base(p)}
+                    <small class="sub"> {p.split("/").slice(-3, -1).join("/")}</small>
+                  </span>
+                </button>
+              </div>
+            ))}
+            <p class="tree-sec">起動の入口</p>
+          </>
+        )}
         {!ws.featureList && <p class="sub">入口を探しています…</p>}
         {ws.featureList && !starts.length && <p class="sub">起動の入口（package.json の scripts・Dockerfile など）が見つかりませんでした。下から、今開いているファイルで始められます。</p>}
         {starts.map((f) => (
@@ -198,7 +246,7 @@ export function WalkPanel({ current }: { current: string | null }) {
   for (let i: number | null = walk.at; i !== null; i = walk.nodes[i]!.parent) onPath.add(i);
   const left = (i: number) => {
     const r = cache.get(`${ws.id}|${walk.nodes[i]!.path}`);
-    return r ? r.nexts.filter((x) => !visited.has(x.path)).length : null;
+    return r ? r.nexts.filter((x) => !visited.has(x.path) && inFeat(x.path)).length : null;
   };
 
   return (
@@ -262,7 +310,16 @@ export function WalkPanel({ current }: { current: string | null }) {
       {msg && <p class="sub">{msg}</p>}
       {here && !res && !msg && <p class="sub">読んでいます…</p>}
       {res && !res.nexts.length && <p class="sub">ここから先へ進むファイルはありません（行き止まり）。「次の分かれ道へ」でほかの道へ。</p>}
-      {res?.nexts.map(row)}
+      {feat && <p class="sub walk-featnote">機能「{feat.name}」の中を先に出しています。</p>}
+      {res?.nexts.filter((n) => inFeat(n.path)).map(row)}
+      {res && feat && res.nexts.some((n) => !inFeat(n.path)) && (
+        <>
+          <button class="link walk-more" onClick={() => setShowOut(!showOut)}>
+            {showOut ? "▾" : "▸"} 機能の外（{res.nexts.filter((n) => !inFeat(n.path)).length}）
+          </button>
+          {showOut && res.nexts.filter((n) => !inFeat(n.path)).map(row)}
+        </>
+      )}
       {res && res.more.length > 0 && (
         <>
           <button class="link walk-more" onClick={() => setShowMore(!showMore)}>

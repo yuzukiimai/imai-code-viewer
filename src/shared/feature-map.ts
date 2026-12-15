@@ -5,6 +5,9 @@
 //   ファイルが何個の機能に入っていても、箱は 1 つ（先に描いた機能のもの）。lite は起動の入口から出る import の線を省く
 import type { FeatureInfo, Handoff, MapData, ReadersResult, SignalInfo } from "./types.ts";
 
+/** 機能の読む順の、入口の節の名前（機能のフォルダの中で、ほかから使われていないファイル） */
+export const START_SEC = "ここから読む（機能の入口）";
+
 /** 箱を押したときの行き先 */
 export type MapTarget = { kind: "files"; files: string[] } | { kind: "feature"; id: string } | { kind: "line"; file: string; line: number };
 export type MapSrc = { src: string; targets: Record<string, MapTarget>; boxes: number; edges: number };

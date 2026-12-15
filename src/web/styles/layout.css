@@ -237,3 +237,6 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 .walk-more { margin-top: 6px; }
 .walk-off { margin: 4px 0; }
 .walk-here { margin-top: 8px; }
+.walk-feat { margin: 4px 0 8px; }
+.walk-feat select { max-width: 100%; }
+.walk-featnote { margin: 2px 0; font-size: 11px; }
