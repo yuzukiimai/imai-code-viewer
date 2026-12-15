@@ -193,6 +193,13 @@ mark.find-hit.current { background: var(--orange); color: var(--bar); }
 .pdf-num:focus { border-color: var(--purple); outline: none; }
 .pdf-of { padding: 0 4px 0 3px; color: var(--sub); }
 .pdf-acts { gap: 0; }
+/* 探す欄 */
+.pdf-find-q { width: 180px; height: 20px; margin-left: 3px; padding: 0 6px; border: 1px solid transparent; border-radius: 4px; background: var(--bg); color: var(--ink); font: inherit; }
+.pdf-find-q:focus { border-color: var(--purple); outline: none; }
+.pdf-find-count { min-width: 52px; text-align: right; white-space: nowrap; }
+/* 当たり（文字の層の中）。文字は透明のままで、下の絵に色を重ねる */
+.textLayer mark.pdf-hit { padding: 0; margin: 0; border-radius: 2px; background: rgb(255 214 0 / 0.45); color: transparent; }
+.textLayer mark.pdf-hit.cur { background: rgb(255 110 0 / 0.65); }
 .pdf-count { margin-left: 3px; padding: 0 5px; border-radius: 8px; background: var(--purple); color: var(--bg); font-size: 10px; line-height: 15px; }
 .pdf-zoom-menu { position: relative; display: inline-flex; border-left: 1px solid var(--line); }
 /* 「▾」のメニュー。項目は 2 段（1 段目: 名前、2 段目: 説明）。説明は枠の中で折り返す */

@@ -3,6 +3,7 @@
 // - 質問は、PDF 全体か、ページを決めて送る。Claude は Read で PDF を読む（Claude Code の Read は PDF を読める）
 // - この PDF への質問は、右の欄に新しい順に並ぶ（左の「質問」タブにも出る）
 // - 帯: ページ（今のページ / 全部。番号を入れると移る）・倍率（−・＋・幅に合わせる）・ブラウザの PDF ビューアで開く
+// - 探す: 🔍 か ⌘F（Ctrl+F）で探す欄を出す。Enter・⌘G で次、⇧Enter・⇧⌘G で前、Esc で閉じる
 // - pdf.js は大きいので、PDF を開いたときに初めて読み込む
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -13,6 +14,7 @@ import { FileIcon } from "../files/FileIcon.tsx";
 import { QuestionForm } from "../threads/QuestionForm.tsx";
 import { ThreadView } from "../threads/ThreadView.tsx";
 import { useWorkspace } from "../workspace/context.ts";
+import { usePane } from "../workspace/pane-context.ts";
 import type { Zoom } from "./PdfPages.tsx";
 
 /** 倍率の範囲（PdfPages.tsx の ZOOM_MIN・ZOOM_MAX と同じ。PdfPages は遅れて読むので、ここにも書く） */
@@ -87,7 +89,52 @@ function LazyPdfPages(props: PagesProps) {
 
 export function PdfView({ path }: { path: string }) {
   const ws = useWorkspace();
+  const pane = usePane();
   const url = `${api.rawUrl(ws.id, path)}&v=${ws.filesVersion}`;
+  // 探す。q は打った文字（少し待ってから探す）、i は選んでいる当たり、n は選び直した回数
+  const [findOpen, setFindOpen] = useState(false);
+  const [findText, setFindText] = useState("");
+  const [find, setFind] = useState<{ q: string; i: number; n: number }>({ q: "", i: 0, n: 0 });
+  const [found, setFound] = useState<{ total: number; busy: boolean }>({ total: 0, busy: false });
+  const findBox = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const t = setTimeout(() => setFind((f) => (f.q === findText ? f : { q: findText, i: 0, n: f.n + 1 })), 250);
+    return () => clearTimeout(t);
+  }, [findText]);
+  const step = (d: 1 | -1) => found.total && setFind((f) => ({ ...f, i: f.i + d, n: f.n + 1 }));
+  const openFind = () => {
+    setFindOpen(true);
+    const sel = getSelection()?.toString().trim() ?? "";
+    if (sel && !sel.includes("\n") && sel.length <= 100) setFindText(sel);
+    requestAnimationFrame(() => {
+      findBox.current?.focus();
+      findBox.current?.select();
+    });
+  };
+  const closeFind = () => {
+    setFindOpen(false);
+    setFindText("");
+  };
+  // ⌘F（Ctrl+F）で探す欄。⌘G・⇧⌘G で次・前（選んでいるペインのときだけ）
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  useEffect(() => {
+    if (!pane.focused) return;
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      const k = e.key.toLowerCase();
+      const typing = !!(e.target as HTMLElement | null)?.closest?.("textarea, input, select, [contenteditable]") && e.target !== findBox.current;
+      if (mod && !e.shiftKey && !e.altKey && k === "f" && !typing) {
+        e.preventDefault();
+        openFind();
+      } else if (mod && k === "g" && findBox.current) {
+        e.preventDefault();
+        stepRef.current(e.shiftKey ? -1 : 1);
+      }
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [pane.focused]);
   /** 質問するページ（空ならこの PDF 全体）。PDF ごとに覚える */
   const [page, setPage] = useStored<string>(`icv.pdfPage.${ws.id}.${path}`, (v) => v ?? "", String);
   const [side, setSide] = useStored<boolean>("icv.pdfAsk", (v) => v !== "0", (v) => (v ? "1" : "0"));
@@ -166,8 +213,45 @@ export function PdfView({ path }: { path: string }) {
             </span>
           </>
         )}
+        {findOpen && (
+          <span class="pdf-group pdf-find" role="search">
+            <input
+              ref={findBox}
+              class="pdf-find-q"
+              placeholder="PDF の中を探す"
+              value={findText}
+              onInput={(e) => setFindText(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  // 打った直後なら、待たずに探す
+                  if (find.q !== findText) setFind((f) => ({ q: findText, i: 0, n: f.n + 1 }));
+                  else step(e.shiftKey ? -1 : 1);
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  closeFind();
+                }
+              }}
+            />
+            <span class="pdf-of pdf-find-count">
+              {!find.q.trim() ? "" : found.total ? `${(((find.i % found.total) + found.total) % found.total) + 1} / ${found.total}${found.busy ? "…" : ""}` : found.busy ? "探しています…" : "なし"}
+            </span>
+            <button class="pdf-btn" title="前へ（⇧Enter・⇧⌘G）" disabled={!found.total} onClick={() => step(-1)}>
+              ↑
+            </button>
+            <button class="pdf-btn" title="次へ（Enter・⌘G）" disabled={!found.total} onClick={() => step(1)}>
+              ↓
+            </button>
+            <button class="pdf-btn" title="閉じる（Esc）" onClick={closeFind}>
+              ✕
+            </button>
+          </span>
+        )}
         <span class="pdf-group pdf-acts">
-          <a class="pdf-btn" href={url} target="_blank" rel="noopener" title="ブラウザの PDF ビューアで開く（検索・印刷など）" aria-label="ブラウザで開く">
+          <button class={`pdf-btn ${findOpen ? "on" : ""}`} title="PDF の中を探す（⌘F）" aria-label="探す" onClick={() => (findOpen ? closeFind() : openFind())}>
+            🔍
+          </button>
+          <a class="pdf-btn" href={url} target="_blank" rel="noopener" title="ブラウザの PDF ビューアで開く（印刷など）" aria-label="ブラウザで開く">
             ↗
           </a>
           <button
@@ -182,7 +266,10 @@ export function PdfView({ path }: { path: string }) {
         </span>
       </div>
       <div class="pdf-body">
-        <LazyPdfPages url={url} zoom={zoom} onInfo={setPages} onPage={setCur} jump={jump} onScale={setScale} onZoom={(z) => setZoom(clampZoom(z))} />
+        <LazyPdfPages url={url} zoom={zoom} onInfo={setPages} onPage={setCur} jump={jump} onScale={setScale} onZoom={(z) => setZoom(clampZoom(z))}
+          find={findOpen && find.q.trim() ? find : null}
+          onFound={(total, busy) => setFound({ total, busy })}
+        />
         {side && (
           <aside class="pdf-ask">
             <h3>この PDF に質問する</h3>
