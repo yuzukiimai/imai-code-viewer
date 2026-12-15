@@ -3,7 +3,6 @@
 // - 「すべて開く」「すべて閉じる」。差分があれば「変わったファイルだけ」で、変わったファイルだけの木にする
 // - フォルダの中身は、開いているときだけ作る（大きなリポジトリでも重くしないため）
 // - 読んだファイルは薄く出し ✓ を付ける。フォルダには「読んだ数/ファイル数」
-// - 未解決の質問の数を、ファイルにもフォルダ（中の合計）にも出す
 // - 日本語訳: 訳のあるファイルに「訳」（作っている途中は「訳…」、古いものは「訳 古」）、フォルダには訳のある数
 // - 「機能で絞る」で、その機能のファイルだけの木にし、上に読む順を出す（feature-scope/）
 // - 比べる元から変わったファイルには A・M・R の印、その中のファイルが変わったフォルダには点を出す
@@ -24,12 +23,10 @@ function Highlighted({ text, positions }: { text: string; positions: number[] })
   return <>{[...text].map((ch, i) => (set.has(i) ? <b key={i}>{ch}</b> : ch))}</>;
 }
 
-type DirCount = { read: number; total: number; ja: number; questions: number };
+type DirCount = { read: number; total: number; ja: number };
 type Shared = {
   current: string | null;
-  /** ファイルの未解決の質問の数 */
-  counts: Map<string, number>;
-  /** フォルダのパス → 中のファイルの数（読んだ・訳のある・質問） */
+  /** フォルダのパス → 中のファイルの数（読んだ・訳のある） */
   dirCounts: Map<string, DirCount>;
   /** 中のファイルが変わったフォルダ */
   changedDirs: Set<string>;
@@ -45,34 +42,28 @@ const dirsOf = (path: string) => {
   return parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join("/"));
 };
 
-/** フォルダごとに、読んだファイル・訳のあるファイル・未解決の質問の数を数える */
-function countDirs(files: string[], reads: Record<string, string>, ja: Record<string, string>, counts: Map<string, number>): Map<string, DirCount> {
+/** フォルダごとに、読んだファイル・訳のあるファイルの数を数える */
+function countDirs(files: string[], reads: Record<string, string>, ja: Record<string, string>): Map<string, DirCount> {
   const m = new Map<string, DirCount>();
   for (const f of files) {
     for (const dir of dirsOf(f)) {
-      const c = m.get(dir) ?? { read: 0, total: 0, ja: 0, questions: 0 };
+      const c = m.get(dir) ?? { read: 0, total: 0, ja: 0 };
       c.total++;
       if (reads[f]) c.read++;
       if (ja[f] === "done") c.ja++;
-      c.questions += counts.get(f) ?? 0;
       m.set(dir, c);
     }
   }
   return m;
 }
 
-/** ファイルの行の右の印（質問の数・訳・読んだ・変わった） */
-function FileMarks({ path, n }: { path: string; n: number | undefined }) {
+/** ファイルの行の右の印（訳・読んだ・変わった）。質問・メモの数は出さない（利用者が決めた） */
+function FileMarks({ path }: { path: string }) {
   const ws = useWorkspace();
   const ch = ws.changedFiles.get(path);
   const ja = ws.jaStates[path];
   return (
     <>
-      {n ? (
-        <span class="count" title="未解決の質問">
-          {n}
-        </span>
-      ) : null}
       {ja && (
         <span class={`ja-mark ${ja}`} title={JA_MARK[ja][1]}>
           {JA_MARK[ja][0]}
@@ -105,7 +96,7 @@ function FileRow({ node, depth, s }: { node: TreeNode; depth: number; s: Shared 
       <span class="chev" />
       <FileIcon path={node.path} />
       <span class="name">{node.name}</span>
-      <FileMarks path={node.path} n={s.counts.get(node.path)} />
+      <FileMarks path={node.path} />
     </button>
   );
 }
@@ -122,11 +113,6 @@ function FolderRow({ node, depth, s }: { node: TreeNode; depth: number; s: Share
         <span class="chev">›</span>
         <FileIcon path={node.path} kind="folder" open={open} />
         <span class="name">{node.name}</span>
-        {c && c.questions > 0 && (
-          <span class="count" title="中の未解決の質問">
-            {c.questions}
-          </span>
-        )}
         {c && c.ja > 0 && (
           <span class="ja-count" title="日本語訳のあるファイルの数">
             訳 {c.ja}
@@ -200,12 +186,7 @@ export function FileTree({ current }: { current: string | null }) {
     bodyRef.current?.querySelector(".tree-row.kb")?.scrollIntoView({ block: "nearest" });
   }, [kb]);
   const tree = useMemo(() => buildTree(base, ws.feature?.order.map((o) => o.path)), [base, ws.feature]);
-  const counts = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const t of ws.threads) if (t.path && !t.resolved) m.set(t.path, (m.get(t.path) ?? 0) + 1);
-    return m;
-  }, [ws.threads]);
-  const dirCounts = useMemo(() => countDirs(ws.files, ws.reads, ws.jaStates, counts), [ws.files, ws.reads, ws.jaStates, counts]);
+  const dirCounts = useMemo(() => countDirs(ws.files, ws.reads, ws.jaStates), [ws.files, ws.reads, ws.jaStates]);
   const changedDirs = useMemo(() => new Set([...ws.changedFiles.keys()].flatMap(dirsOf)), [ws.changedFiles]);
   const allDirs = useMemo(() => [...new Set(base.flatMap(dirsOf))], [base]);
   /** 絞っている間の、フォルダの開け閉め（絞りを変えたら、全部開き直す） */
@@ -248,7 +229,6 @@ export function FileTree({ current }: { current: string | null }) {
 
   const s: Shared = {
     current,
-    counts,
     dirCounts,
     changedDirs,
     open: narrowed ? narrowOpen : open,
@@ -344,7 +324,7 @@ export function FileTree({ current }: { current: string | null }) {
                       </small>
                     )}
                   </span>
-                  <FileMarks path={p} n={counts.get(p)} />
+                  <FileMarks path={p} />
                 </button>
               );
             })}

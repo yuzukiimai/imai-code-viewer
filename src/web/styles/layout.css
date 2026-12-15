@@ -99,7 +99,6 @@ body.resizing-y { cursor: row-resize; user-select: none; }
 .tree-row .read-mark { color: var(--green); font-size: var(--fs-sm); }
 .tree-row .read-count { color: var(--sub); font-size: var(--fs-sm); }
 .tree-row .read-count.done { color: var(--green); }
-.tree-row .count { padding: 0 6px; border-radius: 8px; background: var(--orange); color: var(--bar); font-size: var(--fs-sm); }
 
 /* ---- ファイルのアイコン ---- */
 .ficon { flex: none; width: 16px; height: 16px; }
