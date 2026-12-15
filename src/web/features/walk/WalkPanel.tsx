@@ -10,6 +10,7 @@
 //   ツリーは絞らない）を切り替えて選ぶ。はじめに、その機能の入口から選べる。進める先は、機能の中のものを先に、
 //   機能の外のものはたたむ。「次の分かれ道へ」も機能の中を先に探す
 // - 起動の入口も、選んでいる側のパッケージ（package.json のあるフォルダ。その側の機能の入口があるもの）のものを出し、ほかはたたむ
+// - 開き方はツリーと同じ: 1 回のクリックは仮のタブ（斜めの字。次に開くと入れ替わる）、ダブルクリックでタブを残す
 // - 道はプロジェクトごとにブラウザに覚える
 import { useEffect, useState } from "preact/hooks";
 import { START_SEC } from "../../../shared/feature-map.ts";
@@ -20,6 +21,7 @@ import { useStored } from "../../lib/stored.ts";
 import { FileIcon } from "../files/FileIcon.tsx";
 import { useJobModel } from "../learn/ModelSelect.tsx";
 import { useWorkspace } from "../workspace/context.ts";
+import { PIN_EVENT } from "../workspace/panes.ts";
 
 /** 道の段。parent: 前の段（根は null） */
 type Node = { path: string; via?: string; parent: number | null };
@@ -40,6 +42,8 @@ const read = (raw: string | null): Walk => {
 };
 
 const base = (p: string) => p.split("/").at(-1) ?? p;
+/** ダブルクリック: 開いたタブを残す（ふつうのタブと同じ。1 回のクリックは仮のタブ（斜めの字）で入れ替わる） */
+const pin = (p: string) => dispatchEvent(new CustomEvent(PIN_EVENT, { detail: p }));
 
 /** 進める先の覚え（プロジェクトとファイルごと。ファイルが変わったら捨てる） */
 const cache = new Map<string, WalkResult>();
@@ -116,6 +120,8 @@ export function WalkPanel({ current }: { current: string | null }) {
   const childrenOf = (i: number) => walk.nodes.map((n, j) => ({ n, j })).filter((x) => x.n.parent === i);
   /** 段 from から n へ進む（もう同じ先へ行っていれば、その段へ戻るだけ） */
   const goFrom = (from: number, n: WalkNext) => {
+    // ダブルクリックの 2 回目など、今の段と同じファイルなら開くだけ
+    if (walk.nodes[from]?.path === n.path) return open(n.path, n.line);
     markRead(walk.nodes[from]?.path ?? null);
     const old = childrenOf(from).find((x) => x.n.path === n.path);
     if (old) {
@@ -181,7 +187,7 @@ export function WalkPanel({ current }: { current: string | null }) {
     const layer = ws.layout.layerOf(n.path);
     return (
       <div key={`${n.how}:${n.path}:${i}`} class={`walk-next ${went ? "visited" : ""}`}>
-        <button class="walk-go" title={`${n.path}${n.line ? `（${n.line} 行目を開く）` : ""}${went ? "・もう通った" : ""}`} onClick={() => goFrom(walk.at, n)}>
+        <button class="walk-go" title={`${n.path}${n.line ? `（${n.line} 行目を開く）` : ""}${went ? "・もう通った" : ""}`} onClick={() => goFrom(walk.at, n)} onDblClick={() => pin(n.path)}>
           <span class="walk-how">{n.how}</span>
           <FileIcon path={n.path} />
           <span class="walk-name">
@@ -205,7 +211,7 @@ export function WalkPanel({ current }: { current: string | null }) {
 
   const startRow = (f: FeatureInfo) => (
     <div key={f.id} class="walk-next">
-      <button class="walk-go" title={f.start?.hows.map((h) => h.label).join("\n")} onClick={() => begin(f.name)}>
+      <button class="walk-go" title={f.start?.hows.map((h) => h.label).join("\n")} onClick={() => begin(f.name)} onDblClick={() => pin(f.name)}>
         <span class="walk-how">入口</span>
         <FileIcon path={f.name} />
         <span class="walk-name">
@@ -247,7 +253,7 @@ export function WalkPanel({ current }: { current: string | null }) {
             {!featStarts.length && <p class="sub">この機能の入口が見つかりませんでした。下の起動の入口か、今開いているファイルから始めてください。</p>}
             {featStarts.map((p) => (
               <div key={p} class="walk-next">
-                <button class="walk-go" title={p} onClick={() => begin(p)}>
+                <button class="walk-go" title={p} onClick={() => begin(p)} onDblClick={() => pin(p)}>
                   <span class="walk-how">機能の入口</span>
                   <FileIcon path={p} />
                   <span class="walk-name">
@@ -322,7 +328,7 @@ export function WalkPanel({ current }: { current: string | null }) {
                 title={ws.reads[n.path] ? "読んだ印を外す" : "読んだ印を付ける"}
                 onChange={(e) => api.setRead(ws.id, n.path, e.currentTarget.checked).catch(() => {})}
               />
-              <button class={`link ${ws.reads[n.path] ? "read" : ""}`} title={`${n.path}${n.via ? `\n${n.via}` : ""}`} onClick={() => jump(i)}>
+              <button class={`link ${ws.reads[n.path] ? "read" : ""}`} title={`${n.path}${n.via ? `\n${n.via}` : ""}`} onClick={() => jump(i)} onDblClick={() => pin(n.path)}>
                 <FileIcon path={n.path} />
                 {base(n.path)}
               </button>
