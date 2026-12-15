@@ -2,6 +2,7 @@
 // 解決済みのものは GitHub の PR コメントのように 1 行にたたむ。
 import { AnchorNote } from "../annotations/AnchorNote.tsx";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { useFolded } from "../../lib/folded.ts";
 import type { Thread } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
 import { markdownToHtml } from "../../lib/markdown/render.ts";
@@ -32,6 +33,8 @@ export function threadHead(t: Thread): string {
 export function ThreadView({ thread: t, showPlace }: { thread: Thread; showPlace?: boolean }) {
   const ws = useWorkspace();
   const [open, setOpen] = useState(false);
+  // 解決済みにしないで畳む（解決済みの札は、今まで通り open で開く）
+  const [folded, setFolded] = useFolded(t.id);
   const live = ws.live[t.id];
   const bodyRef = useRef<HTMLDivElement>(null);
   // 回答の中のパスは、フォルダのルートからのものとして読む
@@ -72,9 +75,35 @@ export function ThreadView({ thread: t, showPlace }: { thread: Thread; showPlace
     );
   }
 
+  const resolveBtn = t.status !== "pending" && (
+    <button class="link" onClick={() => api.resolve(ws.id, t.id, true)} title="解決したらたたむ（GitHub のプルリクのコメントと同じ）">
+      ✓ 解決済みにする
+    </button>
+  );
+  if (folded) {
+    const first = t.messages.find((m) => m.role === "user")?.text ?? "";
+    return (
+      <div class="thread collapsed" data-card={t.id}>
+        <div class="thread-head">
+          <button type="button" class="rstoggle" onClick={() => setFolded(false)} title="開いて中身を見る">
+            ▸ <span>{showPlace ? threadPlace(t) : threadHead(t)}</span>
+            {t.status === "pending" && <span class="sub">（回答を待っています）</span>}
+            <span class="sub"> · {first.slice(0, 80)}</span>
+          </button>
+          <span class="spacer" />
+          {resolveBtn}
+          {del}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div class={`thread ${t.resolved ? "resolved" : ""}`} data-card={t.id} ref={bodyRef} onClick={onClick}>
       <div class="thread-head">
+        <button type="button" class="rstoggle fold" onClick={() => setFolded(true)} title="たたむ（解決済みにはしない）">
+          ▾
+        </button>
         {showPlace ? (
           <a
             href="#"
@@ -89,11 +118,7 @@ export function ThreadView({ thread: t, showPlace }: { thread: Thread; showPlace
           <span class="thead-label">{threadHead(t)}</span>
         )}
         <span class="spacer" />
-        {t.status !== "pending" && (
-          <button class="link" onClick={() => api.resolve(ws.id, t.id, true)} title="解決したらたたむ（GitHub のプルリクのコメントと同じ）">
-            ✓ 解決済みにする
-          </button>
-        )}
+        {resolveBtn}
         {del}
       </div>
       <AnchorNote x={t} kind="質問" />

@@ -81,3 +81,7 @@
 .rstoggle { border: 0; background: none; padding: 0; text-align: left; color: var(--ink); cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .thead-label { color: var(--sub); font-size: var(--fs-sm); }
 .msg.user .msg-meta { display: flex; gap: 8px; align-items: center; }
+
+/* 解決済みにしないで畳む「▾」 */
+.rstoggle.fold { flex: none; width: 16px; color: var(--sub); }
+.rstoggle.fold:hover { color: var(--ink); }
