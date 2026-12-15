@@ -47,6 +47,7 @@ src/
     hosts/               PR（GitHub の gh）・MR（GitLab の glab）を同じ形（Host）で読む。detect.ts がどちらかを決める
     checkouts/           ブランチ・PR/MR の一覧と、git worktree での取り出し・取り直し・片付け
     （routes/pdfjs.ts は、pdf.js が PDF を描くときに読みに来る付属のファイル（文字の対応表・基本の字の形など）を node_modules/pdfjs-dist から返す）
+    （routes/site.ts は、HTML のプレビュー用に、フォルダの中のファイルを /api/projects/:id/site/<パス> の形で返す。どれにも CSP の sandbox を付ける。道の最後を "/*" にすると残りが params.rest に入る）
     terminal/            下の欄のターミナル（node-pty でシェルを動かす。出力はプロジェクトごとに 1 本の SSE、入力・大きさは POST。道は routes/terminal.ts）
     changes/             差分（diff-parse.ts は git の出力を読む純粋な関数）、PR/MR のコメント、質問に足す変更の情報と、まとめの指示（change-prompt.ts）、変更のまとめ（summary-service.ts）
   web/

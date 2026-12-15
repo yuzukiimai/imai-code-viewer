@@ -106,6 +106,8 @@ export const api = {
   file: (id: string, path: string) => request<FileText>("GET", `/api/projects/${q(id)}/file?path=${q(path)}`),
   blame: (id: string, path: string, line: number) => request<BlameInfo>("GET", `/api/projects/${q(id)}/blame?path=${q(path)}&line=${line}`),
   rawUrl: (id: string, path: string) => `/api/projects/${q(id)}/raw?path=${q(path)}`,
+  /** HTML のプレビュー用。パスの形なので、HTML の中の相対パスもそのまま読める（server/routes/site.ts） */
+  siteUrl: (id: string, path: string) => `/api/projects/${q(id)}/site/${path.split("/").map(q).join("/")}`,
   search: (id: string, s: SearchQuery) => {
     const p = new URLSearchParams({ q: s.q });
     if (s.caseSensitive) p.set("cs", "1");

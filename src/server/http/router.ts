@@ -1,4 +1,5 @@
 // 小さなルーター。"/api/projects/:id/files" のような形で道を決める。
+// 最後を "/*" にすると、その先の残り（/ を含む）を params.rest に入れる。
 // ライブラリを足さないために、要る分だけを書いている。
 import type { IncomingMessage, ServerResponse } from "node:http";
 
@@ -18,10 +19,14 @@ export function createRouter() {
   const routes: Route[] = [];
   const add = (method: string, pattern: string, handler: Handler) => {
     const keys: string[] = [];
-    const src = pattern.replace(/:(\w+)/g, (_, k: string) => {
+    let src = pattern.replace(/:(\w+)/g, (_, k: string) => {
       keys.push(k);
       return "([^/]+)";
     });
+    if (src.endsWith("/*")) {
+      keys.push("rest");
+      src = `${src.slice(0, -1)}(.*)`;
+    }
     routes.push({ method, re: new RegExp(`^${src}$`), keys, handler });
   };
   return {

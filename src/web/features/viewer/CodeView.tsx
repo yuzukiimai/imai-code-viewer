@@ -53,7 +53,7 @@ import { FindBar } from "./FindBar.tsx";
 import { RelatedDocsMenu } from "./RelatedDocsMenu.tsx";
 import { FileBar, isTestPath, useFileSummary } from "./FileBar.tsx";
 import { OutlineMenu } from "./OutlineMenu.tsx";
-import { useAnnotationsShown, useDiffView, useFileBarShown, useJaView, useMdPreview } from "./preferences.ts";
+import { useAnnotationsShown, useDiffView, useFileBarShown, useHtmlPreview, useJaView, useMdPreview } from "./preferences.ts";
 import { ASK_AT_EVENT, FIND_EVENT, seedText, setLastWord, takeAsk, takeFind } from "../../lib/handoff.ts";
 import { LineMenu, type LineMenuAt } from "./LineMenu.tsx";
 import { LearnMenu } from "./LearnMenu.tsx";
@@ -98,7 +98,9 @@ export function CodeView({
   const changed = ws.changedFiles.get(path);
   /** 消したファイル（今のフォルダには無い）。変わる前の中身を、コードの表示だけで見せる */
   const deleted = changed?.status === "deleted" && !ws.fileSet.has(path);
-  const preview = isMd && (forcePreview || (mdPreview && !forceCode)) && !deleted;
+  const isHtml = /\.html?$/i.test(path);
+  const [htmlPreview, setHtmlPreview] = useHtmlPreview();
+  const preview = ((isMd && (forcePreview || (mdPreview && !forceCode))) || (isHtml && htmlPreview)) && !deleted;
   const read = !!ws.reads[path];
   /** ファイル内検索。null なら帯を閉じている */
   const [find, setFind] = useState<SearchQuery | null>(null);
@@ -527,7 +529,7 @@ export function CodeView({
   if (text === null) return <div class="pane-empty" ref={rootRef}>読み込み中…</div>;
 
   return (
-    <div class="code" ref={rootRef} data-path={path}>
+    <div class={`code ${preview && isHtml ? "html-wrap" : ""}`} ref={rootRef} data-path={path}>
       <div class="code-head">
         <FileIcon path={path} />
         <code class="code-path">{path}</code>
@@ -543,6 +545,16 @@ export function CodeView({
           <button class={`toggle ${mdPreview ? "on" : ""}`} title="Markdown を、整えた表示（プレビュー）と元の文字（コード）で切り替える" onClick={() => setMdPreview(!mdPreview)}>
             {mdPreview ? "コードで見る" : "プレビューで見る"}
           </button>
+        )}
+        {isHtml && !deleted && (
+          <button class={`toggle ${htmlPreview ? "on" : ""}`} title="HTML を、ブラウザで開いたときの見た目（プレビュー）と元の文字（コード）で切り替える" onClick={() => setHtmlPreview(!htmlPreview)}>
+            {htmlPreview ? "コードで見る" : "プレビューで見る"}
+          </button>
+        )}
+        {isHtml && !deleted && htmlPreview && (
+          <a class="toggle" href={api.siteUrl(ws.id, path)} target="_blank" rel="noopener" title="プレビューを、ブラウザの別のタブで開く">
+            ↗
+          </a>
         )}
         {isMd && !deleted && !forcePreview && (
           <button class={`toggle ${forceCode ? "on" : ""}`} aria-pressed={!!forceCode} title="VS Code の「横にプレビューを開く」と同じ。ほかのペインで md を開くと、プレビューもその md に替わる" onClick={() => dispatchEvent(new Event(MDSIDE_EVENT))}>
@@ -642,7 +654,9 @@ export function CodeView({
           />
         </div>
       )}
-      {preview ? (
+      {preview && isHtml ? (
+        <HtmlPreview path={path} />
+      ) : preview ? (
         <MarkdownPreview
           path={path}
           text={text}
@@ -734,4 +748,22 @@ export function CodeView({
       </Fragment>
     );
   }
+}
+
+/**
+ * HTML のプレビュー。フォルダの中のファイルを、パスの形の URL（server/routes/site.ts）で枠の中に出す。
+ * 枠には sandbox を付ける（サーバーも付ける）。スクリプトは動くが、このアプリには触れない。
+ * ファイルが変わったら読み直す
+ */
+function HtmlPreview({ path }: { path: string }) {
+  const ws = useWorkspace();
+  return (
+    <iframe
+      class="html-preview"
+      title={`${path} のプレビュー`}
+      src={`${api.siteUrl(ws.id, path)}?v=${ws.filesVersion}`}
+      sandbox="allow-scripts"
+      referrerpolicy="no-referrer"
+    />
+  );
 }

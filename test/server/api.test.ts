@@ -9,6 +9,8 @@ const FILES = {
   "src/a.ts": "export const a = 1;\nexport function hello() {\n  return a;\n}\n",
   "README.md": "# test\n",
   "docs/spec.pdf": "%PDF-1.4\n%test\n",
+  "site/index.html": '<link rel="stylesheet" href="css/a b.css"><p>hi</p>\n',
+  "site/css/a b.css": "p { color: red; }\n",
   ".env": "SECRET=1\n",
   "node_modules/x/index.js": "x\n",
 };
@@ -74,6 +76,28 @@ for (const git of [true, false]) {
       assert.equal(tail.body, "%test\n");
       const bad = await call(env.app.handler, "GET", `/api/projects/${id}/raw?path=docs/spec.pdf`, undefined, { range: "bytes=99-" });
       assert.equal(bad.status, 416);
+    });
+
+    test("HTML のプレビュー: パスの形で返し、相対パスも読める。sandbox を付け、一覧に無いものは返さない", async () => {
+      const html = await api("GET", `/api/projects/${id}/site/site/index.html`);
+      assert.equal(html.status, 200);
+      assert.equal(html.headers?.["content-type"], "text/html; charset=utf-8");
+      // スクリプトは動くが、アプリとは別の相手として動く（アプリの API を呼べない）。外へは通信させない
+      const csp = String(html.headers?.["content-security-policy"]);
+      assert.match(csp, /^sandbox allow-scripts;/);
+      assert.ok(!csp.includes("allow-same-origin"));
+      assert.match(csp, /connect-src 'none'/);
+      // フォルダを指したら index.html
+      assert.equal((await api("GET", `/api/projects/${id}/site/site/`)).body, html.body);
+      // 相対パス（空白は %20 のまま来る）
+      const css = await api("GET", `/api/projects/${id}/site/site/css/a%20b.css`);
+      assert.equal(css.body, "p { color: red; }\n");
+      assert.equal(css.headers?.["content-type"], "text/css; charset=utf-8");
+      assert.match(String(css.headers?.["content-security-policy"]), /^sandbox/);
+      // 秘匿ファイル・node_modules・フォルダの外・無いもの
+      for (const p of [".env", "node_modules/x/index.js", "..%2F..%2Fetc%2Fpasswd", "../../etc/passwd", "nope.html"]) {
+        assert.equal((await api("GET", `/api/projects/${id}/site/${p}`)).status, 404, p);
+      }
     });
 
     test("全文検索", async () => {

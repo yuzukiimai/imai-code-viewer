@@ -13,6 +13,9 @@ const flag = (key: string, initial: boolean) =>
 /** .md をプレビューで出すか（はじめはプレビュー） */
 export const useMdPreview = () => flag("icv.mdPreview", true);
 
+/** .html をプレビューで出すか（はじめはコード。HTML はコードとして読むことが多いため） */
+export const useHtmlPreview = () => flag("icv.htmlPreview", false);
+
 /** 上の帯の「このファイル オン／オフ」: すべてのファイルで、コードの上の「このファイル」の帯を出すか（はじめは出す）。
  * 帯の見出しの ▾ で畳むのとは別で、オフなら帯ごと出さない */
 export const useFileBarShown = () => flag("icv.fileBar.show", true);
