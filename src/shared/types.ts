@@ -40,6 +40,9 @@ export type ReviewRequest = {
 
 export type BranchRef = { name: string; remote: boolean; date: string; author: string; subject: string };
 
+/** 「最新を取ってくる」（git fetch）の結果。origin のブランチの、取ってくる前と後の違い */
+export type FetchResult = { upToDate: boolean; updated: string[]; added: string[]; removed: string[] };
+
 export type RefsResult = {
   host: HostKind | null;
   /** PR・MR の番号の書き方（#12 か !12） */

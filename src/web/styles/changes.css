@@ -180,3 +180,11 @@ button.danger { border-color: var(--red); color: var(--red); }
 .csym li.mod::before { content: "~"; color: var(--orange); }
 .csym li.del::before { content: "−"; color: var(--red); }
 .csym li.more { padding-left: 1.2em; }
+/* 「最新を取ってくる」の結果。最新なら緑、新しいものがあれば紫 */
+.fetch-note { display: flex; align-items: flex-start; gap: 8px; margin: 8px 12px 0; padding: 8px 10px; border-radius: 6px; font-size: var(--fs-sm); line-height: 1.5; }
+.fetch-note > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fetch-note.ok { background: #50fa7b1a; border: 1px solid #50fa7b66; }
+.fetch-note.ok .fetch-icon, .fetch-note.ok strong { color: var(--green, #50fa7b); }
+.fetch-note.new { background: #bd93f91a; border: 1px solid #bd93f966; }
+.fetch-note.new .fetch-icon, .fetch-note.new strong { color: var(--purple, #bd93f9); }
+.fetch-icon { font-weight: bold; font-size: 15px; line-height: 1.3; }

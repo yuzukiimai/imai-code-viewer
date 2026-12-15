@@ -4,7 +4,7 @@
 // - 絞り込みに番号（12・#12・!12）を入れると、一覧に無い PR/MR（古い merge 済み・close 済み）も開ける
 // - 取り出したもの（子のプロジェクト）の、開く・取り出し直す・片付け（まとめて選んで消す）もここで行う
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { OpenCheckoutBody, ProjectInfo, RefsResult, ReviewRequest } from "../../../shared/types.ts";
+import type { FetchResult, OpenCheckoutBody, ProjectInfo, RefsResult, ReviewRequest } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
 import { ConfirmButton } from "../../components/ConfirmButton.tsx";
 import { useWorkspace } from "../workspace/context.ts";
@@ -25,6 +25,8 @@ export function BranchMenu() {
   const [error, setError] = useState("");
   /** いま取り出しているもの（その行に「取り出し中…」を出す） */
   const [busy, setBusy] = useState<string | null>(null);
+  /** 「最新を取ってくる」の結果。一覧を開いている間だけ出す */
+  const [fetched, setFetched] = useState<FetchResult | null>(null);
   const [filter, setFilter] = useState("");
   const [tidy, setTidy] = useState(false);
   /** 一覧を開く前から、帯のボタンに今のブランチの名前を出す */
@@ -212,11 +214,23 @@ export function BranchMenu() {
         <div class="branch-pop">
           <div class="branch-pop-head">
             <input value={filter} placeholder={`${kindName} の番号・題・ブランチ名で絞る（番号かブランチ名を入れると、一覧に無いものも開ける）`} autoFocus onInput={(e) => setFilter(e.currentTarget.value)} />
-            <button disabled={!!busy} onClick={() => run("fetch", async () => (await api.fetchRefs(ws.id), await load()))} title="git fetch で最新のブランチを取ってくる">
+            <button
+              disabled={!!busy}
+              onClick={() =>
+                run("fetch", async () => {
+                  setFetched(null);
+                  const r = await api.fetchRefs(ws.id);
+                  await load();
+                  setFetched(r);
+                })
+              }
+              title="git fetch で最新のブランチを取ってくる"
+            >
               {busy === "fetch" ? "取ってきています…" : "最新を取ってくる"}
             </button>
           </div>
           {error && <p class="error">{error}</p>}
+          {fetched && <FetchNote r={fetched} onClose={() => setFetched(null)} />}
           {!refs && !error && <p class="empty">読み込み中…</p>}
           {refs && (
             <div class="branch-pop-body">
@@ -306,6 +320,31 @@ export function BranchMenu() {
           onClose={() => setTidy(false)}
         />
       )}
+    </div>
+  );
+}
+
+/** 「最新を取ってくる」の結果。新しいものが無ければ「最新です」、あれば何が変わったか */
+function FetchNote({ r, onClose }: { r: FetchResult; onClose: () => void }) {
+  const list = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join("・")} ほか ${names.length - 3} 個` : names.join("・"));
+  return (
+    <div class={`fetch-note ${r.upToDate ? "ok" : "new"}`} role="status">
+      <span class="fetch-icon">{r.upToDate ? "✓" : "↓"}</span>
+      <div>
+        {r.upToDate ? (
+          <strong>最新です（origin に新しいコミット・ブランチはありません）</strong>
+        ) : (
+          <>
+            <strong>新しいものを取ってきました</strong>
+            {r.updated.length > 0 && <div>コミットが増えたブランチ（{r.updated.length}）: {list(r.updated)}</div>}
+            {r.added.length > 0 && <div>新しいブランチ（{r.added.length}）: {list(r.added)}</div>}
+            {r.removed.length > 0 && <div>origin で消えたブランチ（{r.removed.length}）: {list(r.removed)}</div>}
+          </>
+        )}
+      </div>
+      <button class="ptab-x" aria-label="閉じる" title="閉じる" onClick={onClose}>
+        ×
+      </button>
     </div>
   );
 }

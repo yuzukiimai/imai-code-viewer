@@ -56,6 +56,7 @@ import type {
   SymbolResult,
   Thread,
   Tour,
+  FetchResult,
 } from "../../shared/types.ts";
 
 export type NavKind = "definition" | "implementation" | "references";
@@ -205,7 +206,7 @@ export const api = {
   symbols: (id: string, query: string) => request<SymbolResult>("GET", `/api/projects/${q(id)}/nav/symbols?q=${q(query)}`),
 
   refs: (id: string) => request<RefsResult>("GET", `/api/projects/${q(id)}/refs`),
-  fetchRefs: (id: string) => request("POST", `/api/projects/${q(id)}/refs/fetch`, {}),
+  fetchRefs: (id: string) => request<FetchResult>("POST", `/api/projects/${q(id)}/refs/fetch`, {}),
   openCheckout: (id: string, body: OpenCheckoutBody) =>
     request<{ project: ProjectInfo }>("POST", `/api/projects/${q(id)}/checkouts`, body).then((r) => r.project),
   refreshCheckout: (id: string) => request<{ project: ProjectInfo; upToDate: boolean }>("POST", `/api/projects/${q(id)}/checkout/refresh`, {}),

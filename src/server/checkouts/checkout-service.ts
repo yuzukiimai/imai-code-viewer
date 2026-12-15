@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
-import type { BranchRef, CheckoutInfo, OpenCheckoutBody, ProjectDataSummary, ProjectInfo, RefsResult, ReviewRequest } from "../../shared/types.ts";
+import type { BranchRef, CheckoutInfo, OpenCheckoutBody, ProjectDataSummary, ProjectInfo, FetchResult, RefsResult, ReviewRequest } from "../../shared/types.ts";
 import type { Config } from "../config.ts";
 import { baseRefOf, commitExists, currentBranch, isSafeRefName, mergeBase, revParse } from "../git/refs.ts";
 import { git } from "../git/run.ts";
@@ -306,13 +306,19 @@ export function createCheckoutService({ config, registry, workspace }: CheckoutS
       };
     },
     /** origin から最新のブランチを取ってくる。PR・MR の一覧も読み直す */
-    async fetchAll(id: string) {
+    /** git fetch。origin のブランチの前と後を比べて、何が新しくなったかを返す（新しいものが無ければ upToDate） */
+    async fetchAll(id: string): Promise<FetchResult> {
       const parent = rootOf(id);
       listCache.delete(parent.id);
+      const before = await remoteHeads(parent.root);
       await git(parent.root, ["fetch", "-q", "origin", "--prune"], { timeoutMs: FETCH_TIMEOUT }).catch((e: Error) => {
         throw new HttpError(502, `git fetch に失敗しました: ${e.message}`);
       });
-      return { ok: true };
+      const after = await remoteHeads(parent.root);
+      const updated = [...after].filter(([n, sha]) => before.has(n) && before.get(n) !== sha).map(([n]) => n);
+      const added = [...after.keys()].filter((n) => !before.has(n));
+      const removed = [...before.keys()].filter((n) => !after.has(n));
+      return { upToDate: !updated.length && !added.length && !removed.length, updated, added, removed };
     },
     /** 取り出して、子のプロジェクトを返す（元のフォルダがそのブランチに居れば、元のプロジェクト） */
     open(id: string, body: Partial<OpenCheckoutBody>): Promise<ProjectInfo> {
@@ -423,6 +429,17 @@ export function createCheckoutService({ config, registry, workspace }: CheckoutS
 export type CheckoutService = ReturnType<typeof createCheckoutService>;
 
 /** フォルダの中のフォルダの名前（無ければ空） */
+/** origin のブランチの名前（origin/ を除く）と、その先頭のコミット */
+async function remoteHeads(root: string): Promise<Map<string, string>> {
+  const out = await git(root, ["for-each-ref", "--format=%(refname:strip=3) %(objectname)", "refs/remotes/origin"]).catch(() => "");
+  const m = new Map<string, string>();
+  for (const line of out.split("\n")) {
+    const [name, sha] = line.trim().split(" ");
+    if (name && sha && name !== "HEAD") m.set(name, sha);
+  }
+  return m;
+}
+
 function listDirs(dir: string): string[] {
   try {
     return readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);

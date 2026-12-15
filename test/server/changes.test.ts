@@ -442,3 +442,25 @@ describe("フォルダのデータを全部消す", () => {
     }
   });
 });
+
+test("最新を取ってくる: 新しいものが無ければ最新、あれば増えた・新しい・消えたブランチを返す", async () => {
+  const repos = makeRepos();
+  const env = makeApp();
+  try {
+    const id = (await call(env.app.handler, "POST", "/api/projects", { path: repos.clone })).body.project.id;
+    const fetch = async () => (await call(env.app.handler, "POST", `/api/projects/${id}/refs/fetch`, {})).body;
+    assert.deepEqual(await fetch(), { upToDate: true, updated: [], added: [], removed: [] });
+    // origin で main にコミットを足し、new を作り、feat を消す
+    writeFileSync(join(repos.origin, "src/c.ts"), "export const c = 1;\n");
+    repos.g(repos.origin, "add", "-A");
+    repos.g(repos.origin, "commit", "-q", "-m", "c を足す");
+    repos.g(repos.origin, "branch", "new");
+    repos.g(repos.origin, "branch", "-D", "feat");
+    assert.deepEqual(await fetch(), { upToDate: false, updated: ["main"], added: ["new"], removed: ["feat"] });
+    assert.deepEqual(await fetch(), { upToDate: true, updated: [], added: [], removed: [] });
+  } finally {
+    env.close();
+    rmSync(repos.origin, { recursive: true, force: true });
+    rmSync(repos.work, { recursive: true, force: true });
+  }
+});
