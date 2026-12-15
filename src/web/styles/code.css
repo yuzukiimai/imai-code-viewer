@@ -150,3 +150,14 @@ mark.find-hit.current { background: var(--orange); color: var(--bar); }
 .file-bar .lcol.on { border-color: var(--accent); }
 .file-bar .lcol ul { list-style: none; margin: 4px 0 0; padding: 0; }
 .file-bar .lchain .larrow { align-self: center; }
+
+/* コードの変換（ConvertView.tsx） */
+.convert-view .code-head .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.convert-msg { margin: 6px 12px; }
+.convert-msg.warn { color: var(--yellow); }
+.convert-msg.warn .link { margin-left: 8px; }
+.convert-notes { margin: 6px 12px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); }
+.convert-notes summary { cursor: pointer; color: var(--cyan); }
+.convert-rules { margin: 6px 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); }
+.convert-rules textarea { width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: var(--code-fs); line-height: 1.5; }
+.convert-rules-bar { display: flex; align-items: center; gap: 8px; margin-top: 6px; }

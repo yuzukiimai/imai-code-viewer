@@ -16,6 +16,7 @@ import { createMapFixService, type MapFixService } from "../learn/map-fix-servic
 import { createFlowTracer, type FlowTracer } from "../lsp/flow.ts";
 import { createUsageService, type UsageService } from "../code/usage.ts";
 import { createTourService, type TourService } from "../learn/tour-service.ts";
+import { createConvertService, type ConvertService } from "../learn/convert-service.ts";
 import { createTranslationService, type TranslationService } from "../learn/translation-service.ts";
 import { createNavService, type NavService } from "../lsp/nav-service.ts";
 import { createNoteService, type NoteService } from "../notes/note-service.ts";
@@ -37,6 +38,7 @@ export type Project = {
   reads: ReadService;
   ja: TranslationService;
   tours: TourService;
+  convert: ConvertService;
   glossary: GlossaryService;
   mapFix: MapFixService;
   profileDraft: ProfileDraftService;
@@ -112,6 +114,7 @@ export function createWorkspace(config: Config, registry: Registry) {
     const learnDeps = { config, root: info.root, dataDir, files, profile, models: MODELS, emit: events.emit };
     const ja = createTranslationService(learnDeps);
     const tours = createTourService(learnDeps);
+    const convert = createConvertService(learnDeps);
     const glossary = createGlossaryService(learnDeps);
     const mapFix = createMapFixService(learnDeps);
     const nav = createNavService({ root: info.root, files, profile });
@@ -162,6 +165,7 @@ export function createWorkspace(config: Config, registry: Registry) {
       reads,
       ja,
       tours,
+      convert,
       glossary,
       mapFix,
       profileDraft,

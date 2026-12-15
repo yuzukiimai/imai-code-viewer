@@ -35,6 +35,8 @@ import { IMAGE_RE, ImageView } from "../viewer/ImageView.tsx";
 import { WorkspaceContext, type TourPlay, type WorkspaceCtx } from "./context.ts";
 import { ProjectHome } from "./ProjectHome.tsx";
 import { MapView } from "../feature-map/MapView.tsx";
+import { ConvertView } from "../convert/ConvertView.tsx";
+import { parseConvertKey } from "../../../shared/convert.ts";
 import { Panes } from "./Panes.tsx";
 import { MDPREV, routeOfKey } from "./panes.ts";
 import { useProjectData } from "./useProjectData.ts";
@@ -410,6 +412,8 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             if (key === MDPREV) return md ? <CodeView key={`md:${md}`} path={md} lines={null} forcePreview /> : <p class="pane-empty">.md のファイルを開くと、ここにプレビューを出します。</p>;
             const r = routeOfKey(key);
             if (r.map === "changes") return <ChangesPage />;
+            const conv = r.map ? parseConvertKey(r.map) : null;
+            if (conv) return <ConvertView key={r.map} kind={conv.kind} path={conv.path} />;
             if (r.map) return <MapView key={r.map} which={r.map} />;
             if (r.file) return IMAGE_RE.test(r.file) ? <ImageView path={r.file} /> : <CodeView key={r.file} path={r.file} lines={lines} forceCode={mdBeside} />;
             return <ProjectHome />;

@@ -23,6 +23,10 @@ import type {
   RelatedDocs,
   BrowseResult,
   ChangeSummary,
+  ConvertKind,
+  ConvertResult,
+  ConvertRules,
+  ConvertState,
   ChangesResult,
   FileDiff,
   OpenCheckoutBody,
@@ -130,6 +134,13 @@ export const api = {
   startJa: (id: string, path: string, grain: JaGrain, model: string) =>
     request<{ ja: JaState }>("POST", `/api/projects/${q(id)}/ja`, { path, grain, model }).then((r) => r.ja),
   removeJa: (id: string, path: string) => request("DELETE", `/api/projects/${q(id)}/ja?path=${q(path)}`),
+
+  convert: (id: string, kind: ConvertKind, path: string) => request<ConvertState>("GET", `/api/projects/${q(id)}/convert?kind=${kind}&path=${q(path)}`),
+  startConvert: (id: string, kind: ConvertKind, path: string, model: string) =>
+    request<{ result: ConvertResult }>("POST", `/api/projects/${q(id)}/convert`, { kind, path, model }).then((r) => r.result),
+  convertRules: (kind: ConvertKind) => request<ConvertRules>("GET", `/api/convert-rules/${kind}`),
+  saveConvertRules: (kind: ConvertKind, text: string) => request<ConvertRules>("POST", `/api/convert-rules/${kind}`, { text }),
+  resetConvertRules: (kind: ConvertKind) => request<ConvertRules>("DELETE", `/api/convert-rules/${kind}`),
 
   tours: (id: string) => request<{ tours: Tour[] }>("GET", `/api/projects/${q(id)}/tours`).then((r) => r.tours),
   /** ツアーのテーマの例（profile.json の tourIdeas） */

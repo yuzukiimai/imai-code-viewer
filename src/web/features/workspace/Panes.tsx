@@ -7,6 +7,7 @@
 // - 並びはプロジェクトごとにブラウザに覚える（icv.layout.<id>）。スクロールの位置は scroll-memory.ts が覚える
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { CONVERT_LABEL, convertedName, parseConvertKey } from "../../../shared/convert.ts";
 import { navigate, sameRouteListeners, type Route } from "../../app/route.ts";
 import { WROTE_EVENT } from "../../api/client.ts";
 import { useStored } from "../../lib/stored.ts";
@@ -31,6 +32,7 @@ import {
   pinTab,
   openBeside,
   OPEN_BESIDE_EVENT,
+  OPEN_KEY_BESIDE_EVENT,
   closable,
   CHANGES,
   ensureTab,
@@ -163,6 +165,11 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     addEventListener(OPEN_BESIDE_EVENT, on);
     return () => removeEventListener(OPEN_BESIDE_EVENT, on);
   }, []);
+  useEffect(() => {
+    const on = (e: Event) => update((l) => openBeside(l, (e as CustomEvent<string>).detail), true);
+    addEventListener(OPEN_KEY_BESIDE_EVENT, on);
+    return () => removeEventListener(OPEN_KEY_BESIDE_EVENT, on);
+  }, []);
 
   // ⇧← / ⇧→ で、となりのタブへ
   useEffect(() => {
@@ -195,12 +202,19 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     if (k === MDPREV) return l.mdFollow ? `プレビュー: ${base(l.mdFollow)}` : "プレビュー";
     const { file, map } = routeOfKey(k);
     if (file) return base(file);
+    const conv = parseConvertKey(map!);
+    if (conv) return `${conv.kind === "js" ? "JS" : "やさしく"}: ${base(convertedName(conv.path, conv.kind))}`;
     if (map!.startsWith("flow:SCREEN ")) return `画面の流れ: ${map!.slice(12)}`;
     if (map!.startsWith("flow:")) return `流れ: ${map!.slice(5)}`;
     const f = ws.featureList?.find((x) => x.id === map);
     return MAP_NAMES[map!] ?? `地図: ${f ? `${f.kindLabel} ${f.name}` : map}`;
   };
-  const title = (k: string) => (k.startsWith("file:") ? k.slice(5) : k === MDPREV ? "最後に開いた .md のプレビュー（開く .md を追う）" : label(k));
+  const title = (k: string) => {
+    if (k.startsWith("file:")) return k.slice(5);
+    if (k === MDPREV) return "最後に開いた .md のプレビュー（開く .md を追う）";
+    const conv = k.startsWith("map:") ? parseConvertKey(k.slice(4)) : null;
+    return conv ? `${conv.path} を${CONVERT_LABEL[conv.kind]}にしたもの` : label(k);
+  };
 
   /** タブに落としたとき（その前に入れる）・タブの帯に落としたとき（最後に入れる） */
   const dropOn = (pane: string, index?: number) => (e: DragEvent) => {
@@ -273,6 +287,7 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
                 onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, pane: p.id, key: k }))}
               >
                 {k.startsWith("file:") && <FileIcon path={k.slice(5)} />}
+                {k.startsWith("map:conv:") && <ConvIcon k={k} />}
                 <span class="ptab-name">{label(k)}</span>
                 <button
                   class="ptab-x"
@@ -384,4 +399,10 @@ function TabMenu({ menu, layout, onClose, update }: { menu: Menu; layout: Layout
       {multi && item("分割をやめて 1 つに戻す", (l) => unsplit({ ...l, focus: menu.pane }))}
     </div>
   );
+}
+
+/** 変換のタブのアイコン（変換したあとのファイル名で選ぶ） */
+function ConvIcon({ k }: { k: string }) {
+  const c = parseConvertKey(k.slice(4));
+  return c ? <FileIcon path={convertedName(c.path, c.kind)} /> : null;
 }

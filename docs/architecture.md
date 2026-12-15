@@ -37,6 +37,7 @@ src/
     claude/              claude の起動、出力の読み取り、指示文、使用量（usage.ts。保存データの場所の usage.json）
     search/              全文検索
     learn/               日本語訳・まとめて日本語化・コードツアー・用語集・地図の説明の直し（Claude に JSON で作らせる）。
+                         コードの変換（convert-service.ts。TS → JS・やさしい書き方）と、そのルールの md（convert-rules.ts。はじめの中身は convert-rules/*.md）。
                          前提知識に、このリポジトリの例と profile の primer を足す（primer.ts。中身は shared/primer-data.ts）。
                          profile に書いたツアー（profile-tours.ts。比べる元のコミットは map-fix-service.ts の openBase で読む）
     code/                import のつながり（code-service.ts）、import の書き方をファイルの場所に直す（resolve.ts。tsconfig の paths・パッケージ・profile の importAliases）、よく使うライブラリの説明（libs.ts）、組み込み・ライブラリの関数と早見表の書き方の使われ方（usage.ts）、起動の入口と入口からの道・層のつながり（entries.ts）、読み手（readers.ts。URL の一覧・テーブル・画面・画面が呼ぶ URL）、データの流れ（signals.ts。同じ名前で結ばれた送る側と受け取る側）、import した名前とまとめ役を通した使い方（import-names.ts）
@@ -57,6 +58,7 @@ src/
     features/learn/      日本語訳の列、まとめて日本語化、コードツアー（一覧・再生）、用語集、前提知識、組み込み・ライブラリの関数。
                          説明の中の言葉から前提知識・用語集へのリンクは lib/term-links.ts
     features/nav/        ホバーの説明、定義へ移動・参照（左の「参照」タブ）、名前で探す（⌘K）
+    features/convert/    コードの変換の結果のタブ（ConvertView.tsx。map=conv:js:<path>）とルールの編集。見出しの「変換 ▾」は viewer/ConvertMenu.tsx
     features/syntax/     文法の早見表と、辞書の項目の表示
     features/changes/    ブランチ・PR/MR: 上の帯の一覧（BranchMenu）、真ん中の「変更」タブ（ChangesPage。タブの名前は map:changes）、左の「変更」タブ（ファイルの一覧）、コードの差分の色、PR/MR のコメント
     lib/                 機能をまたいで使う、画面に依存しない道具（エスケープ、色付け、Markdown の変換）
@@ -82,6 +84,7 @@ test/
 
 ```
 projects.json                 開いたフォルダの一覧
+rules/to-js.md・easy.md       コードの変換のルール（全部のプロジェクトで共通。無ければ本体のはじめの中身を写す）
 projects/<id>/threads.json    質問と回答
 projects/<id>/notes.json      メモ
 projects/<id>/reads.json      読んだ記録
@@ -91,6 +94,7 @@ projects/<id>/profile-draft.json Claude が作った profile.json の下書き�
 projects/<id>/ja-index.json   どのファイルに、どの中身の日本語訳を付けたか
 projects/<id>/ja/<hash>.json  日本語訳。ファイルの中身のハッシュごと
 projects/<id>/tours.json      コードツアー
+projects/<id>/convert.json    コードの変換の結果（ファイルと種類ごとに 1 つ）
 projects/<id>/glossary.json   用語集（自動で集めたもの・手で足したもの）
 projects/<id>/map-fix.json    全体の地図の説明の直し（反映したもの・Claude の直し案）
 projects/<id>/review.json     PR・MR のコメント（取り出した PR/MR のプロジェクトだけ）

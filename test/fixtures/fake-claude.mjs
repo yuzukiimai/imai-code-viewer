@@ -27,6 +27,11 @@ if (!args.includes("--include-partial-messages")) {
     const blocks = [];
     for (let i = Number(range[1]); i <= Number(range[2]); i++) blocks.push({ start: i, end: i, ja: `${i}行目の訳` });
     result = JSON.stringify(blocks);
+  } else if (prompt.includes("# 変換の決まり")) {
+    // コードの変換: 元のコードの型の注釈を雑に消して返す（ルールの md の 1 行目も返し、渡ったことを確かめる）
+    const src = prompt.split("<<<コード\n")[1].split("\nコード>>>")[0];
+    const rule = prompt.split("# 変換の決まり\n\n")[1].split("\n")[0];
+    result = `はい。\n<<<コード\n${src.replace(/: \w+/g, "")}\nコード>>>\n<<<変えたところ\n- 型を消した\n- ${rule}\n変えたところ>>>`;
   } else if (prompt.includes("変更のまとめ")) {
     result = JSON.stringify({
       overview: "a を 2 にし、b を足す変更です。",

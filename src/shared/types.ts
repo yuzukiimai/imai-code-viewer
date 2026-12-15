@@ -375,6 +375,7 @@ export type ServerEvent =
   | { type: "reads-changed" }
   | { type: "ja-changed"; path: string }
   | { type: "tours-changed" }
+  | { type: "convert-changed"; path: string }
   | { type: "glossary-changed" }
   | { type: "map-fix-changed" }
   | { type: "profile-draft-changed" }
@@ -382,6 +383,44 @@ export type ServerEvent =
   | { type: "ja-batch-changed" }
   | { type: "live"; id: string; text: string; activity: string }
   | { type: "files-changed" };
+
+// ---- コードの変換（TypeScript → JavaScript・やさしい書き方） ----
+
+/** js: TypeScript を JavaScript に。easy: 難しい書き方を基礎の文法に */
+export type ConvertKind = "js" | "easy";
+
+export type ConvertResult = {
+  kind: ConvertKind;
+  path: string;
+  status: "pending" | "done" | "error";
+  /** 書き直したコード */
+  code?: string;
+  /** 変えたところ（Markdown） */
+  notes?: string;
+  error?: string;
+  createdAt: string;
+  model: string;
+  /** 作ったときの、元のファイルとルールのハッシュ（古くなったかを見るため） */
+  sourceHash: string;
+  rulesHash: string;
+};
+
+export type ConvertState = {
+  result: ConvertResult | null;
+  /** 作ったあとに、元のファイルが変わった */
+  sourceChanged: boolean;
+  /** 作ったあとに、ルール（md）が変わった */
+  rulesChanged: boolean;
+};
+
+export type ConvertRules = {
+  kind: ConvertKind;
+  text: string;
+  /** ルールの md の場所（エディタで直すため） */
+  file: string;
+  /** はじめの中身のままか */
+  isDefault: boolean;
+};
 
 // ---- コードの移動（定義へ移動・参照・ホバー・名前で探す） ----
 

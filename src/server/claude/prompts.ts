@@ -55,6 +55,18 @@ export function jobSystemPrompt(profile: Profile): string {
   return JOB_SYSTEM + profileNote(profile);
 }
 
+const CONVERT_SYSTEM = `あなたは、プログラミングを学んでいる人のために、コードを読みやすい形に書き直す先輩エンジニアです。
+- 渡されたコードを、渡された「変換の決まり」に従って書き直す
+- 動きは変えない。決まりに従うと動きが変わってしまう所は、元のまま残す
+- ファイルの編集やコマンドの実行はしない
+- .env、秘密鍵、トークンなどの秘匿情報のファイルは読まない
+- 指示された形だけを出力する。前置きは書かない`;
+
+/** コードの変換（TS → JS・やさしい書き方）のときの指示 */
+export function convertSystemPrompt(profile: Profile): string {
+  return CONVERT_SYSTEM + profileNote(profile);
+}
+
 /** 質問がどこについてのものか */
 const PAGE_NAME = {
   home: "「全体への質問」画面（コードツアー・用語集・文法の早見表・組み込みとライブラリの関数・前提知識が載っている）",

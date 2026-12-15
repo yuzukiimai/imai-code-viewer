@@ -37,6 +37,8 @@ export function useProjectData(id: string) {
   const [jaStates, setJaStates] = useState<JaStates>({});
   /** 日本語訳が変わったファイルごとに増やす。開いているファイルの訳の読み直しに使う */
   const [jaTicks, setJaTicks] = useState<Record<string, number>>({});
+  /** コードの変換が変わった回数（ファイルごと） */
+  const [convertTicks, setConvertTicks] = useState<Record<string, number>>({});
   /** 比べる元からの差分。差分を出さないフォルダなら null */
   const [changes, setChanges] = useState<ChangesResult | null>(null);
   /** PR/MR のコメント。PR/MR を取り出したものでなければ null */
@@ -116,6 +118,8 @@ export function useProjectData(id: string) {
       } else if (e.type === "ja-changed") {
         setJaTicks((t) => ({ ...t, [e.path]: (t[e.path] ?? 0) + 1 }));
         reloadJaPaths();
+      } else if (e.type === "convert-changed") {
+        setConvertTicks((t) => ({ ...t, [e.path]: (t[e.path] ?? 0) + 1 }));
       } else if (e.type === "tours-changed") {
         reloadTours();
       } else if (e.type === "ja-batch-changed") {
@@ -165,6 +169,7 @@ export function useProjectData(id: string) {
     primer,
     jaStates,
     jaTicks,
+    convertTicks,
     live,
     models,
     error,
