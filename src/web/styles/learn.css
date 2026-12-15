@@ -114,17 +114,16 @@
 .syn-group { margin-left: 6px; }
 
 /* 上の帯の使用量（小さいもの） */
-.usage-meter { display: inline-flex; align-items: stretch; gap: 0; flex: none; border: 1px solid var(--line); border-radius: 6px; background: var(--bg2); overflow: hidden; }
-.usage-meter-title { display: flex; align-items: center; padding: 0 10px; border-right: 1px solid var(--line); font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
-/* 枠ごとに 2 段: 上に「5時間 42%」、下にバーとリセットの時刻 */
-.usage-mini { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 8px; row-gap: 2px; padding: 3px 10px; font-size: var(--fs-sm); }
+.usage-meter { display: inline-flex; align-items: center; flex: none; height: 24px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg2); overflow: hidden; font-size: var(--fs-sm); line-height: 1; }
+.usage-meter-title { display: flex; align-items: center; height: 100%; padding: 0 8px; border-right: 1px solid var(--line); font-weight: 600; color: var(--ink); }
+/* 1 行: 5時間 42% ▬▬▭ 18:00（縦に場所を取らない） */
+.usage-mini { display: inline-flex; align-items: center; gap: 5px; height: 100%; padding: 0 8px; white-space: nowrap; }
 .usage-mini + .usage-mini { border-left: 1px solid var(--line); }
-.usage-mini-main { display: inline-flex; align-items: baseline; gap: 6px; }
+.usage-mini-main { display: inline-flex; align-items: center; gap: 5px; }
 .usage-mini-label { color: var(--sub); }
-.usage-mini-pct { font-family: var(--mono); font-weight: 700; font-size: 14px; }
-.usage-mini .usage-bar { grid-row: 2; width: 72px; height: 5px; }
-.usage-mini-reset { grid-row: 2; font-size: 11px; color: var(--sub); white-space: nowrap; }
-.usage-mini-main { grid-column: 1 / -1; }
+.usage-mini-pct { font-family: var(--mono); font-weight: 700; }
+.usage-mini .usage-bar { width: 48px; height: 5px; }
+.usage-mini-reset { font-size: 11px; color: var(--sub); }
 .usage-mini.low .usage-mini-pct { color: var(--green); }
 .usage-mini.mid .usage-mini-pct { color: var(--orange); }
 .usage-mini.mid .usage-fill { background: var(--orange); }
