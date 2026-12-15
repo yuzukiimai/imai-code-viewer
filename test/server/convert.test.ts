@@ -11,7 +11,7 @@ import { call, makeApp, makeFolder, waitFor } from "./helpers.ts";
 
 describe("変換の決まり（共通の関数）", () => {
   test("できる変換と、変換したあとの名前", () => {
-    assert.deepEqual(convertKindsFor("src/a.ts"), ["js", "easy"]);
+    assert.deepEqual(convertKindsFor("src/a.ts"), ["js", "easy", "both"]);
     assert.deepEqual(convertKindsFor("src/a.jsx"), ["easy"]);
     assert.deepEqual(convertKindsFor("src/a.d.ts"), []);
     assert.deepEqual(convertKindsFor("README.md"), []);
@@ -19,6 +19,8 @@ describe("変換の決まり（共通の関数）", () => {
     assert.equal(convertedName("src/A.tsx", "js"), "src/A.jsx");
     assert.equal(convertedName("x.mts", "js"), "x.mjs");
     assert.equal(convertedName("src/a.ts", "easy"), "src/a.ts");
+    assert.equal(convertedName("src/a.ts", "both"), "src/a.js");
+    assert.deepEqual(parseConvertKey(convertKey("both", "src/a.ts")), { kind: "both", path: "src/a.ts" });
     assert.deepEqual(parseConvertKey(convertKey("easy", "src/a b.ts")), { kind: "easy", path: "src/a b.ts" });
     assert.equal(parseConvertKey("overview"), null);
   });
@@ -101,7 +103,11 @@ describe("コードの変換の API", () => {
   const api = (m: string, p: string, b?: unknown) => call(env.app.handler, m, p, b);
 
   before(async () => {
-    folder = makeFolder({ "src/a.ts": "export function add(x: number, y: number) {\n  return x + y;\n}\n", "README.md": "# t\n" });
+    folder = makeFolder({
+      "src/a.ts": "export function add(x: number, y: number) {\n  return x + y;\n}\n",
+      "src/c.ts": "export function twice(n: number): number {\n  return n * 2;\n}\n",
+      "README.md": "# t\n",
+    });
     env = makeApp();
     id = (await api("POST", "/api/projects", { path: folder })).body.project.id;
   });
@@ -158,5 +164,22 @@ describe("コードの変換の API", () => {
     assert.equal((await api("GET", base)).body.rulesChanged, true);
     writeFileSync(join(folder, "src/a.ts"), "export const b = 2;\n");
     assert.equal((await api("GET", base)).body.sourceChanged, true);
+  });
+
+  test("JS＋やさしく: AI なしで JavaScript にしてから、それを Claude に渡す", async () => {
+    const base = `/api/projects/${id}/convert?kind=both&path=src/c.ts`;
+    assert.equal((await api("GET", base)).body.result, null);
+    assert.equal((await api("POST", `/api/projects/${id}/convert`, { kind: "both", path: "README.md" })).status, 400);
+    const r = await api("POST", `/api/projects/${id}/convert`, { kind: "both", path: "src/c.ts" });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const st = await waitFor(async () => {
+      const s = (await api("GET", base)).body;
+      return s.result.status === "done" && s;
+    });
+    assert.equal(st.result.code, "export function twice(n) {\n  return n * 2;\n}\n");
+    // Claude に渡したコードは、もう型を消したもの
+    const sent = readFileSync(env.log, "utf8").trim().split("\n").map((l) => JSON.parse(l).prompt as string).at(-1)!;
+    assert.match(sent, /<<<コード\nexport function twice\(n\) \{/);
+    assert.match(sent, /書き直したあとの名前: src\/c\.js/);
   });
 });

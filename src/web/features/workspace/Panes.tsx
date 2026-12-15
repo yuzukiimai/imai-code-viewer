@@ -7,7 +7,7 @@
 // - 並びはプロジェクトごとにブラウザに覚える（icv.layout.<id>）。スクロールの位置は scroll-memory.ts が覚える
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { CONVERT_LABEL, convertedName, parseConvertKey } from "../../../shared/convert.ts";
+import { CONVERT_LABEL, CONVERT_SHORT, convertedName, parseConvertKey } from "../../../shared/convert.ts";
 import { navigate, sameRouteListeners, type Route } from "../../app/route.ts";
 import { WROTE_EVENT } from "../../api/client.ts";
 import { useStored } from "../../lib/stored.ts";
@@ -203,7 +203,7 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     const { file, map } = routeOfKey(k);
     if (file) return base(file);
     const conv = parseConvertKey(map!);
-    if (conv) return `${conv.kind === "js" ? "JS" : "やさしく"}: ${base(convertedName(conv.path, conv.kind))}`;
+    if (conv) return `${CONVERT_SHORT[conv.kind]}: ${base(convertedName(conv.path, conv.kind))}`;
     if (map!.startsWith("flow:SCREEN ")) return `画面の流れ: ${map!.slice(12)}`;
     if (map!.startsWith("flow:")) return `流れ: ${map!.slice(5)}`;
     const f = ws.featureList?.find((x) => x.id === map);

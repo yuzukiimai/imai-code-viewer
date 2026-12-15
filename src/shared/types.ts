@@ -386,8 +386,8 @@ export type ServerEvent =
 
 // ---- コードの変換（TypeScript → JavaScript・やさしい書き方） ----
 
-/** js: TypeScript を JavaScript に。easy: 難しい書き方を基礎の文法に */
-export type ConvertKind = "js" | "easy";
+/** js: TypeScript を JavaScript に（AI なし）。easy: 難しい書き方を基礎の文法に（Claude）。both: JavaScript にしてから、やさしい書き方に */
+export type ConvertKind = "js" | "easy" | "both";
 
 export type ConvertResult = {
   kind: ConvertKind;

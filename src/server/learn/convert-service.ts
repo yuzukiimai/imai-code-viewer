@@ -1,7 +1,8 @@
 // 1 つのプロジェクトの、コードの変換（TypeScript → JavaScript・やさしい書き方）。
 // - JavaScript にする: AI は使わない（ts-to-js.ts）。速いので保存せず、読むたびに今のファイルから作る
-// - やさしい書き方: ルールの md（convert-rules.ts）を毎回読み、コードと一緒に Claude に渡して書き直させる。
-//   結果はファイルごとに 1 つだけ convert.json に保存する。作ったときの元のファイルとルールのハッシュを持ち、変わったら「古い」と出す
+// - やさしい書き方（easy）: ルールの md（convert-rules.ts）を毎回読み、コードと一緒に Claude に渡して書き直させる。
+//   both は、AI なしで JavaScript にしてから、同じように Claude に頼む（ルールも easy.md）。
+//   結果はファイルと種類ごとに 1 つだけ convert.json に保存する。作ったときの元のファイルとルールのハッシュを持ち、変わったら「古い」と出す
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { convertKindsFor, convertedName, CONVERT_LABEL } from "../../shared/convert.ts";
@@ -74,7 +75,7 @@ export function createConvertService(deps: ConvertDeps) {
     return r.text;
   };
   const check = (kind: ConvertKind, path: string) => {
-    if (!convertKindsFor(path).includes(kind)) throw new HttpError(400, kind === "js" ? "TypeScript のファイルだけ JavaScript にできます" : "JavaScript・TypeScript のファイルだけ変換できます");
+    if (!convertKindsFor(path).includes(kind)) throw new HttpError(400, kind === "easy" ? "JavaScript・TypeScript のファイルだけ変換できます" : "TypeScript のファイルだけ JavaScript にできます");
   };
 
   /** JavaScript にしたもの（AI を使わないので、その場で作る） */
@@ -103,20 +104,32 @@ export function createConvertService(deps: ConvertDeps) {
       return {
         result,
         sourceChanged: hash(text) !== result.sourceHash,
-        rulesChanged: hash(readRules(deps.config.rulesDir, kind).text) !== result.rulesHash,
+        rulesChanged: hash(readRules(deps.config.rulesDir, "easy").text) !== result.rulesHash,
       };
     },
-    /** Claude に書き直させる（やさしい書き方だけ。JavaScript にするのは state で作る） */
-    start(kind: ConvertKind, path: string, model: string): ConvertResult {
+    /** Claude に書き直させる（やさしい書き方・JS＋やさしく。JavaScript にするだけなら state で作る） */
+    async start(kind: ConvertKind, path: string, model: string): Promise<ConvertResult> {
       check(kind, path);
-      if (kind !== "easy") throw new HttpError(400, "JavaScript にするのは AI を使わないので、作る手順は要りません");
+      if (kind === "js") throw new HttpError(400, "JavaScript にするのは AI を使わないので、作る手順は要りません");
       const key = keyOf(kind, path);
       if (store[key]?.status === "pending") return store[key]!;
       const text = readText(path);
       if (!text.trim()) throw new HttpError(400, "空のファイルです");
       const lines = text.split("\n").length;
       if (lines > CONVERT_MAX_LINES) throw new HttpError(400, `長すぎるファイルです（${lines} 行。${CONVERT_MAX_LINES} 行まで）`);
-      const rules = readRules(deps.config.rulesDir, kind).text;
+      const rules = readRules(deps.config.rulesDir, "easy").text;
+      // both: まず AI なしで JavaScript にして、それを Claude に渡す
+      let input = text;
+      if (kind === "both") {
+        try {
+          input = (await tsToJs(path, text)).code;
+        } catch (e) {
+          throw new HttpError(400, `JavaScript にできませんでした: ${(e as Error).message}`);
+        }
+        // JavaScript にしている間に、同じものを作り始めていたら、そちらを返す
+        const now = (): ConvertResult | undefined => store[key];
+        if (now()?.status === "pending") return now()!;
+      }
       const prev = store[key];
       const r: ConvertResult = {
         kind,
@@ -132,8 +145,8 @@ export function createConvertService(deps: ConvertDeps) {
       store[key] = r;
       save(path);
       const to = convertedName(path, kind);
-      const prompt = `次のファイルのコードを、下の「変換の決まり」に従って「${CONVERT_LABEL[kind]}」に書き直してください。
-ファイル: ${path}${to !== path ? `（書き直したあとの名前: ${to}）` : ""}
+      const prompt = `次のファイルのコードを、下の「変換の決まり」に従って「${CONVERT_LABEL.easy}」に書き直してください。
+ファイル: ${path}${to !== path ? `（${kind === "both" ? "型を消して JavaScript にしたもの。書き直したあとの名前" : "書き直したあとの名前"}: ${to}）` : ""}
 
 # 変換の決まり
 
@@ -142,7 +155,7 @@ ${rules}
 # 元のコード
 
 ${CODE_START}
-${text}
+${input}
 ${CODE_END}
 
 # 出力の形

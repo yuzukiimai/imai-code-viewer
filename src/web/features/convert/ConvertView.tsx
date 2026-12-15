@@ -57,7 +57,7 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
         setSt(s);
         setErr("");
         // まだ作っていなければ、開いたときに作り始める（このタブを開いた = 作ってほしい）
-        if (kind === "easy" && !s.result && !started.current) {
+        if (kind !== "js" && !s.result && !started.current) {
           started.current = true;
           start();
         }
@@ -126,7 +126,7 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
 
   const pending = r?.status === "pending";
   /** Claude に頼む変換か（JavaScript にするのは AI を使わない） */
-  const ai = kind === "easy";
+  const ai = kind !== "js";
   return (
     <div class="code convert-view" data-path={path}>
       <div class="code-head">
@@ -161,7 +161,7 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
         </button>
       </div>
 
-      {ai && editing && <RulesEditor kind={kind} onClose={() => setEditing(false)} />}
+      {ai && editing && <RulesEditor kind="easy" onClose={() => setEditing(false)} />}
 
       {err && <p class="convert-msg error">{err}</p>}
       {pending && <p class="convert-msg">Claude が書き直しています（長いファイルは数分かかります）。{r?.code ? "前の結果を出しています。" : ""}</p>}

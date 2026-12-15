@@ -278,7 +278,7 @@ export function registerRoutes(r: Router, ws: Workspace, registry: Registry, rul
   r.get("/api/projects/:id/convert", ({ params, query }) => ws.get(params.id!).convert.state(kindOf(query.get("kind")), query.get("path") ?? ""));
   r.post("/api/projects/:id/convert", async ({ params, req }) => {
     const body = await readJsonBody<{ kind?: string; path?: string; model?: string }>(req);
-    return { result: ws.get(params.id!).convert.start(kindOf(body.kind), String(body.path ?? ""), modelOf(body.model)) };
+    return { result: await ws.get(params.id!).convert.start(kindOf(body.kind), String(body.path ?? ""), modelOf(body.model)) };
   });
   r.get("/api/convert-rules/:kind", ({ params }) => readRules(rulesDir, ruleKindOf(params.kind)));
   r.post("/api/convert-rules/:kind", async ({ params, req }) => {

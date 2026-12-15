@@ -11,7 +11,7 @@ export type RuleKind = Extract<ConvertKind, "easy">;
 const FILE_NAME: Record<RuleKind, string> = { easy: "easy.md" };
 const MAX_BYTES = 50_000;
 
-export const isConvertKind = (v: unknown): v is ConvertKind => v === "js" || v === "easy";
+export const isConvertKind = (v: unknown): v is ConvertKind => v === "js" || v === "easy" || v === "both";
 export const isRuleKind = (v: unknown): v is RuleKind => v === "easy";
 
 const rulesFile = (rulesDir: string, kind: RuleKind) => join(rulesDir, FILE_NAME[kind]);
