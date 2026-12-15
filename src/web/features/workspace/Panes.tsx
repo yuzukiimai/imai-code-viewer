@@ -186,12 +186,27 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     return () => removeEventListener("keydown", onKey);
   }, []);
 
+  // タブのドラッグの終わり。落とす場所の層（.pane-drop）が残ると、ペインを覆って何も押せなくなるので、何重にも消す:
+  // - dragend・drop（いちばん先の capture で受ける。落とした所で止められても届くように。drop は処理の後に消す）
+  // - 落とした所の処理の中でも消す（dropOn・dropSplit。タブが別のペインへ移ると、元のタブからの dragend は画面に届かない）
+  // - ドラッグの間はマウスの動きが来ないので、マウスが動いたら、もう終わっている。Esc でも消す
   useEffect(() => {
     const end = () => (dragging = null, setDrag(false));
-    addEventListener("dragend", end);
-    addEventListener("drop", end);
-    return () => (removeEventListener("dragend", end), removeEventListener("drop", end));
+    // drop は、落とした所の処理（dropOn・dropSplit）が dragging を使い終わってから消す
+    const dropped = () => setTimeout(end, 0);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && end();
+    addEventListener("dragend", end, true);
+    addEventListener("drop", dropped, true);
+    addEventListener("keydown", key);
+    return () => (removeEventListener("dragend", end, true), removeEventListener("drop", dropped, true), removeEventListener("keydown", key));
   }, []);
+  useEffect(() => {
+    if (!drag) return;
+    const end = () => (dragging = null, setDrag(false));
+    addEventListener("mousemove", end);
+    addEventListener("pointerdown", end);
+    return () => (removeEventListener("mousemove", end), removeEventListener("pointerdown", end));
+  }, [drag]);
 
   const l = stored;
   const multi = allPanes(l).length > 1;
@@ -223,6 +238,8 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     e.preventDefault();
     e.stopPropagation();
     const d = dragging;
+    dragging = null;
+    setDrag(false);
     update((x) => (paneOf(x, d.pane)?.tabs.includes(d.key) ? moveTab(x, d.pane, d.key, pane, index) : x), true);
   };
   /** ペインの右端・下端に落としたら、分けて開く */
@@ -231,6 +248,8 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     e.preventDefault();
     e.stopPropagation();
     const d = dragging;
+    dragging = null;
+    setDrag(false);
     const from = paneOf(ref.current, d.pane);
     if (d.pane === pane && from?.tabs.length === 1) return;
     update((x) => {
@@ -278,7 +297,8 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
                 onDragStart={(e) => {
                   dragging = { pane: p.id, key: k };
                   e.dataTransfer?.setData("text/plain", title(k));
-                  requestAnimationFrame(() => setDrag(true));
+                  // 出すのは次のコマ（今出すと、ドラッグの絵に層が写る）。その前に終わっていたら出さない
+                  requestAnimationFrame(() => dragging && setDrag(true));
                 }}
                 onDragOver={(e) => dragging && e.preventDefault()}
                 onDrop={dropOn(p.id, i)}
