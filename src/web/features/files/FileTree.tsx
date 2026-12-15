@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { REVEAL_DIR_EVENT } from "../../lib/handoff.ts";
 import { MOD } from "../../lib/platform.ts";
 import { useStored } from "../../lib/stored.ts";
+import { api } from "../../api/client.ts";
 import { useWorkspace } from "../workspace/context.ts";
 import { FileIcon } from "./FileIcon.tsx";
 import { FeatureMenu, ReadOrder } from "../feature-scope/FeatureMenu.tsx";
@@ -57,7 +58,22 @@ function countDirs(files: string[], reads: Record<string, string>, ja: Record<st
   return m;
 }
 
-/** ファイルの行の右の印（訳・読んだ・変わった）。質問・メモの数は出さない（利用者が決めた） */
+/** 行の右端の「読んだ」のチェックボックス。チェックするとファイル名に取り消し線（コードの見出しの「読んだ」と同じ記録） */
+function ReadCheck({ path }: { path: string }) {
+  const ws = useWorkspace();
+  const on = !!ws.reads[path];
+  return (
+    <input
+      type="checkbox"
+      class="read-check"
+      checked={on}
+      title={on ? "読んだ印を外す" : "読んだ印を付ける（ファイル名に取り消し線）"}
+      onChange={(e) => api.setRead(ws.id, path, e.currentTarget.checked).catch((err) => ws.nav.say(`読んだ印を変えられませんでした: ${err.message}`))}
+    />
+  );
+}
+
+/** ファイルの行の右の印（訳・変わった）。読んだかどうかはチェックボックス、質問・メモの数は出さない（利用者が決めた） */
 function FileMarks({ path }: { path: string }) {
   const ws = useWorkspace();
   const ch = ws.changedFiles.get(path);
@@ -67,11 +83,6 @@ function FileMarks({ path }: { path: string }) {
       {ja && (
         <span class={`ja-mark ${ja}`} title={JA_MARK[ja][1]}>
           {JA_MARK[ja][0]}
-        </span>
-      )}
-      {ws.reads[path] && (
-        <span class="read-mark" title="読んだ">
-          ✓
         </span>
       )}
       {ch && (
@@ -86,18 +97,21 @@ function FileMarks({ path }: { path: string }) {
 function FileRow({ node, depth, s }: { node: TreeNode; depth: number; s: Shared }) {
   const ws = useWorkspace();
   return (
-    <button
-      class={`tree-row ${s.current === node.path ? "current" : ""} ${ws.reads[node.path] ? "read" : ""}`}
-      style={{ "--depth": depth }}
-      onClick={() => (s.current === node.path ? dispatchEvent(new CustomEvent(PIN_EVENT, { detail: node.path })) : ws.openFile(node.path))}
-      onDblClick={() => dispatchEvent(new CustomEvent(PIN_EVENT, { detail: node.path }))}
-      title={[node.path, ws.layout.fileRule(node.path)].filter(Boolean).join("\n")}
-    >
-      <span class="chev" />
-      <FileIcon path={node.path} />
-      <span class="name">{node.name}</span>
-      <FileMarks path={node.path} />
-    </button>
+    <div class={`tree-file ${s.current === node.path ? "current" : ""}`}>
+      <button
+        class={`tree-row ${s.current === node.path ? "current" : ""} ${ws.reads[node.path] ? "read" : ""}`}
+        style={{ "--depth": depth }}
+        onClick={() => (s.current === node.path ? dispatchEvent(new CustomEvent(PIN_EVENT, { detail: node.path })) : ws.openFile(node.path))}
+        onDblClick={() => dispatchEvent(new CustomEvent(PIN_EVENT, { detail: node.path }))}
+        title={[node.path, ws.layout.fileRule(node.path)].filter(Boolean).join("\n")}
+      >
+        <span class="chev" />
+        <FileIcon path={node.path} />
+        <span class="name">{node.name}</span>
+        <FileMarks path={node.path} />
+      </button>
+      <ReadCheck path={node.path} />
+    </div>
   );
 }
 
@@ -306,26 +320,28 @@ export function FileTree({ current }: { current: string | null }) {
               const p = h.path;
               const cut = p.lastIndexOf("/") + 1;
               return (
-                <button
-                  key={p}
-                  class={`tree-row ${current === p ? "current" : ""} ${kb === i ? "kb" : ""} ${ws.reads[p] ? "read" : ""}`}
-                  style={{ "--depth": 0 }}
-                  onMouseEnter={() => setKb(i)}
-                  onClick={() => ws.openFile(p)}
-                  title={p}
-                >
-                  <FileIcon path={p} />
-                  <span class="name">
-                    <Highlighted text={p.slice(cut)} positions={h.positions.filter((x) => x >= cut).map((x) => x - cut)} />
-                    {cut > 0 && (
-                      <small class="sub">
-                        {" "}
-                        <Highlighted text={p.slice(0, cut - 1)} positions={h.positions.filter((x) => x < cut - 1)} />
-                      </small>
-                    )}
-                  </span>
-                  <FileMarks path={p} />
-                </button>
+                <div key={p} class={`tree-file ${current === p ? "current" : ""}`}>
+                  <button
+                    class={`tree-row ${current === p ? "current" : ""} ${kb === i ? "kb" : ""} ${ws.reads[p] ? "read" : ""}`}
+                    style={{ "--depth": 0 }}
+                    onMouseEnter={() => setKb(i)}
+                    onClick={() => ws.openFile(p)}
+                    title={p}
+                  >
+                    <FileIcon path={p} />
+                    <span class="name">
+                      <Highlighted text={p.slice(cut)} positions={h.positions.filter((x) => x >= cut).map((x) => x - cut)} />
+                      {cut > 0 && (
+                        <small class="sub">
+                          {" "}
+                          <Highlighted text={p.slice(0, cut - 1)} positions={h.positions.filter((x) => x < cut - 1)} />
+                        </small>
+                      )}
+                    </span>
+                    <FileMarks path={p} />
+                  </button>
+                  <ReadCheck path={p} />
+                </div>
               );
             })}
             {!found.files.length && <p class="empty">ファイルは見つかりません</p>}

@@ -96,7 +96,6 @@ body.resizing-y { cursor: row-resize; user-select: none; }
 .tree-row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .tree-row .chev { flex: none; width: 10px; color: var(--sub); text-align: center; transition: transform .12s; }
 .tree-row[aria-expanded="true"] .chev { transform: rotate(90deg); }
-.tree-row .read-mark { color: var(--green); font-size: var(--fs-sm); }
 .tree-row .read-count { color: var(--sub); font-size: var(--fs-sm); }
 .tree-row .read-count.done { color: var(--green); }
 
@@ -130,6 +129,14 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 .tree-tools { display: flex; align-items: center; gap: 8px; padding: 0 10px 4px; font-size: var(--fs-sm); flex-wrap: wrap; }
 .tree-only-changed { display: inline-flex; align-items: center; gap: 3px; color: var(--sub); cursor: pointer; }
 .tree-row.read:not(.current) .name { opacity: .55; }
+/* ファイルの行: ボタン（開く）と、右端の「読んだ」のチェックボックス。背景は入れ物に付ける */
+.tree-file { display: flex; align-items: center; }
+.tree-file > .tree-row { flex: 1; min-width: 0; }
+.tree-file:hover { background: var(--bg); }
+.tree-file.current { background: var(--line); }
+.tree-file > .tree-row:hover, .tree-file > .tree-row.current { background: none; }
+.read-check { flex: none; margin: 0 10px 0 4px; cursor: pointer; accent-color: var(--green); }
+.tree-row.read .name { text-decoration: line-through; }
 .tree-row .ja-count { color: var(--cyan); font-size: var(--fs-sm); }
 .tree-row .ja-mark.stale { color: var(--orange); }
 .tree-row .ja-mark.pending { color: var(--sub); }
