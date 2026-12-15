@@ -64,6 +64,16 @@ for (const git of [true, false]) {
       assert.equal(pdf.headers?.["content-type"], "application/pdf");
       // ブラウザの PDF ビューアで出せるよう sandbox は付けず、ほかのサイトには埋め込ませない
       assert.equal(pdf.headers?.["content-security-policy"], "default-src 'none'; frame-ancestors 'self'");
+      assert.equal(pdf.headers?.["accept-ranges"], "bytes");
+      // 範囲を決めて読める（pdf.js は大きい PDF を少しずつ読む）
+      const part = await call(env.app.handler, "GET", `/api/projects/${id}/raw?path=docs/spec.pdf`, undefined, { range: "bytes=0-3" });
+      assert.equal(part.status, 206);
+      assert.equal(part.body, "%PDF");
+      assert.equal(part.headers?.["content-range"], "bytes 0-3/15");
+      const tail = await call(env.app.handler, "GET", `/api/projects/${id}/raw?path=docs/spec.pdf`, undefined, { range: "bytes=-6" });
+      assert.equal(tail.body, "%test\n");
+      const bad = await call(env.app.handler, "GET", `/api/projects/${id}/raw?path=docs/spec.pdf`, undefined, { range: "bytes=99-" });
+      assert.equal(bad.status, 416);
     });
 
     test("全文検索", async () => {

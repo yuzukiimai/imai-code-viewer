@@ -6,7 +6,7 @@ import type { Profile } from "../../src/server/projects/profile.ts";
 
 const service = (m: Record<string, string>, profile: Profile = {}) =>
   createCodeService({
-    files: { list: () => Object.keys(m), has: (p) => p in m, read: (p) => (p in m ? { text: m[p]! } : { error: "ない", status: 404 }), readBytes: () => ({ error: "ない", status: 404 }) },
+    files: { list: () => Object.keys(m), has: (p) => p in m, read: (p) => (p in m ? { text: m[p]! } : { error: "ない", status: 404 }), readBytes: () => ({ error: "ない", status: 404 }), locate: () => ({ error: "ない", status: 404 }) },
     profile: () => profile,
   });
 

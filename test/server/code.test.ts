@@ -10,7 +10,7 @@ const files = (m: Record<string, string>) => ({
   list: () => Object.keys(m),
   has: (p: string) => p in m,
   read: (p: string) => (p in m ? { text: m[p]! } : { error: "ない", status: 404 }),
-  readBytes: () => ({ error: "ない", status: 404 }),
+  readBytes: () => ({ error: "ない", status: 404 }), locate: () => ({ error: "ない", status: 404 }),
 });
 
 test("tsconfig はコメントと最後のカンマを許して読む", () => {

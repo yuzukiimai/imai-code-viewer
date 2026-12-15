@@ -12,6 +12,7 @@ import type { Registry } from "../projects/registry.ts";
 import { searchText } from "../search/text-search.ts";
 import { relatedDocs } from "../files/related-docs.ts";
 import { blameLine } from "../git/blame.ts";
+import { createReadStream } from "node:fs";
 
 const IMAGE_TYPES: Record<string, string> = {
   png: "image/png",
@@ -21,8 +22,25 @@ const IMAGE_TYPES: Record<string, string> = {
   webp: "image/webp",
   svg: "image/svg+xml",
 };
-/** PDF の大きさの上限（コードのファイルより大きいことが多いので、別に決める） */
-const PDF_MAX_BYTES = 50 * 1024 * 1024;
+/**
+ * 範囲の指定（Range: bytes=start-end）を読む。無い・読めないときは null（全体を送る）。
+ * 合わない範囲（ファイルの外）は "bad"
+ */
+function parseRange(h: string | undefined, size: number): { start: number; end: number } | null | "bad" {
+  const m = h?.match(/^bytes=(\d*)-(\d*)$/);
+  if (!m || (!m[1] && !m[2])) return null;
+  let start: number;
+  let end: number;
+  if (!m[1]) {
+    // bytes=-500: 最後の 500 バイト
+    start = Math.max(0, size - Number(m[2]));
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  }
+  return start > end || start >= size ? "bad" : { start, end };
+}
 
 export function registerRoutes(r: Router, ws: Workspace, registry: Registry, rulesDir: string, dataHome: string) {
   // ---- プロジェクト（見るフォルダ） ----
@@ -145,23 +163,57 @@ export function registerRoutes(r: Router, ws: Workspace, registry: Registry, rul
     return blameLine(p.info.root, path, Math.max(1, Number(query.get("line")) || 1));
   });
   // 画像と PDF だけを、そのまま返す（画像を開いたとき・Markdown のプレビューの画像・PDF を開いたとき）
-  r.get("/api/projects/:id/raw", ({ params, query, res }) => {
+  r.get("/api/projects/:id/raw", ({ params, query, req, res }) => {
     const path = query.get("path") ?? "";
     const ext = path.split(".").at(-1)?.toLowerCase() ?? "";
     const pdf = ext === "pdf";
     const type = pdf ? "application/pdf" : IMAGE_TYPES[ext];
     if (!type) throw new HttpError(415, "画像と PDF のファイルだけを返します");
-    const r = ws.get(params.id!).files.readBytes(path, pdf ? PDF_MAX_BYTES : undefined);
+    if (pdf) {
+      // PDF は大きさの上限なし。全部を一度に読まず、少しずつ送る。範囲の指定にも答える
+      // （pdf.js は、要るページの分だけを範囲で読みに来る。大きい PDF でも、開くのが速く、メモリーも食わない）
+      const at = ws.get(params.id!).files.locate(path);
+      if ("error" in at) throw new HttpError(at.status, at.error);
+      const range = parseRange(req.headers.range, at.size);
+      const name = encodeURIComponent(path.split("/").at(-1) ?? "file.pdf");
+      const common = {
+        "content-type": type,
+        "accept-ranges": "bytes",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        // ブラウザの PDF ビューアでも出せるよう sandbox は付けず、ほかのサイトには埋め込ませない
+        "content-security-policy": "default-src 'none'; frame-ancestors 'self'",
+        "content-disposition": `inline; filename*=UTF-8''${name}`,
+      };
+      if (range === "bad") {
+        res.writeHead(416, { ...common, "content-range": `bytes */${at.size}` });
+        res.end();
+        return undefined;
+      }
+      const { start, end } = range ?? { start: 0, end: at.size - 1 };
+      res.writeHead(range ? 206 : 200, {
+        ...common,
+        "content-length": String(Math.max(0, end - start + 1)),
+        ...(range ? { "content-range": `bytes ${start}-${end}/${at.size}` } : {}),
+      });
+      if (at.size === 0) {
+        res.end();
+        return undefined;
+      }
+      const stream = createReadStream(at.abs, { start, end });
+      stream.on("error", () => res.destroy());
+      res.on("close", () => stream.destroy());
+      stream.pipe(res);
+      return undefined;
+    }
+    const r = ws.get(params.id!).files.readBytes(path);
     if ("error" in r) throw new HttpError(r.status, r.error);
     res.writeHead(200, {
       "content-type": type,
       "cache-control": "no-store",
       "x-content-type-options": "nosniff",
-      // SVG の中のスクリプトを、このサイトの権限で動かさない（直接開かれたときのため）。
-      // PDF は、ブラウザの PDF ビューアで見せる。sandbox を付けると Chrome は PDF を出さないので、付けない
-      // （PDF の中のスクリプトは、ブラウザの PDF ビューアの中でしか動かず、このサイトの権限は持たない）
-      "content-security-policy": pdf ? "default-src 'none'; frame-ancestors 'self'" : "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-      ...(pdf ? { "content-disposition": `inline; filename*=UTF-8''${encodeURIComponent(path.split("/").at(-1) ?? "file.pdf")}` } : {}),
+      // SVG の中のスクリプトを、このサイトの権限で動かさない（直接開かれたときのため）
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
     });
     res.end(r.bytes);
     return undefined;

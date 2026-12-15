@@ -118,7 +118,7 @@ test("機能: 画面は呼ぶ URL のファイルと service から、その先�
     "api/schema.ts": 'export const users = pgTable("users", {\n  id: uuid("id").primaryKey(),\n});\n',
   };
   const code = createCodeService({
-    files: { list: () => Object.keys(m), has: (p) => p in m, read: (p) => (p in m ? { text: m[p]! } : { error: "ない", status: 404 }), readBytes: () => ({ error: "ない", status: 404 }) },
+    files: { list: () => Object.keys(m), has: (p) => p in m, read: (p) => (p in m ? { text: m[p]! } : { error: "ない", status: 404 }), readBytes: () => ({ error: "ない", status: 404 }), locate: () => ({ error: "ない", status: 404 }) },
     profile: () => ({}),
   });
   const fs = code.features();
@@ -137,7 +137,7 @@ test("機能: テーブルは、定義のファイルからはたどらない（
     "api/posts-repo.ts": 'import { posts } from "./schema.ts";\nexport const listPosts = () => posts;\n',
   };
   const code = createCodeService({
-    files: { list: () => Object.keys(m), has: (p) => p in m, read: (p) => (p in m ? { text: m[p]! } : { error: "ない", status: 404 }), readBytes: () => ({ error: "ない", status: 404 }) },
+    files: { list: () => Object.keys(m), has: (p) => p in m, read: (p) => (p in m ? { text: m[p]! } : { error: "ない", status: 404 }), readBytes: () => ({ error: "ない", status: 404 }), locate: () => ({ error: "ない", status: 404 }) },
     profile: () => ({}),
   });
   const table = code.features().find((x) => x.id === "table:users")!;
