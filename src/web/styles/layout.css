@@ -63,7 +63,9 @@ body.resizing { cursor: col-resize; user-select: none; }
 .ptab[aria-selected="true"] { background: var(--bg); color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); }
 .pane:not(.focused) .ptab[aria-selected="true"] { box-shadow: inset 0 -2px 0 var(--line); }
 .ptab.preview .ptab-name { font-style: italic; }
-.ptab-name { overflow: hidden; text-overflow: ellipsis; }
+/* 名前が長いときは、名前だけを … で縮める（アイコンと × は縮めず、× はタブの右端に置く） */
+.ptab-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ptab > .ficon, .ptab > svg, .ptab-x { flex: none; }
 .ptab-x { border: 0; background: none; padding: 0 4px; color: var(--sub); font-size: 16px; line-height: 1.2; border-radius: 3px; visibility: hidden; }
 .ptab:hover .ptab-x, .ptab[aria-selected="true"] .ptab-x { visibility: visible; }
 .ptab-x:hover { background: var(--line); color: var(--ink); }
