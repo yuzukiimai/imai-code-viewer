@@ -22,20 +22,20 @@ pnpm build
 
 ## 使い方
 
-どこからでも `icv` で起動できるよう、シェルの設定（`~/.zshrc` など）に次を足しておくと便利です。
+アプリのフォルダで起動します。
 
 ```sh
-alias icv="node ~/imai-code-viewer/bin/icv.mjs"
+pnpm start                          # フォルダを選ぶ画面から始める
+pnpm start ~/work/some-repo         # そのフォルダを開いて始める（絶対パスで書く）
+pnpm start --port 5000              # ポートを変える（既定は 47317）
+pnpm start --no-open                # ブラウザを自動で開かない
 ```
+
+どこからでも起動したいときは、シェルの設定（`~/.zshrc` など）に alias を足すと便利です。こうすると `icv .` で今いるフォルダを開けます。
 
 ```sh
-icv                    # フォルダを選ぶ画面から始める
-icv ~/work/some-repo   # そのフォルダを開いて始める
-icv --port 5000        # ポートを変える（既定は 47317）
-icv --no-open          # ブラウザを自動で開かない
+alias icv="node ~/imai-code-viewer/src/server/main.ts"
 ```
-
-alias を作っていなければ、`pnpm start` や `pnpm start ~/work/some-repo` でも起動できます。
 
 起動し直したときは、前から開いている画面がつなぎ直してくるので、ブラウザの新しいタブは開きません（2.5 秒待って、つながりが来なかったときだけ開きます）。
 

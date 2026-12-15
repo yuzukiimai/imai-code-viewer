@@ -1,5 +1,5 @@
 // サーバーの起動。
-//   icv [フォルダ] [--port 47317] [--no-open] [--dev]
+//   pnpm start [フォルダ] [--port 47317] [--no-open] [--dev]（node src/server/main.ts と同じ）
 // フォルダを渡すと、そのフォルダを開いた状態でブラウザを開く。渡さなければフォルダを選ぶ画面から始まる。
 // 起動し直したときは、前から開いている画面がつなぎ直してくるので、少し待ってつながりが来なければだけブラウザを開く。
 import { spawn } from "node:child_process";
