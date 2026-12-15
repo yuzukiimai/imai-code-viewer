@@ -84,7 +84,7 @@ export function createConvertService(deps: ConvertDeps) {
       return {
         result,
         sourceChanged: hash(text) !== result.sourceHash,
-        rulesChanged: hash(readRules(deps.config.dataHome, kind).text) !== result.rulesHash,
+        rulesChanged: hash(readRules(deps.config.rulesDir, kind).text) !== result.rulesHash,
       };
     },
     start(kind: ConvertKind, path: string, model: string): ConvertResult {
@@ -95,7 +95,7 @@ export function createConvertService(deps: ConvertDeps) {
       if (!text.trim()) throw new HttpError(400, "空のファイルです");
       const lines = text.split("\n").length;
       if (lines > CONVERT_MAX_LINES) throw new HttpError(400, `長すぎるファイルです（${lines} 行。${CONVERT_MAX_LINES} 行まで）`);
-      const rules = readRules(deps.config.dataHome, kind).text;
+      const rules = readRules(deps.config.rulesDir, kind).text;
       const prev = store[key];
       const r: ConvertResult = {
         kind,

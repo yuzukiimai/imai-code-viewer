@@ -1,6 +1,7 @@
 // サーバー全体の設定。環境変数で替えられるものはここに集める。
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { ModelOption } from "../shared/types.ts";
 
 /**
@@ -26,6 +27,8 @@ export type Config = {
   ghCommand: string;
   glabCommand: string;
   maxFileBytes: number;
+  /** コードの変換のルール（md）の置き場所。既定はアプリのフォルダの rules/（git で管理する） */
+  rulesDir: string;
 };
 
 export function loadConfig(overrides: Partial<Config> = {}): Config {
@@ -41,6 +44,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     ghCommand: env.ICV_GH ?? "gh",
     glabCommand: env.ICV_GLAB ?? "glab",
     maxFileBytes: 1024 * 1024,
+    rulesDir: resolve(env.ICV_RULES ?? fileURLToPath(new URL("../../rules", import.meta.url))),
     ...overrides,
   };
 }

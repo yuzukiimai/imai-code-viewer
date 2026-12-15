@@ -418,8 +418,6 @@ export type ConvertRules = {
   text: string;
   /** ルールの md の場所（エディタで直すため） */
   file: string;
-  /** はじめの中身のままか */
-  isDefault: boolean;
 };
 
 // ---- コードの移動（定義へ移動・参照・ホバー・名前で探す） ----

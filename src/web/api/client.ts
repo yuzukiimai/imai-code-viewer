@@ -140,7 +140,6 @@ export const api = {
     request<{ result: ConvertResult }>("POST", `/api/projects/${q(id)}/convert`, { kind, path, model }).then((r) => r.result),
   convertRules: (kind: ConvertKind) => request<ConvertRules>("GET", `/api/convert-rules/${kind}`),
   saveConvertRules: (kind: ConvertKind, text: string) => request<ConvertRules>("POST", `/api/convert-rules/${kind}`, { text }),
-  resetConvertRules: (kind: ConvertKind) => request<ConvertRules>("DELETE", `/api/convert-rules/${kind}`),
 
   tours: (id: string) => request<{ tours: Tour[] }>("GET", `/api/projects/${q(id)}/tours`).then((r) => r.tours),
   /** ツアーのテーマの例（profile.json の tourIdeas） */

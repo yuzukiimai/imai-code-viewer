@@ -1,6 +1,6 @@
 // コードの変換（TypeScript → JavaScript・やさしい書き方）と、ルールの md のテスト。偽の claude を使う。
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { convertedName, convertKindsFor, parseConvertKey, convertKey } from "../../src/shared/convert.ts";
@@ -48,17 +48,14 @@ describe("コードの変換の API", () => {
     rmSync(folder, { recursive: true, force: true });
   });
 
-  test("ルール: 初めて読むと、はじめの中身を保存データの場所に写す。直す・戻す", async () => {
+  test("ルール: 設定の rulesDir の md を読む・直す", async () => {
     const r = await api("GET", "/api/convert-rules/js");
     assert.equal(r.status, 200);
-    assert.equal(r.body.isDefault, true);
     assert.equal(r.body.file, join(env.dataHome, "rules", "to-js.md"));
-    assert.ok(existsSync(r.body.file));
+    assert.match(r.body.text, /^# TypeScript を JavaScript にするときの決まり/);
     assert.equal((await api("POST", "/api/convert-rules/js", { text: " " })).status, 400);
-    const saved = await api("POST", "/api/convert-rules/js", { text: "# 自分のルール\n- 型を消す\n" });
-    assert.equal(saved.body.isDefault, false);
+    await api("POST", "/api/convert-rules/js", { text: "# 自分のルール\n- 型を消す\n" });
     assert.equal(readFileSync(r.body.file, "utf8"), "# 自分のルール\n- 型を消す\n");
-    assert.equal((await api("DELETE", "/api/convert-rules/js")).body.isDefault, true);
     assert.equal((await api("GET", "/api/convert-rules/nai")).status, 400);
   });
 

@@ -1,6 +1,6 @@
 // サーバーのテストの道具。待ち受けずに handler を直接呼ぶ。
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -34,7 +34,10 @@ export function makeApp() {
   const dataHome = mkdtempSync(join(tmpdir(), "icv-home-"));
   const log = join(dataHome, "fake-claude.log");
   process.env.ICV_FAKE_LOG = log;
-  const config = loadConfig({ dataHome, port: PORT, claudeCommand: FAKE_CLAUDE, ghCommand: FAKE_HOST, glabCommand: FAKE_HOST });
+  // 変換のルールは、本物（アプリの rules/）を書き換えないよう、使い捨ての写しを使う
+  const rulesDir = join(dataHome, "rules");
+  cpSync(fileURLToPath(new URL("../../rules", import.meta.url)), rulesDir, { recursive: true });
+  const config = loadConfig({ dataHome, port: PORT, claudeCommand: FAKE_CLAUDE, ghCommand: FAKE_HOST, glabCommand: FAKE_HOST, rulesDir });
   const app = createApp(config);
   return {
     app,

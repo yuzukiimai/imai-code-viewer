@@ -1,5 +1,5 @@
 // コードの変換（TypeScript → JavaScript・やさしい書き方）の結果のタブ（map=conv:js:<path>）。
-// 結果が無ければ開いたときに作り始める。ルールの md はこの画面からも直せる（保存データの場所の rules/ にあり、エディタで直してもよい）。
+// 結果が無ければ開いたときに作り始める。ルールの md はこの画面からも直せる（アプリのフォルダの rules/ にあり、エディタで直してもよい）。
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { CONVERT_LABEL, convertedName } from "../../../shared/convert.ts";
 import type { ConvertKind, ConvertRules, ConvertState } from "../../../shared/types.ts";
@@ -140,26 +140,16 @@ function RulesEditor({ kind, onClose }: { kind: ConvertKind; onClose: () => void
       .saveConvertRules(kind, text)
       .then((r) => (load(r), setMsg("保存しました。次の変換から効きます")))
       .catch((e) => setMsg(e.message));
-  const reset = () => {
-    if (!confirm("ルールを、はじめの中身に戻しますか？（今の中身は消えます）")) return;
-    api
-      .resetConvertRules(kind)
-      .then((r) => (load(r), setMsg("はじめの中身に戻しました")))
-      .catch((e) => setMsg(e.message));
-  };
   const dirty = rules !== null && text !== rules.text;
   return (
     <div class="convert-rules">
       <p class="sub">
-        「{CONVERT_LABEL[kind]}」のルール。ファイルは <code>{rules?.file ?? "…"}</code> にあり、エディタで直しても同じです（変換のたびに読み直します）。
+        「{CONVERT_LABEL[kind]}」のルール。ファイルは <code>{rules?.file ?? "…"}</code> にあり、エディタで直しても同じです（変換のたびに読み直します。git で管理しているので、前の中身に戻すときは git で）。
       </p>
       <textarea value={text} onInput={(e) => setText(e.currentTarget.value)} spellcheck={false} rows={18} />
       <div class="convert-rules-bar">
         <button disabled={!dirty} onClick={save}>
           保存
-        </button>
-        <button disabled={!rules || rules.isDefault} onClick={reset}>
-          はじめの中身に戻す
         </button>
         <button onClick={onClose}>閉じる</button>
         <span class="sub">{dirty ? "保存していない変更があります" : msg}</span>

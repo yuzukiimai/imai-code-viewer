@@ -18,7 +18,7 @@ export function createApp(config: Config) {
   const registry = createRegistry(config.dataHome);
   const workspace = createWorkspace(config, registry);
   const router = createRouter();
-  registerRoutes(router, workspace, registry, config.dataHome);
+  registerRoutes(router, workspace, registry, config.rulesDir);
   registerChangeRoutes(router, workspace, createCheckoutService({ config, registry, workspace }));
   const guard = createRequestGuard({
     port: config.port,

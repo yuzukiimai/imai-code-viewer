@@ -3,7 +3,7 @@ import type { NewNoteBody, NewThreadBody, ReplyBody, SearchQuery } from "../../s
 import { MODELS, modelOf } from "../config.ts";
 import { HttpError, readJsonBody } from "../http/respond.ts";
 import { primerFor } from "../learn/primer.ts";
-import { isConvertKind, readRules, resetRules, saveRules } from "../learn/convert-rules.ts";
+import { isConvertKind, readRules, saveRules } from "../learn/convert-rules.ts";
 import type { Router } from "../http/router.ts";
 import { browse } from "../projects/browse.ts";
 import type { Workspace } from "../projects/workspace.ts";
@@ -21,7 +21,7 @@ const IMAGE_TYPES: Record<string, string> = {
   svg: "image/svg+xml",
 };
 
-export function registerRoutes(r: Router, ws: Workspace, registry: Registry, dataHome: string) {
+export function registerRoutes(r: Router, ws: Workspace, registry: Registry, rulesDir: string) {
   // ---- プロジェクト（見るフォルダ） ----
   r.get("/api/projects", () => ({ projects: registry.list() }));
   r.post("/api/projects", async ({ req }) => {
@@ -266,7 +266,7 @@ export function registerRoutes(r: Router, ws: Workspace, registry: Registry, dat
     return { ok: true };
   });
 
-  // コードの変換（TypeScript → JavaScript・やさしい書き方）。ルールの md は保存データの場所の rules/ に 1 つずつ
+  // コードの変換（TypeScript → JavaScript・やさしい書き方）。ルールの md はアプリのフォルダの rules/ に 1 つずつ
   const kindOf = (v: unknown) => {
     if (!isConvertKind(v)) throw new HttpError(400, "変換の種類が正しくありません");
     return v;
@@ -276,12 +276,11 @@ export function registerRoutes(r: Router, ws: Workspace, registry: Registry, dat
     const body = await readJsonBody<{ kind?: string; path?: string; model?: string }>(req);
     return { result: ws.get(params.id!).convert.start(kindOf(body.kind), String(body.path ?? ""), modelOf(body.model)) };
   });
-  r.get("/api/convert-rules/:kind", ({ params }) => readRules(dataHome, kindOf(params.kind)));
+  r.get("/api/convert-rules/:kind", ({ params }) => readRules(rulesDir, kindOf(params.kind)));
   r.post("/api/convert-rules/:kind", async ({ params, req }) => {
     const body = await readJsonBody<{ text?: string }>(req);
-    return saveRules(dataHome, kindOf(params.kind), String(body.text ?? ""));
+    return saveRules(rulesDir, kindOf(params.kind), String(body.text ?? ""));
   });
-  r.delete("/api/convert-rules/:kind", ({ params }) => resetRules(dataHome, kindOf(params.kind)));
 
   // 前提知識（本体のものに、このリポジトリの例と profile の primer を足したもの）
   r.get("/api/projects/:id/primer", ({ params }) => {
