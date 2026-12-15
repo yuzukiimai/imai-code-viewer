@@ -2,6 +2,9 @@
 // - ページごとに、絵（canvas）と、その上に透明な文字の層（textLayer）を重ねる。文字の層があるので、文字を選べる
 //   （選ぶと「選んだところに質問」が出る。SelectionAsk.tsx）
 // - 見えているページと、その近くだけ描く（大きい PDF でも軽く）
+// - 速く出すため、はじめは全部のページを 1 ページ目の大きさとして並べ、描いたときに本当の大きさに直す
+//   （全部のページの大きさを先に調べると、ページの多い PDF ではファイルのあちこちを読むので、出るまで待たされる）
+// - ファイルは要る分だけ範囲で読む（全部を流して読まない。大きい PDF でも、要るページの分だけ）
 // - 大きさは「幅に合わせる」か倍率。今のページ（いちばん上に見えているページ）を知らせる
 import { getDocument, GlobalWorkerOptions, TextLayer } from "pdfjs-dist";
 // worker（PDF を裏で読む）は、Vite に worker としてまとめさせる（.js になり、ふつうのスクリプトとして配れる）。
@@ -43,6 +46,10 @@ export function PdfPages({ url, zoom, onInfo, onPage, jump }: Props) {
     setErr("");
     const task = getDocument({
       url,
+      // 要る分だけを範囲で読む。読む単位は大きめにして、呼び出しの数を減らす
+      disableStream: true,
+      disableAutoFetch: true,
+      rangeChunkSize: 1024 * 1024,
       cMapUrl: `${ASSETS}/cmaps/`,
       cMapPacked: true,
       standardFontDataUrl: `${ASSETS}/standard_fonts/`,
@@ -52,16 +59,10 @@ export function PdfPages({ url, zoom, onInfo, onPage, jump }: Props) {
     let alive = true;
     task.promise.then(
       async (d) => {
-        const ss = await Promise.all(
-          Array.from({ length: d.numPages }, (_, i) =>
-            d.getPage(i + 1).then((p) => {
-              const v = p.getViewport({ scale: 1 });
-              return { w: v.width, h: v.height };
-            }),
-          ),
-        );
+        // 1 ページ目の大きさで、全部のページの場所を仮に空けておく
+        const v = (await d.getPage(1)).getViewport({ scale: 1 });
         if (!alive) return;
-        setSizes(ss);
+        setSizes(Array.from({ length: d.numPages }, () => ({ w: v.width, h: v.height })));
         setDoc(d);
         onInfo(d.numPages);
       },
@@ -112,13 +113,26 @@ export function PdfPages({ url, zoom, onInfo, onPage, jump }: Props) {
     <div class="pdf-pages" ref={box}>
       {err && <p class="error">{err}</p>}
       {!doc && !err && <p class="empty sub">読み込んでいます…</p>}
-      {doc && sizes.map((s, i) => <PdfPage key={i} doc={doc} n={i + 1} size={s} scale={scale} root={box} />)}
+      {doc &&
+        sizes.map((s, i) => (
+          <PdfPage
+            key={i}
+            doc={doc}
+            n={i + 1}
+            size={s}
+            scale={scale}
+            root={box}
+            // 描いたときに分かった本当の大きさに直す（1 ページ目と違う大きさのページのため）
+            onSize={(w, h) => (s.w !== w || s.h !== h) && setSizes((ss) => ss.map((x, k) => (k === i ? { w, h } : x)))}
+          />
+        ))}
     </div>
   );
 }
 
 /** 1 ページ。近くに来たら描く。倍率が変わったら描き直す */
-function PdfPage({ doc, n, size, scale, root }: { doc: Doc; n: number; size: Size; scale: number; root: RefObject<HTMLDivElement | null> }) {
+type PageProps = { doc: Doc; n: number; size: Size; scale: number; root: RefObject<HTMLDivElement | null>; onSize: (w: number, h: number) => void };
+function PdfPage({ doc, n, size, scale, root, onSize }: PageProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
 
@@ -136,6 +150,8 @@ function PdfPage({ doc, n, size, scale, root }: { doc: Doc; n: number; size: Siz
     (async () => {
       const page = await doc.getPage(n);
       if (cancelled) return;
+      const one = page.getViewport({ scale: 1 });
+      onSize(one.width, one.height);
       const vp = page.getViewport({ scale });
       const dpr = devicePixelRatio || 1;
       const canvas = document.createElement("canvas");
