@@ -260,3 +260,17 @@ describe("画面の配信", () => {
     assert.match(body, /<div id="app">/);
   });
 });
+
+test("pdf.js の付属ファイル: 決まったフォルダの名前だけ返す", async () => {
+  const env = makeApp();
+  try {
+    const ok = await call(env.app.handler, "GET", "/api/pdfjs/cmaps/78-H.bcmap");
+    assert.equal(ok.status, 200);
+    assert.equal(ok.headers?.["content-type"], "application/octet-stream");
+    for (const bad of ["/api/pdfjs/build/pdf.mjs", "/api/pdfjs/cmaps/..%2Fpackage.json", "/api/pdfjs/cmaps/none.bcmap", "/api/pdfjs/cmaps/LICENSE"]) {
+      assert.equal((await call(env.app.handler, "GET", bad)).status, 404, bad);
+    }
+  } finally {
+    env.close();
+  }
+});

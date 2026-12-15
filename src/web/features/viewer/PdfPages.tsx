@@ -1,0 +1,170 @@
+// PDF のページを、pdf.js で描く（PdfView.tsx が、開いたときに初めて読み込む。部品が大きいため）。
+// - ページごとに、絵（canvas）と、その上に透明な文字の層（textLayer）を重ねる。文字の層があるので、文字を選べる
+//   （選ぶと「選んだところに質問」が出る。SelectionAsk.tsx）
+// - 見えているページと、その近くだけ描く（大きい PDF でも軽く）
+// - 大きさは「幅に合わせる」か倍率。今のページ（いちばん上に見えているページ）を知らせる
+import { getDocument, GlobalWorkerOptions, TextLayer } from "pdfjs-dist";
+import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import type { RefObject } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+
+GlobalWorkerOptions.workerSrc = workerUrl;
+/** pdf.js が読みに来る付属のファイル（サーバーの routes/pdfjs.ts） */
+const ASSETS = "/api/pdfjs";
+
+type Doc = Awaited<ReturnType<typeof getDocument>["promise"]>;
+type Size = { w: number; h: number };
+export type Zoom = number | "fit";
+
+type Props = {
+  url: string;
+  zoom: Zoom;
+  /** 読めたら、ページの数 */
+  onInfo: (pages: number) => void;
+  /** 今のページ（いちばん上に見えているページ） */
+  onPage: (page: number) => void;
+  /** このページへ移る（n が変わるたびに移る） */
+  jump: { page: number; n: number } | null;
+};
+
+export function PdfPages({ url, zoom, onInfo, onPage, jump }: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  const [doc, setDoc] = useState<Doc | null>(null);
+  const [sizes, setSizes] = useState<Size[]>([]);
+  const [err, setErr] = useState("");
+  const [width, setWidth] = useState(0);
+
+  // 読み込む。ページごとの大きさ（倍率 1）を先に調べて、描く前から場所を空けておく
+  useEffect(() => {
+    setDoc(null);
+    setErr("");
+    const task = getDocument({
+      url,
+      cMapUrl: `${ASSETS}/cmaps/`,
+      cMapPacked: true,
+      standardFontDataUrl: `${ASSETS}/standard_fonts/`,
+      wasmUrl: `${ASSETS}/wasm/`,
+      iccUrl: `${ASSETS}/iccs/`,
+    });
+    let alive = true;
+    task.promise.then(
+      async (d) => {
+        const ss = await Promise.all(
+          Array.from({ length: d.numPages }, (_, i) =>
+            d.getPage(i + 1).then((p) => {
+              const v = p.getViewport({ scale: 1 });
+              return { w: v.width, h: v.height };
+            }),
+          ),
+        );
+        if (!alive) return;
+        setSizes(ss);
+        setDoc(d);
+        onInfo(d.numPages);
+      },
+      (e: Error) => alive && setErr(`PDF を読めませんでした: ${e.message}`),
+    );
+    return () => {
+      alive = false;
+      void task.destroy();
+    };
+  }, [url]);
+
+  // 「幅に合わせる」のために、欄の幅を見張る
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const maxW = Math.max(1, ...sizes.map((s) => s.w));
+  const scale = zoom === "fit" ? Math.max(0.25, Math.min(4, (width - 32) / maxW)) : zoom;
+
+  // 今のページ: 欄の上から 3 分の 1 の所にあるページ
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const onScroll = () => {
+      const line = el.getBoundingClientRect().top + el.clientHeight / 3;
+      let cur = 1;
+      for (const p of el.querySelectorAll<HTMLElement>(".pdf-page")) {
+        if (p.getBoundingClientRect().top <= line) cur = Number(p.dataset.page);
+        else break;
+      }
+      onPage(cur);
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, [doc]);
+
+  // 決めたページへ移る
+  useEffect(() => {
+    if (!jump) return;
+    box.current?.querySelector(`.pdf-page[data-page="${jump.page}"]`)?.scrollIntoView({ block: "start" });
+  }, [jump?.n, doc]);
+
+  return (
+    <div class="pdf-pages" ref={box}>
+      {err && <p class="error">{err}</p>}
+      {!doc && !err && <p class="empty sub">読み込んでいます…</p>}
+      {doc && sizes.map((s, i) => <PdfPage key={i} doc={doc} n={i + 1} size={s} scale={scale} root={box} />)}
+    </div>
+  );
+}
+
+/** 1 ページ。近くに来たら描く。倍率が変わったら描き直す */
+function PdfPage({ doc, n, size, scale, root }: { doc: Doc; n: number; size: Size; scale: number; root: RefObject<HTMLDivElement | null> }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+
+  useEffect(() => {
+    const io = new IntersectionObserver(([e]) => e?.isIntersecting && setNear(true), { root: root.current, rootMargin: "800px 0px" });
+    io.observe(ref.current!);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!near) return;
+    let cancelled = false;
+    let task: { cancel: () => void } | null = null;
+    let text: TextLayer | null = null;
+    (async () => {
+      const page = await doc.getPage(n);
+      if (cancelled) return;
+      const vp = page.getViewport({ scale });
+      const dpr = devicePixelRatio || 1;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.floor(vp.width * dpr);
+      canvas.height = Math.floor(vp.height * dpr);
+      canvas.style.width = `${vp.width}px`;
+      canvas.style.height = `${vp.height}px`;
+      const r = page.render({ canvas, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined });
+      task = r;
+      await r.promise.catch(() => {});
+      if (cancelled) return;
+      // 文字の層（透明な文字。選べる）
+      const layer = document.createElement("div");
+      layer.className = "textLayer";
+      text = new TextLayer({ textContentSource: page.streamTextContent(), container: layer, viewport: vp });
+      await text.render().catch(() => {});
+      if (cancelled) return;
+      ref.current?.replaceChildren(canvas, layer);
+    })();
+    return () => {
+      cancelled = true;
+      task?.cancel();
+      text?.cancel();
+    };
+  }, [near, scale, doc]);
+
+  return (
+    <div
+      ref={ref}
+      class="pdf-page"
+      data-page={n}
+      style={`width:${size.w * scale}px;height:${size.h * scale}px;--scale-factor:${scale};--total-scale-factor:${scale}`}
+    />
+  );
+}

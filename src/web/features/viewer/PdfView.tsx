@@ -1,6 +1,11 @@
-// PDF のファイルを開いたとき。左にブラウザの PDF ビューア（ページ送り・拡大・検索はビューアのもの）、右に質問の欄。
+// PDF のファイルを開いたとき。左に PDF（pdf.js で描く。PdfPages.tsx）、右に質問の欄。
+// - 文字を選べる。選ぶと「選んだところに質問」が出て、押すと右の欄に、選んだ文とそのページが入る（SelectionAsk.tsx → PDF_ASK_EVENT）
 // - 質問は、PDF 全体か、ページを決めて送る。Claude は Read で PDF を読む（Claude Code の Read は PDF を読める）
 // - この PDF への質問は、右の欄に新しい順に並ぶ（左の「質問」タブにも出る）
+// - 帯: ページ（今のページ / 全部。番号を入れると移る）・倍率（−・＋・幅に合わせる）・ブラウザの PDF ビューアで開く
+// - pdf.js は大きいので、PDF を開いたときに初めて読み込む
+import type { ComponentChildren } from "preact";
+import { useEffect, useState } from "preact/hooks";
 import { api } from "../../api/client.ts";
 import { focusCard } from "../../lib/focus-card.ts";
 import { useStored } from "../../lib/stored.ts";
@@ -8,8 +13,28 @@ import { FileIcon } from "../files/FileIcon.tsx";
 import { QuestionForm } from "../threads/QuestionForm.tsx";
 import { ThreadView } from "../threads/ThreadView.tsx";
 import { useWorkspace } from "../workspace/context.ts";
+import type { Zoom } from "./PdfPages.tsx";
 
 export const PDF_RE = /\.pdf$/i;
+/** 「選んだところに質問」から、PDF の質問の欄に文とページを入れる知らせ（detail: { path, page, text }） */
+export const PDF_ASK_EVENT = "icv-pdf-ask";
+
+type PagesProps = Parameters<typeof import("./PdfPages.tsx").PdfPages>[0];
+let pagesMod: Promise<{ PdfPages: (p: PagesProps) => ComponentChildren }> | null = null;
+function LazyPdfPages(props: PagesProps) {
+  const [Pages, setPages] = useState<((p: PagesProps) => ComponentChildren) | null>(null);
+  useEffect(() => {
+    pagesMod ??= import("./PdfPages.tsx");
+    let alive = true;
+    pagesMod.then((m) => alive && setPages(() => m.PdfPages));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return Pages ? <Pages {...props} /> : <p class="empty sub">読み込んでいます…</p>;
+}
+
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 
 export function PdfView({ path }: { path: string }) {
   const ws = useWorkspace();
@@ -17,35 +42,90 @@ export function PdfView({ path }: { path: string }) {
   /** 質問するページ（空ならこの PDF 全体）。PDF ごとに覚える */
   const [page, setPage] = useStored<string>(`icv.pdfPage.${ws.id}.${path}`, (v) => v ?? "", String);
   const [side, setSide] = useStored<boolean>("icv.pdfAsk", (v) => v !== "0", (v) => (v ? "1" : "0"));
+  const [zoom, setZoom] = useStored<Zoom>("icv.pdfZoom", (v) => (v && v !== "fit" && Number(v) > 0 ? Number(v) : "fit"), String);
+  const [pages, setPages] = useState(0);
+  const [cur, setCur] = useState(1);
+  const [jump, setJump] = useState<{ page: number; n: number } | null>(null);
+  /** 選んだところから質問するときの、はじめの文（n が変わると質問の欄を作り直して入れる） */
+  const [seed, setSeed] = useState<{ text: string; n: number }>({ text: "", n: 0 });
   const threads = ws.threads.filter((t) => t.path === path && !t.page);
   const pageNum = Math.trunc(Number(page));
   const hasPage = page.trim() !== "" && Number.isFinite(pageNum) && pageNum >= 1;
+
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ path: string; page: number; text: string }>).detail;
+      if (d.path !== path) return;
+      setSide(true);
+      setPage(String(d.page));
+      setSeed((s) => ({ text: d.text, n: s.n + 1 }));
+    };
+    addEventListener(PDF_ASK_EVENT, on);
+    return () => removeEventListener(PDF_ASK_EVENT, on);
+  }, [path]);
+
+  const goPage = (n: number) => pages && setJump((j) => ({ page: Math.max(1, Math.min(pages, n)), n: (j?.n ?? 0) + 1 }));
+  const zoomBy = (dir: 1 | -1) => {
+    const now = zoom === "fit" ? 1 : zoom;
+    const next = dir > 0 ? ZOOMS.find((z) => z > now + 0.001) : [...ZOOMS].reverse().find((z) => z < now - 0.001);
+    if (next) setZoom(next);
+  };
+
   return (
-    <div class="code pdf-wrap">
+    <div class="code pdf-wrap" data-pdf={path}>
       <div class="code-head">
         <FileIcon path={path} />
         <code class="code-path">{path}</code>
         <span class="spacer" />
-        <a class="pdf-open sub" href={url} target="_blank" rel="noopener" title="ブラウザの別のタブで開く">
-          別のタブで開く ↗
+        {pages > 0 && (
+          <span class="pdf-tools">
+            <input
+              class="pdf-cur"
+              type="number"
+              min={1}
+              max={pages}
+              value={cur}
+              title="ページの番号を入れて Enter で移る"
+              onKeyDown={(e) => e.key === "Enter" && goPage(Number(e.currentTarget.value))}
+            />
+            <span class="sub">/ {pages}</span>
+            <button class="icon-btn" title="小さく" onClick={() => zoomBy(-1)}>
+              −
+            </button>
+            <button class={`link ${zoom === "fit" ? "on" : ""}`} title="幅に合わせる" onClick={() => setZoom("fit")}>
+              {zoom === "fit" ? "幅に合わせる" : `${Math.round(zoom * 100)}%`}
+            </button>
+            <button class="icon-btn" title="大きく" onClick={() => zoomBy(1)}>
+              ＋
+            </button>
+          </span>
+        )}
+        <a class="pdf-open sub" href={url} target="_blank" rel="noopener" title="ブラウザの PDF ビューアで開く（検索・印刷など）">
+          ブラウザで開く ↗
         </a>
         <button class="link" onClick={() => setSide(!side)} title="右の質問の欄を出す・隠す">
           {side ? "質問の欄を隠す" : `質問の欄を出す${threads.length ? `（${threads.length}）` : ""}`}
         </button>
       </div>
       <div class="pdf-body">
-        <iframe class="pdf-view" src={url} title={path} />
+        <LazyPdfPages url={url} zoom={zoom} onInfo={setPages} onPage={setCur} jump={jump} />
         {side && (
           <aside class="pdf-ask">
             <h3>この PDF に質問する</h3>
-            <label class="pdf-page">
+            <label class="pdf-page-field">
               ページ
               <input type="number" min={1} inputMode="numeric" placeholder="全体" value={page} onInput={(e) => setPage(e.currentTarget.value)} />
-              <small class="sub">{hasPage ? `${pageNum} ページ目について聞く` : "空なら PDF 全体について聞く"}</small>
+              <button class="link" onClick={() => setPage(String(cur))} title="いま見ているページにする">
+                今のページ（{cur}）
+              </button>
             </label>
+            <small class="sub">{hasPage ? `${pageNum} ページ目について聞く` : "空なら PDF 全体について聞く"}。PDF の文字を選んでも聞けます。</small>
             <QuestionForm
+              key={seed.n}
               models={ws.models}
               draftKey={`pdf:${path}`}
+              initialText={seed.text}
+              autoFocus={seed.n > 0}
               placeholder={hasPage ? `例: ${pageNum} ページ目の図は何を表している？` : "例: この資料の要点を教えて"}
               onSubmit={async (q, p) => {
                 const t = await api.ask(ws.id, { question: q, path, pdfPage: hasPage ? pageNum : undefined, model: p.model, length: p.length });

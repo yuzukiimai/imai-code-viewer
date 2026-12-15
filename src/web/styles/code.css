@@ -174,10 +174,27 @@ mark.find-hit.current { background: var(--orange); color: var(--bar); }
 .pdf-wrap { display: flex; flex-direction: column; height: 100%; }
 .pdf-open { font-size: var(--fs-sm); }
 .pdf-body { flex: 1; min-height: 70vh; display: flex; }
-.pdf-view { flex: 1; min-width: 0; border: 0; background: #fff; }
+/* PDF のページ。灰色の地に、白いページを縦に並べる */
+.pdf-pages { flex: 1; min-width: 0; height: calc(100vh - 140px); overflow: auto; padding: 16px; background: var(--bar); }
+.pdf-page { position: relative; margin: 0 auto 16px; background: #fff; box-shadow: 0 2px 8px #0008; }
+.pdf-page canvas { display: block; }
+.pdf-tools { display: flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
+.pdf-cur { width: 56px; text-align: right; }
+.pdf-tools .link.on { color: var(--sub); }
+/* 文字の層（pdf.js の textLayer。pdf_viewer.css から、要るものだけ）。透明な文字を絵に重ね、選べるようにする */
+.textLayer { position: absolute; inset: 0; overflow: clip; opacity: 1; line-height: 1; text-align: initial; letter-spacing: normal; word-spacing: normal; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; caret-color: CanvasText; z-index: 0;
+  --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text; }
+.textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.textLayer .markedContent { display: contents; }
+.textLayer span[role="img"] { user-select: none; cursor: default; }
+.textLayer ::selection { background: rgb(0 90 255 / 0.3); }
+.textLayer br::selection { background: transparent; }
+.textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
 /* 右の質問の欄 */
 .pdf-ask { width: 380px; flex: none; overflow: auto; padding: 10px 12px; border-left: 1px solid var(--line); background: var(--bg); }
 .pdf-ask h3 { margin: 0 0 8px; font-size: var(--fs-sm); color: var(--cyan); }
-.pdf-page { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: var(--fs-sm); }
-.pdf-page input { width: 72px; }
+.pdf-page-field { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; font-size: var(--fs-sm); }
+.pdf-page-field input { width: 72px; }
+.pdf-ask > small { display: block; margin-bottom: 8px; font-size: 11px; }
 .pdf-note { margin: 6px 0 10px; font-size: 11px; }

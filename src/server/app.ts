@@ -11,6 +11,7 @@ import { createWorkspace } from "./projects/workspace.ts";
 import { createCheckoutService } from "./checkouts/checkout-service.ts";
 import { registerChangeRoutes } from "./routes/changes.ts";
 import { registerRoutes } from "./routes/index.ts";
+import { registerPdfjsRoutes } from "./routes/pdfjs.ts";
 import { registerTerminalRoutes } from "./routes/terminal.ts";
 import { createTerminalService } from "./terminal/terminal-service.ts";
 
@@ -24,6 +25,7 @@ export function createApp(config: Config, opts: { terminal?: Parameters<typeof c
   registerChangeRoutes(router, workspace, createCheckoutService({ config, registry, workspace }));
   const terminals = createTerminalService(opts.terminal);
   registerTerminalRoutes(router, workspace, terminals);
+  registerPdfjsRoutes(router);
   const guard = createRequestGuard({
     port: config.port,
     devOrigins: config.dev ? [`http://127.0.0.1:${config.devPort}`, `http://localhost:${config.devPort}`] : [],
