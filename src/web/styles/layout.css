@@ -91,11 +91,11 @@ body.resizing-y { cursor: row-resize; user-select: none; }
 .tree { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .tree-filter { margin: 8px; }
 .tree-body { flex: 1; overflow: auto; padding-bottom: 16px; }
-.tree-row { display: flex; align-items: center; gap: 5px; width: 100%; height: 26px; padding: 0 10px 0 calc(8px + var(--depth) * 14px); border: 0; border-radius: 0; background: none; text-align: left; white-space: nowrap; cursor: pointer; }
+.tree-row { position: relative; display: flex; align-items: center; gap: 5px; width: 100%; height: 26px; padding: 0 10px 0 calc(8px + var(--depth) * 16px); border: 0; border-radius: 0; background: none; text-align: left; white-space: nowrap; cursor: pointer; }
 .tree-row:hover { background: var(--bg); }
 .tree-row.current { background: var(--line); }
 .tree-row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
-.tree-row .chev { flex: none; width: 12px; font-size: 15px; color: var(--sub); text-align: center; transition: transform .12s; }
+.tree-row .chev { flex: none; width: 16px; font-size: 20px; line-height: 1; color: var(--sub); text-align: center; transition: transform .12s; }
 .tree-row[aria-expanded="true"] .chev { transform: rotate(90deg); }
 
 /* ---- ファイルのアイコン ---- */
@@ -130,7 +130,9 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 .tree-row.read:not(.current) .name { opacity: .55; }
 /* ファイルの行: ボタン（開く）と、右端の「読んだ」のチェックボックス。背景は入れ物に付ける */
 /* 字下げは入れ物に付け、チェックボックスをフォルダの › と同じ位置に置く（アイコンの縦の位置をそろえる） */
-.tree-file { display: flex; align-items: center; padding-left: calc(8px + var(--depth) * 14px); }
+.tree-file { position: relative; display: flex; align-items: center; padding-left: calc(8px + var(--depth) * 16px); }
+/* 階層の線（VS Code のように）。深さごとに、親のフォルダの › の真ん中から下へ線を引く */
+.tree-row.folder::before, .tree-file::before { content: ""; position: absolute; top: 0; bottom: 0; left: 8px; width: calc(var(--depth) * 16px); pointer-events: none; background: repeating-linear-gradient(to right, transparent 0 7.5px, #ffffff1f 7.5px 8.5px, transparent 8.5px 16px); }
 .tree-file > .tree-row { flex: 1; min-width: 0; padding-left: 3px; }
 .tree-file:hover { background: var(--bg); }
 .tree-file.current { background: var(--line); }
