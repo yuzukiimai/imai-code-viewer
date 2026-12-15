@@ -172,16 +172,29 @@ mark.find-hit.current { background: var(--orange); color: var(--bar); }
 .convert-view .convert-diff .ln { cursor: default; }
 /* PDF。ブラウザの PDF ビューアを、欄いっぱいに出す */
 .pdf-wrap { display: flex; flex-direction: column; height: 100%; }
-.pdf-open { font-size: var(--fs-sm); }
 .pdf-body { flex: 1; min-height: 70vh; display: flex; }
 /* PDF のページ。灰色の地に、白いページを縦に並べる */
 .pdf-pages { flex: 1; min-width: 0; height: calc(100vh - 140px); overflow: auto; padding: 16px; background: var(--bar); }
 .pdf-page { position: relative; margin: 0 auto 16px; background: #fff; box-shadow: 0 2px 8px #0008; }
 .pdf-page canvas { display: block; }
-.pdf-tools { display: flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
-.pdf-cur { width: 56px; text-align: right; }
-.pdf-zoom { width: 56px; text-align: right; }
-.pdf-tools .link.on { color: var(--sub); }
+/* PDF の帯。まとまり（ページ・倍率・右の道具）ごとに薄い枠で囲む */
+.pdf-wrap .code-head { gap: 10px; }
+.pdf-group { display: inline-flex; align-items: center; height: 26px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg2); font-size: var(--fs-sm); }
+.pdf-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 24px; padding: 0 6px; border: 0; border-radius: 5px; background: none; color: var(--ink); font-size: 15px; line-height: 1; text-decoration: none; cursor: pointer; }
+.pdf-btn:hover:not(:disabled) { background: var(--line); }
+.pdf-btn:disabled { color: var(--sub); opacity: .5; cursor: default; }
+.pdf-btn.on { color: var(--cyan); }
+.pdf-num { width: 44px; height: 20px; padding: 0 4px; border: 1px solid transparent; border-radius: 4px; background: var(--bg); color: var(--ink); font: inherit; text-align: right; }
+.pdf-num:focus { border-color: var(--purple); outline: none; }
+.pdf-of { padding: 0 4px 0 3px; color: var(--sub); }
+.pdf-acts { gap: 0; }
+.pdf-count { margin-left: 3px; padding: 0 5px; border-radius: 8px; background: var(--purple); color: var(--bg); font-size: 10px; line-height: 15px; }
+.pdf-zoom-menu { position: relative; display: inline-flex; border-left: 1px solid var(--line); }
+.pdf-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; min-width: 260px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); box-shadow: 0 8px 24px #0008; }
+.pdf-menu button { display: grid; grid-template-columns: 16px auto 1fr; align-items: baseline; gap: 6px; width: 100%; padding: 5px 8px; border: 0; border-radius: 5px; background: none; color: var(--ink); text-align: left; white-space: nowrap; }
+.pdf-menu button:hover { background: var(--bg); }
+.pdf-menu small { font-size: 11px; }
+.pdf-check { color: var(--green, #50fa7b); }
 /* 文字の層（pdf.js の textLayer。pdf_viewer.css から、要るものだけ）。透明な文字を絵に重ね、選べるようにする */
 .textLayer { position: absolute; inset: 0; overflow: clip; opacity: 1; line-height: 1; text-align: initial; letter-spacing: normal; word-spacing: normal; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; caret-color: CanvasText; z-index: 0;
   --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }

@@ -91,7 +91,7 @@ export function PdfView({ path }: { path: string }) {
   /** 質問するページ（空ならこの PDF 全体）。PDF ごとに覚える */
   const [page, setPage] = useStored<string>(`icv.pdfPage.${ws.id}.${path}`, (v) => v ?? "", String);
   const [side, setSide] = useStored<boolean>("icv.pdfAsk", (v) => v !== "0", (v) => (v ? "1" : "0"));
-  const [zoom, setZoom] = useStored<Zoom>("icv.pdfZoom", (v) => (v && v !== "fit" && Number(v) > 0 ? Number(v) : "fit"), String);
+  const [zoom, setZoom] = useStored<Zoom>("icv.pdfZoom", (v) => (v === "page" ? "page" : v && v !== "fit" && Number(v) > 0 ? Number(v) : "fit"), String);
   const [pages, setPages] = useState(0);
   const [cur, setCur] = useState(1);
   const [jump, setJump] = useState<{ page: number; n: number } | null>(null);
@@ -132,36 +132,54 @@ export function PdfView({ path }: { path: string }) {
         <code class="code-path">{path}</code>
         <span class="spacer" />
         {pages > 0 && (
-          <span class="pdf-tools">
-            <NumBox cls="pdf-cur" value={cur} min={1} max={pages} step={1} title="ページの番号（↑↓・▲▼か、入れて Enter で移る）" onCommit={goPage} />
-            <span class="sub">/ {pages}</span>
-            <button class="icon-btn" title="小さく（10%。⌘＋ホイール・ピンチでも細かく変えられる）" onClick={() => zoomBy(-1)}>
-              −
-            </button>
-            <NumBox
-              cls="pdf-zoom"
-              value={Math.round(scale * 100)}
-              min={ZOOM_MIN * 100}
-              max={ZOOM_MAX * 100}
-              step={5}
-              title="倍率（%）。↑↓・▲▼で 5% ずつ、数を入れて Enter"
-              onCommit={(n) => setZoom(clampZoom(n / 100))}
-            />
-            <span class="sub">%</span>
-            <button class="icon-btn" title="大きく（10%。⌘＋ホイール・ピンチでも細かく変えられる）" onClick={() => zoomBy(1)}>
-              ＋
-            </button>
-            <button class={`link ${zoom === "fit" ? "on" : ""}`} title="幅に合わせる" disabled={zoom === "fit"} onClick={() => setZoom("fit")}>
-              幅に合わせる
-            </button>
-          </span>
+          <>
+            {/* ページ: ‹ [3] / 12 › */}
+            <span class="pdf-group" role="group" aria-label="ページ">
+              <button class="pdf-btn" title="前のページ" disabled={cur <= 1} onClick={() => goPage(cur - 1)}>
+                ‹
+              </button>
+              <NumBox cls="pdf-num" value={cur} min={1} max={pages} step={1} title="ページの番号（↑↓・▲▼か、入れて Enter で移る）" onCommit={goPage} />
+              <span class="pdf-of">/ {pages}</span>
+              <button class="pdf-btn" title="次のページ" disabled={cur >= pages} onClick={() => goPage(cur + 1)}>
+                ›
+              </button>
+            </span>
+            {/* 倍率: − [87%] ＋ ▾ */}
+            <span class="pdf-group" role="group" aria-label="倍率">
+              <button class="pdf-btn" title="小さく（10%。⌘＋ホイール・ピンチでも細かく変えられる）" onClick={() => zoomBy(-1)}>
+                −
+              </button>
+              <NumBox
+                cls="pdf-num"
+                value={Math.round(scale * 100)}
+                min={ZOOM_MIN * 100}
+                max={ZOOM_MAX * 100}
+                step={5}
+                title="倍率（%）。↑↓・▲▼で 5% ずつ、数を入れて Enter"
+                onCommit={(n) => setZoom(clampZoom(n / 100))}
+              />
+              <span class="pdf-of">%</span>
+              <button class="pdf-btn" title="大きく（10%。⌘＋ホイール・ピンチでも細かく変えられる）" onClick={() => zoomBy(1)}>
+                ＋
+              </button>
+              <ZoomMenu zoom={zoom} onPick={setZoom} />
+            </span>
+          </>
         )}
-        <a class="pdf-open sub" href={url} target="_blank" rel="noopener" title="ブラウザの PDF ビューアで開く（検索・印刷など）">
-          ブラウザで開く ↗
-        </a>
-        <button class="link" onClick={() => setSide(!side)} title="右の質問の欄を出す・隠す">
-          {side ? "質問の欄を隠す" : `質問の欄を出す${threads.length ? `（${threads.length}）` : ""}`}
-        </button>
+        <span class="pdf-group pdf-acts">
+          <a class="pdf-btn" href={url} target="_blank" rel="noopener" title="ブラウザの PDF ビューアで開く（検索・印刷など）" aria-label="ブラウザで開く">
+            ↗
+          </a>
+          <button
+            class={`pdf-btn pdf-ask-toggle ${side ? "on" : ""}`}
+            aria-pressed={side}
+            title={side ? "質問の欄を隠す" : "質問の欄を出す"}
+            aria-label="質問の欄"
+            onClick={() => setSide(!side)}
+          >
+            💬{threads.length > 0 && <span class="pdf-count">{threads.length}</span>}
+          </button>
+        </span>
       </div>
       <div class="pdf-body">
         <LazyPdfPages url={url} zoom={zoom} onInfo={setPages} onPage={setCur} jump={jump} onScale={setScale} onZoom={(z) => setZoom(clampZoom(z))} />
@@ -196,5 +214,53 @@ export function PdfView({ path }: { path: string }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** 倍率の「▾」のメニュー。よく使う大きさ */
+const PRESETS: { z: Zoom; label: string; desc: string }[] = [
+  { z: "fit", label: "幅に合わせる", desc: "ページの幅を欄の幅に合わせる" },
+  { z: "page", label: "ページ全体", desc: "1 ページがちょうど収まる大きさ" },
+  { z: 1, label: "100%", desc: "元の大きさ" },
+];
+function ZoomMenu({ zoom, onPick }: { zoom: Zoom; onPick: (z: Zoom) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    addEventListener("pointerdown", down, true);
+    addEventListener("keydown", key);
+    return () => {
+      removeEventListener("pointerdown", down, true);
+      removeEventListener("keydown", key);
+    };
+  }, [open]);
+  return (
+    <span class="pdf-zoom-menu" ref={box}>
+      <button class="pdf-btn" aria-expanded={open} title="よく使う大きさ" onClick={() => setOpen(!open)}>
+        ▾
+      </button>
+      {open && (
+        <div class="pdf-menu" role="menu">
+          {PRESETS.map((p) => (
+            <button
+              key={String(p.z)}
+              role="menuitemradio"
+              aria-checked={zoom === p.z}
+              onClick={() => {
+                onPick(p.z);
+                setOpen(false);
+              }}
+            >
+              <span class="pdf-check">{zoom === p.z ? "✓" : ""}</span>
+              <span>{p.label}</span>
+              <small class="sub">{p.desc}</small>
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
   );
 }

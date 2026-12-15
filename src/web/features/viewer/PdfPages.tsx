@@ -26,7 +26,8 @@ const ASSETS = "/api/pdfjs";
 
 type Doc = Awaited<ReturnType<typeof getDocument>["promise"]>;
 type Size = { w: number; h: number };
-export type Zoom = number | "fit";
+/** 倍率。fit: 幅に合わせる、page: 1 ページがちょうど収まる */
+export type Zoom = number | "fit" | "page";
 
 type Props = {
   url: string;
@@ -53,6 +54,7 @@ export function PdfPages({ url, zoom, onInfo, onPage, jump, onScale, onZoom }: P
   const [sizes, setSizes] = useState<Size[]>([]);
   const [err, setErr] = useState("");
   const [width, setWidth] = useState(0);
+  const [height, setHeight] = useState(0);
 
   // 読み込む。ページごとの大きさ（倍率 1）を先に調べて、描く前から場所を空けておく
   useEffect(() => {
@@ -93,13 +95,18 @@ export function PdfPages({ url, zoom, onInfo, onPage, jump, onScale, onZoom }: P
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    const ro = new ResizeObserver(() => {
+      setWidth(el.clientWidth);
+      setHeight(el.clientHeight);
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
   const maxW = Math.max(1, ...sizes.map((s) => s.w));
-  const scale = zoom === "fit" ? Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, (width - 32) / maxW)) : zoom;
+  const maxH = Math.max(1, ...sizes.map((s) => s.h));
+  const fitted = zoom === "fit" ? (width - 32) / maxW : zoom === "page" ? Math.min((width - 32) / maxW, (height - 32) / maxH) : zoom;
+  const scale = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, fitted));
   useEffect(() => onScale(scale), [scale]);
   // 倍率を変えても、見ていた所（縦の割合）から動かない
   const ratio = useRef(0);
