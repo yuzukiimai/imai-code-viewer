@@ -61,13 +61,20 @@ export function useCodeHover(
       setHover(null);
     }, HIDE_MS);
   };
+  /** 出している説明を残す。説明の上にマウスが来たら、途中で通った所の「次の説明」の待ちもやめる */
   const keep = () => clearTimeout(hideTimer.current);
+  const stay = () => {
+    clearTimeout(timer.current);
+    keep();
+  };
 
   useEffect(() => {
     const el = bodyRef.current;
     if (!el || !enabled) return;
     const onMove = (e: MouseEvent) => {
-      if ((e.target as HTMLElement).closest(".hover-pop")) return;
+      // 説明はコードの欄の中に置くので、説明の上の動きもここに来る。
+      // 説明へ向かう途中で通った行の待ちが残っていると、説明に着いた後に差し替え・閉じてしまうので、やめる
+      if ((e.target as HTMLElement).closest(".hover-pop")) return stay();
       clearTimeout(timer.current);
       const x = e.clientX;
       const y = e.clientY;
@@ -143,5 +150,5 @@ export function useCodeHover(
     };
   }, [bodyRef.current, enabled, path, ws.id]);
 
-  return { hover, keep, hideSoon, close: () => ((current.current = ""), setHover(null)) };
+  return { hover, keep: stay, hideSoon, close: () => ((current.current = ""), setHover(null)) };
 }
