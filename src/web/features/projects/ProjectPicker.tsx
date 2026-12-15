@@ -22,15 +22,29 @@ export function ProjectPicker() {
     api.browse().then(setDir).catch((e) => setError(e.message));
   }, []);
 
-  const open = async (path: string) => {
+  /** フォルダを開く。tab なら、ブラウザの別のタブで開く（今のタブはそのまま） */
+  const open = async (path: string, tab = false) => {
     setError("");
+    // 別のタブは、押したその場で先に開いておく（フォルダを登録する返事を待ってから開くと、ブラウザがポップアップとして止めるため）
+    const w = tab ? window.open("about:blank", "_blank") : null;
     try {
       const p = await api.openProject(path);
-      navigate({ page: "project", id: p.id, file: null, lines: null });
+      const r = { page: "project", id: p.id, file: null, lines: null } as const;
+      if (!tab) return navigate(r);
+      if (w) w.location.href = routeUrl(r);
+      else location.href = routeUrl(r);
+      // 新しく登録したフォルダは「最近開いたフォルダ」にも出す
+      reload().catch(() => {});
     } catch (e) {
+      w?.close();
       setError((e as Error).message);
     }
   };
+  const tabLink = (path: string) => (
+    <button class="link" title="このフォルダを、ブラウザの別のタブで開く（今のタブはそのまま）" onClick={() => open(path, true)}>
+      別のタブで開く ↗
+    </button>
+  );
   const go = (path: string) => api.browse(path).then(setDir).catch((e) => setError(e.message));
   const forget = async (id: string) => {
     await api.forgetProject(id);
@@ -118,6 +132,9 @@ export function ProjectPicker() {
         >
           <input value={typed} onInput={(e) => setTyped(e.currentTarget.value)} placeholder="/Users/you/projects/foo" />
           <button type="submit">開く</button>
+          <button type="button" disabled={!typed.trim()} title="このフォルダを、ブラウザの別のタブで開く（今のタブはそのまま）" onClick={() => open(typed.trim(), true)}>
+            別のタブで開く ↗
+          </button>
         </form>
       </section>
 
@@ -127,6 +144,9 @@ export function ProjectPicker() {
           <div class="picker-cwd">
             <code>{dir.path}</code>
             <button onClick={() => open(dir.path)}>このフォルダを開く</button>
+            <button title="このフォルダを、ブラウザの別のタブで開く（今のタブはそのまま）" onClick={() => open(dir.path, true)}>
+              別のタブで開く ↗
+            </button>
           </div>
           <ul class="picker-list dirs">
             {dir.parent && (
@@ -145,6 +165,7 @@ export function ProjectPicker() {
                 <button class="link" onClick={() => open(d.path)}>
                   開く
                 </button>
+                {tabLink(d.path)}
               </li>
             ))}
           </ul>
