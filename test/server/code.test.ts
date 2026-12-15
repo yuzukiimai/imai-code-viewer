@@ -394,8 +394,7 @@ test("機能: 起動の入口が組み立てるファイルと、別のパッケ
   // app.ts・container.ts を通って health へ広がらない。呼ぶ URL（/api/users）を受ける側は、domain までたどる
   assert.deepEqual(f.files, ["api/src/domain/user.ts", "api/src/routes/users/handler.ts", "api/src/services/list-users.ts", "web/src/features/users/list.ts", "web/src/lib/api-client.ts"]);
   assert.deepEqual(f.order[0], { path: "web/src/features/users/list.ts", sec: "ここから読む（機能の入口）" });
-  // 受ける側は、API の側の機能（routes/users）
-  assert.deepEqual(f.calls, [{ method: "GET", url: "/api/users", file: "api/src/routes/users/handler.ts", feature: "api:users" }]);
+  assert.deepEqual(f.calls, [{ method: "GET", url: "/api/users", file: "api/src/routes/users/handler.ts" }]);
 });
 
 test("たどる: 呼ぶ順（使っている行の順）に並べ、行き先の定義の行を出す。interface の実装（DI で渡るもの）へも進める。URL の登録・呼ぶ URL", () => {
@@ -479,21 +478,4 @@ test("機能: 呼ぶ URL でつながらない、ほかのパッケージの名�
   assert.deepEqual(f.files.filter((p) => p.startsWith("api/")).sort(), ["api/src/domain/call-summary.ts", "api/src/workers/summary/summarize-call.ts"]);
   const a = code.features().find((x) => x.id === "feature:summary-admin")!;
   assert.deepEqual(a.files.filter((p) => p.startsWith("api/")), ["api/src/routes/summary-admin.ts"]);
-});
-
-test("機能: API・裏の処理の側（routes/・services/・workers/ のフォルダ）も機能にする。同じ名前はまとめ、画面の .tsx・テストは入口にしない", () => {
-  const m: Record<string, string> = {
-    "api/routes/users/handler.ts": 'import { listUsers } from "../../services/users/list";\nexport const h = () => listUsers();',
-    "api/services/users/list.ts": "export const listUsers = () => [];",
-    "api/workers/report/run.ts": "export const run = () => 1;",
-    "api/workers/report/run.test.ts": 'import { run } from "./run";\nrun();',
-    "web/routes/users/index.tsx": "export const Page = () => null;",
-  };
-  const f = createCodeService({ files: files(m), profile: () => ({}) }).features();
-  const ids = f.filter((x) => x.kind === "api").map((x) => x.id);
-  assert.deepEqual(ids, ["api:report", "api:users"]);
-  const users = f.find((x) => x.id === "api:users")!;
-  assert.deepEqual(users.order[0], { path: "api/routes/users/handler.ts", sec: "ここから読む（機能の入口）" });
-  assert.ok(!users.files.includes("web/routes/users/index.tsx"));
-  assert.deepEqual(f.find((x) => x.id === "api:report")!.order[0], { path: "api/workers/report/run.ts", sec: "ここから読む（機能の入口）" });
 });

@@ -327,15 +327,6 @@ export type PairRule = (f: string) => string | null;
 /** profile に features が無いときの決まり: features/〇〇/・modules/〇〇/ のフォルダを 1 つの機能にする */
 const DEFAULT_FEATURES: FeatureRule[] = [
   { kind: "feature", label: "機能（features/・modules/ のフォルダ）", group: "(?:^|/)(?:features|modules)/([^/]+)/", traverse: "down", desc: "フォルダの中のファイルから、使うもの（import の先）へたどって集める" },
-  // API・裏で動く処理の側（画面の部品 .tsx などは除く）。routes/x と services/x は同じ名前の 1 つの機能にまとめる
-  {
-    kind: "api",
-    label: "API・裏の処理（routes/・services/・workers/ などのフォルダ）",
-    // .ts・.js だけ（画面の routes/ の .tsx を拾わないように）
-    group: "(?:^|/)(?:routes|controllers|handlers|services|usecases|use-cases|workers|jobs)/([^/]+)/(?=.*\\.[cm]?[jt]s$)",
-    traverse: "down",
-    desc: "フォルダの中のファイルから、使うもの（import の先）へたどって集める。名前の合う画面側のファイルも入れる",
-  },
 ];
 /** 画面のルーターが作る、画面の一覧のファイル（TanStack Router の routeTree.gen.ts） */
 export const ROUTE_TREE = /(^|\/)routeTree\.gen\.ts$/;
@@ -558,11 +549,9 @@ function buildFeatures(list: string[], g: Graph, pr: Profile, rules: PairRule[],
     rules0.flatMap((r) => {
       const re = tryRe(r.group);
       if (!re || r.traverse === "up") return [];
-      const within = tryRe(r.within);
       return list.flatMap((f) => {
         const m = f.match(re);
-        if (!m || (within && !within.test(f))) return [];
-        return [{ id: `${r.kind}:${[...m].slice(1).filter(Boolean).at(-1) ?? m[0]}`, file: f }];
+        return m ? [{ name: [...m].slice(1).filter(Boolean).at(-1) ?? m[0], file: f }] : [];
       });
     }),
   );
@@ -589,7 +578,7 @@ function buildFeatures(list: string[], g: Graph, pr: Profile, rules: PairRule[],
       // 呼ぶ URL を受けるファイル（API の側）からも、たどる（画面 → API → service → domain → … と、縦につながるように）
       const api = rd && !up ? apiSideOf(f0.files, rd) : [];
       // 名前の合う、ほかのパッケージのファイルは、入れるだけ（その先へはたどらない。広がりすぎるため）
-      const more = up ? [] : (named.get(id) ?? []).filter((f) => !f0.files.includes(f) && !api.includes(f));
+      const more = up ? [] : (named.get(name) ?? []).filter((f) => !f0.files.includes(f) && !api.includes(f));
       if (more.length) opt.extra = [...(opt.extra ?? []), ...more];
       if (api.length || more.length) {
         if (api.length) opt.follow = api;
@@ -681,19 +670,19 @@ const wordStem = (w: string) => (w.length >= 6 ? w.replace(/(ies|y|s)$/, "") : w
  * 機能の名前と、ファイルの名前が合う、ほかのパッケージのファイル（機能の名前 → ファイル）。
  * 画面の機能（web の features/summary）から、呼ぶ URL ではつながらない API 側（ワーカーが動かす call-summarizer など）を拾うため。
  * 名前の語（- と _ で分ける）が全部、順にファイル名かフォルダ名に出るものを合うとみる（パッケージの中のパスで見る）。2 つの機能に合うときは、語の多い・長い名前の機能だけに入れる。
- * 道具（lib・utils）・テスト・組み立て役は入れない
+ * 道具（lib・utils）・テスト・組み立て役・機能のフォルダの中のファイルは入れない
  */
-function namedOtherSide(list: string[], c: FeatureCtx, members: { id: string; file: string }[]): Map<string, string[]> {
+function namedOtherSide(list: string[], c: FeatureCtx, members: { name: string; file: string }[]): Map<string, string[]> {
   const pkgs = new Map<string, Set<string>>();
-  for (const m of members) (pkgs.get(m.id) ?? pkgs.set(m.id, new Set()).get(m.id)!).add(c.pkgOf(m.file));
-  const res = [...pkgs.keys()].map((id) => {
-    const name = id.slice(id.indexOf(":") + 1);
+  for (const m of members) (pkgs.get(m.name) ?? pkgs.set(m.name, new Set()).get(m.name)!).add(c.pkgOf(m.file));
+  const inFeature = new Set(members.map((m) => m.file));
+  const res = [...pkgs.keys()].map((name) => {
     const words = name.toLowerCase().split(/[-_]/).filter(Boolean).map(wordStem);
-    return { name: id, len: name.length, re: words.length && words.every((w) => w.length >= 4) ? new RegExp(`(^|[-_.])${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\w]*[-_]")}`) : null };
+    return { name, len: name.length, re: words.length && words.every((w) => w.length >= 4) ? new RegExp(`(^|[-_.])${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\w]*[-_]")}`) : null };
   });
   const out = new Map<string, string[]>();
   for (const f of list) {
-    if (!SCAN_EXT.test(f) || isTestFile(f) || c.wiring.has(f) || /(^|\/)(lib|libs|utils?|helpers?|seeds?|testing|fixtures?)\//.test(f) || f.includes("node_modules/")) continue;
+    if (!SCAN_EXT.test(f) || isTestFile(f) || inFeature.has(f) || c.wiring.has(f) || /(^|\/)(lib|libs|utils?|helpers?|seeds?|testing|fixtures?)\//.test(f) || f.includes("node_modules/")) continue;
     const pkg = c.pkgOf(f);
     const segs = (pkg && f.startsWith(`${pkg}/`) ? f.slice(pkg.length + 1) : f).replace(/\.[^./]+$/, "").toLowerCase().split("/");
     const hits = res.filter((r) => r.re && segs.some((s) => r.re!.test(s)) && !pkgs.get(r.name)!.has(pkg));

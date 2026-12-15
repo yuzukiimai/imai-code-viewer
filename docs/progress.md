@@ -222,7 +222,7 @@
   - 上の帯の「このファイル オン／オフ」で、すべてのファイルの帯をまとめて出す・隠す（利用者の希望）。ブラウザに覚えさせる（`icv.fileBar.show`）。見出しの ▾ でたたむのとは別で、オフなら帯ごと出さない
 - テストの見つけ方: 名前が対になるもの（`x.test.ts`・`x.spec.ts`）、このファイルを import しているテスト、profile の testPairs。`testing/` のフォルダもテスト
 - 置き場所・ファイルの名前の説明（`shared/layout.ts`）: profile の layers・fileRules を先に、本体のよくあるものを後に当てる。正規表現が作れないものは黙って使わない
-- 機能で絞る: profile の `features`（group に合うファイルを入口にし、traverse で import の先へ・使う側へたどる。within・stop・assembly で範囲を決める）。無いときは `features/〇〇/`・`modules/〇〇/` のフォルダごとと、API・裏の処理の側（kind `api`。`routes|controllers|handlers|services|usecases|workers|jobs/〇〇/` の .ts・.js。routes/x と services/x は 1 つの機能。利用者の指摘で足した。前は画面側の機能しか一覧に出なかった）。入口のうちテストは入口にしない（テストが本体を import するので、本体が入口でなくなっていた）。読む順は 置き場所の順 → 入口からの近さ → 名前。組み立て役はどちらへたどっても最後
+- 機能で絞る: profile の `features`（group に合うファイルを入口にし、traverse で import の先へ・使う側へたどる。within・stop・assembly で範囲を決める）。無いときは `features/〇〇/`・`modules/〇〇/` のフォルダごと（API・裏の処理の側のフォルダも機能にする案は、共通のものまで入って大きくなるので戻した。利用者が決めた）。入口のうちテストは入口にしない（テストが本体を import するので、本体が入口でなくなっていた）。読む順は 置き場所の順 → 入口からの近さ → 名前。組み立て役はどちらへたどっても最後
 - 左の欄の「たどる」（利用者の希望。コードの入口から徐々にたどりたい）: 画面は `walk/WalkPanel.tsx`、進める先はサーバーの `code/walk.ts`（`GET /api/projects/:id/walk?path=`）
   - 進める先: 登録する URL・画面・呼ぶ URL（読み手）、使うファイル（要約の uses）、使う interface に実装があれば「約束（interface）」と「DI で渡る実装」（組み立て役が渡すので import ではつながらない所を越える）、このファイルが interface なら「実装」。型だけ・道具は more（たたむ）
   - 並びは呼ぶ順: 今のファイルで名前が最初に出る行（import の行・コメントの行は除く）。その行（at）を出し、押すとその行へ。行き先は、その名前を定義している行（line）を開く
