@@ -288,10 +288,7 @@ export function FileTree({ current }: { current: string | null }) {
           <button
             class="link"
             title="読んだ印（チェック）を全部外す"
-            onClick={() => {
-              const n = Object.keys(ws.reads).length;
-              if (confirm(`読んだ印を全部（${n} ファイル）外しますか？`)) api.clearReads(ws.id).catch((e) => ws.nav.say(e.message));
-            }}
+            onClick={() => api.clearReads(ws.id).catch((e) => ws.nav.say(e.message))}
           >
             チェックを全部外す
           </button>
