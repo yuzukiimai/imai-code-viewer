@@ -82,6 +82,7 @@ export function createCodeService({ files, profile }: { files: FileSource; profi
   let resolver: Resolver | null = null;
   let graph: Graph | null = null;
   let featureCache: { key: string; list: FeatureInfo[] } | null = null;
+  let apiFeatureCache: { key: string; list: FeatureInfo[] } | null = null;
   let entryCache: { key: string; map: Map<string, EntryInfo> } | null = null;
   let readersCache: { key: string; res: ReadersResult } | null = null;
   let signalCache: { key: string; list: SignalInfo[] } | null = null;
@@ -171,6 +172,7 @@ export function createCodeService({ files, profile }: { files: FileSource; profi
       resolver = null;
       graph = null;
       featureCache = null;
+      apiFeatureCache = null;
       entryCache = null;
       readersCache = null;
       signalCache = null;
@@ -190,6 +192,17 @@ export function createCodeService({ files, profile }: { files: FileSource; profi
       ];
       enrichFeatures(list, { rd: getReaders(), g: getGraph(), read, entries: getEntries(), layout: compileLayout({ layers: pr.layers ?? [], fileRules: pr.fileRules ?? [], packages: [] }) });
       featureCache = { key, list };
+      return list;
+    },
+    /** 「たどる」で選べる、API・裏の処理の側の機能（API_FEATURE） */
+    apiFeatures(): FeatureInfo[] {
+      const pr = profile();
+      const key = JSON.stringify([pr.assembly, pr.layers, pr.testPairs, pr.readers]);
+      if (apiFeatureCache?.key === key) return apiFeatureCache.list;
+      const starts = startFeatures(getEntries(), getGraph(), pr, registrars(files.list(), getReaders()));
+      const wiring = wiringOf(starts, getGraph());
+      const list = buildFeatures(files.list(), getGraph(), pr, pairRules(), read, wiring, getReaders(), [API_FEATURE]);
+      apiFeatureCache = { key, list };
       return list;
     },
     /** 読み手で読んだ URL の一覧・テーブル・画面と、画面が呼ぶ URL */
@@ -328,6 +341,17 @@ export type PairRule = (f: string) => string | null;
 const DEFAULT_FEATURES: FeatureRule[] = [
   { kind: "feature", label: "機能（features/・modules/ のフォルダ）", group: "(?:^|/)(?:features|modules)/([^/]+)/", traverse: "down", desc: "フォルダの中のファイルから、使うもの（import の先）へたどって集める" },
 ];
+/**
+ * 「たどる」で選べる、API・裏の処理の側の機能（routes/x・services/x・workers/x などのフォルダごと。.ts・.js だけ）。
+ * 共通のものまで入って大きくなるので、ツリーの「機能で絞る」には出さず、「たどる」の始め方にだけ使う
+ */
+const API_FEATURE: FeatureRule = {
+  kind: "api",
+  label: "API・裏の処理",
+  group: "(?:^|/)(?:routes|controllers|handlers|services|usecases|use-cases|workers|jobs)/([^/]+)/(?=.*\\.[cm]?[jt]s$)",
+  traverse: "down",
+  desc: "フォルダの中のファイルから、使うもの（import の先）へたどって集める",
+};
 /** 画面のルーターが作る、画面の一覧のファイル（TanStack Router の routeTree.gen.ts） */
 export const ROUTE_TREE = /(^|\/)routeTree\.gen\.ts$/;
 
@@ -536,12 +560,12 @@ export function collectFeature(
 }
 
 /** 機能を集める。入口（group に合うファイル）から import（down）か使う側（up）へたどる */
-function buildFeatures(list: string[], g: Graph, pr: Profile, rules: PairRule[], read: (p: string) => string | null = () => null, wiring: Set<string> = new Set(), rd?: ReadersResult): FeatureInfo[] {
+function buildFeatures(list: string[], g: Graph, pr: Profile, rules: PairRule[], read: (p: string) => string | null = () => null, wiring: Set<string> = new Set(), rd?: ReadersResult, only?: FeatureRule[]): FeatureInfo[] {
   const c = featureCtx(list, g, pr, rules, read, wiring);
   const out: FeatureInfo[] = [];
   /** 機能ごとの、集め直すための材料 */
   const how = new Map<string, { starts: string[]; opt: Parameters<typeof collectFeature>[3] }>();
-  const rules0 = pr.features?.length ? pr.features : DEFAULT_FEATURES;
+  const rules0 = only ?? (pr.features?.length ? pr.features : DEFAULT_FEATURES);
   // 名前の合う、ほかのパッケージのファイル（呼ぶ URL ではつながらない所。ワーカーが作る要約など）。名前の長い機能を優先する
   const named = namedOtherSide(
     list,

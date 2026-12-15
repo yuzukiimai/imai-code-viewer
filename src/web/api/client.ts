@@ -175,6 +175,7 @@ export const api = {
     request<CallsResult>("GET", `/api/projects/${q(id)}/nav/calls?path=${q(path)}&line=${line}&col=${col}&dir=${dir}`),
   hover: (id: string, path: string, line: number, col: number) =>
     request<HoverResult>("GET", `/api/projects/${q(id)}/nav/hover?path=${q(path)}&line=${line}&col=${col}`),
+  apiFeatures: (id: string) => request<{ features: FeatureInfo[] }>("GET", `/api/projects/${q(id)}/api-features`).then((r) => r.features),
   features: (id: string) => request<{ features: FeatureInfo[] }>("GET", `/api/projects/${q(id)}/features`).then((r) => r.features),
   signals: (id: string) => request<{ signals: SignalInfo[] }>("GET", `/api/projects/${q(id)}/signals`).then((r) => r.signals),
   mapGuide: (id: string) => request<{ guide: MapGuide; fixed: string[] }>("GET", `/api/projects/${q(id)}/map-guide`),

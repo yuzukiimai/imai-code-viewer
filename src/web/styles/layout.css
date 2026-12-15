@@ -240,3 +240,5 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 .walk-feat { margin: 4px 0 8px; }
 .walk-feat select { max-width: 100%; }
 .walk-featnote { margin: 2px 0; font-size: 11px; }
+.walk-feat { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.walk-side { display: inline-flex; gap: 2px; }

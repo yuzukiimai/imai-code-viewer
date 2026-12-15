@@ -6,12 +6,13 @@
 // - 「次の分かれ道へ」: 今の段から根の方へさかのぼり、まだ行っていない先のある段から、その先へ進む
 // - 先へ進むと、離れたファイルに「読んだ」の印を付ける
 // - 「Claude に道案内」: たどった道と進める先を渡し、このファイルの役目と、次に読むものを聞く（今のファイルへの質問になる）
-// - 機能で絞っているとき（ツリーの「機能で絞る」）: はじめに、その機能の入口から選べる。進める先は、機能の中のものを先に、
+// - 機能でたどる: 「画面側」（ツリーの「機能で絞る」と同じ。選ぶとツリーも絞る）と「API 側」（routes/・services/・workers/ などのフォルダ。
+//   ツリーは絞らない）を切り替えて選ぶ。はじめに、その機能の入口から選べる。進める先は、機能の中のものを先に、
 //   機能の外のものはたたむ。「次の分かれ道へ」も機能の中を先に探す
 // - 道はプロジェクトごとにブラウザに覚える
 import { useEffect, useState } from "preact/hooks";
 import { START_SEC } from "../../../shared/feature-map.ts";
-import type { WalkNext, WalkResult } from "../../../shared/types.ts";
+import type { FeatureInfo, WalkNext, WalkResult } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
 import { focusCard } from "../../lib/focus-card.ts";
 import { useStored } from "../../lib/stored.ts";
@@ -78,10 +79,24 @@ export function WalkPanel({ current }: { current: string | null }) {
 
   const starts = (ws.featureList ?? []).filter((f) => f.kind === "start");
   /** 絞っている機能のファイル（絞っていなければ null） */
-  const feat = ws.feature;
+  // たどる機能: 「画面側」（ツリーの「機能で絞る」と同じ一覧）と「API 側」（routes/・services/・workers/ などのフォルダ。ここだけで使う）を切り替える。
+  // 画面側で選ぶとツリーも絞る。API 側はツリーを絞らない（共通のものまで入って大きいため）
+  const [side, setSide] = useStored<"web" | "api">(`icv.walkSide.${ws.id}`, (v) => (v === "api" ? "api" : "web"), String);
+  const [apiFeat, setApiFeat] = useStored<string>(`icv.walkApiFeature.${ws.id}`, (v) => v ?? "", String);
+  const [apiList, setApiList] = useState<FeatureInfo[] | null>(null);
+  useEffect(() => {
+    if (side !== "api") return;
+    let alive = true;
+    api.apiFeatures(ws.id).then((l) => alive && setApiList(l), () => alive && setApiList([]));
+    return () => {
+      alive = false;
+    };
+  }, [side, ws.id, ws.filesVersion]);
+  const feat = side === "api" ? (apiList?.find((f) => f.id === apiFeat) ?? null) : ws.feature;
   const inFeat = (p: string) => !feat || feat.files.includes(p);
   const featStarts = feat ? feat.order.filter((o) => o.sec === START_SEC).map((o) => o.path) : [];
-  const features = (ws.featureList ?? []).filter((f) => f.kind === "feature" || f.kind === "screen");
+  const features = side === "api" ? (apiList ?? []) : (ws.featureList ?? []).filter((f) => f.kind === "feature" || f.kind === "screen");
+  const pickFeat = (id: string) => (side === "api" ? setApiFeat(id) : ws.setFeature(id || null));
   const open = (p: string, line?: number) => ws.openFile(p, line ? { start: line, end: line } : null);
   /** 離れるファイルに読んだ印 */
   const markRead = (p: string | null) => {
@@ -182,10 +197,18 @@ export function WalkPanel({ current }: { current: string | null }) {
       <div class="walk">
         <p class="walk-lead">コードの入口から、1 つずつ先へ進んで読みます。どこから始めますか？</p>
         <div class="walk-feat">
+          <span class="sub">機能でたどる </span>
+          <span class="walk-side" role="group" aria-label="機能の側">
+            <button class="toggle" aria-pressed={side === "web"} onClick={() => setSide("web")} title="画面側の機能（features/ のフォルダ・画面）。選ぶとツリーも絞る">
+              画面側
+            </button>
+            <button class="toggle" aria-pressed={side === "api"} onClick={() => setSide("api")} title="API・裏の処理の側の機能（routes/・services/・workers/ などのフォルダ）。ツリーは絞らない">
+              API 側
+            </button>
+          </span>
           <label>
-            <span class="sub">機能でたどる </span>
-            <select value={feat?.id ?? ""} onChange={(e) => ws.setFeature(e.currentTarget.value || null)} title="機能を選ぶと、ツリーもその機能で絞る">
-              <option value="">（機能を選ばない）</option>
+            <select value={feat?.id ?? ""} onChange={(e) => pickFeat(e.currentTarget.value)} title={side === "api" ? "API・裏の処理の機能を選ぶ（ツリーは絞らない）" : "機能を選ぶと、ツリーもその機能で絞る"}>
+              <option value="">{side === "api" && !apiList ? "読み込んでいます…" : "（機能を選ばない）"}</option>
               {features.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.kind === "screen" ? `画面 ${f.name}` : f.name}
@@ -310,7 +333,14 @@ export function WalkPanel({ current }: { current: string | null }) {
       {msg && <p class="sub">{msg}</p>}
       {here && !res && !msg && <p class="sub">読んでいます…</p>}
       {res && !res.nexts.length && <p class="sub">ここから先へ進むファイルはありません（行き止まり）。「次の分かれ道へ」でほかの道へ。</p>}
-      {feat && <p class="sub walk-featnote">機能「{feat.name}」の中を先に出しています。</p>}
+      {feat && (
+        <p class="sub walk-featnote">
+          {side === "api" ? "API 側の" : ""}機能「{feat.name}」の中を先に出しています。{" "}
+          <button class="link" onClick={() => pickFeat("")} title="機能の中・外を分けずに出す">
+            機能をやめる
+          </button>
+        </p>
+      )}
       {res?.nexts.filter((n) => inFeat(n.path)).map(row)}
       {res && feat && res.nexts.some((n) => !inFeat(n.path)) && (
         <>

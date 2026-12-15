@@ -63,6 +63,8 @@ export function registerRoutes(r: Router, ws: Workspace, registry: Registry, rul
   });
   // 機能の一覧（profile の features。ツリーを機能で絞る・読む順・変更が効くところ）
   r.get("/api/projects/:id/features", ({ params }) => ({ features: ws.get(params.id!).code.features() }));
+  // 「たどる」で選べる、API・裏の処理の側の機能（ツリーの「機能で絞る」には出さない）
+  r.get("/api/projects/:id/api-features", ({ params }) => ({ features: ws.get(params.id!).code.apiFeatures() }));
   // 読み手: URL の一覧・テーブル・画面と、画面が呼ぶ URL（profile の readers。無ければ探す）
   r.get("/api/projects/:id/readers", ({ params }) => ws.get(params.id!).code.readers());
   // 地図のもと（機能に入っているファイルどうしのつながり・テーブルを使うファイル・起動の入口のコマンド）
