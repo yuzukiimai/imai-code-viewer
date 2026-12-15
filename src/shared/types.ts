@@ -576,7 +576,8 @@ export type FeatureInfo = {
   /** テーブル: 説明・読み書きしている所（メソッドごと）・使う機能・出てくる画面（機能の id） */
   table?: { comment: string; users: { path: string; ops: string[]; methods: { name: string; line: number; ops: string[] }[] }[]; feats: string[]; screens: string[] };
   /** 起動の入口: 動かすコマンド・起動の流れ（入口と組み立て役。role は役目）・登録する URL（feature はそれを受ける機能の id） */
-  start?: { hows: EntryHow[]; chain: { path: string; role?: string }[]; mounts: (RouteMount & { feature?: string })[] };
+  /** mounts: 登録する URL（app.route）と画面（screen: true。画面の一覧のファイルから） */
+  start?: { hows: EntryHow[]; chain: { path: string; role?: string }[]; mounts: (RouteMount & { feature?: string; screen?: boolean })[] };
 };
 
 /**

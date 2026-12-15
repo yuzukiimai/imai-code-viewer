@@ -100,7 +100,7 @@ function secBox(sec: string, files: string[], cls: string, changed: Set<string>,
 
 /**
  * 起動の入口の地図: 動かすコマンド（緑）→ 入口のファイル → 組み立て役（import の向き）→
- * 登録する URL（橙の六角形。押すとその URL を受ける機能で絞る）
+ * 登録する URL・画面（橙の六角形。押すとその URL を受ける機能・その画面で絞る）
  */
 function startMapSrc(f: FeatureInfo, inp: MapInput): MapSrc {
   const sx = f.start!;
@@ -128,7 +128,15 @@ function startMapSrc(f: FeatureInfo, inp: MapInput): MapSrc {
   sx.mounts.forEach((m, i) => {
     const from = id.get(m.at);
     if (!from) return;
-    const name = m.feature ? (inp.features.find((x) => x.id === m.feature)?.name ?? base(m.file)) : base(m.file);
+    // 機能が無ければ、受けるファイルの場所（routes/x/handler.ts → x/handler.ts）
+    const name = m.feature ? (inp.features.find((x) => x.id === m.feature)?.name ?? base(m.file)) : m.file.split("/").slice(-2).join("/");
+    if (m.screen) {
+      // 画面: URL と画面のファイル。押すとその画面の機能で絞る
+      lines.push(`  m${i}{{"${mmText(m.prefix || "/")}<br/><small>〈画面〉${mmText(base(m.file))}</small>"}}:::peer`);
+      targets[`m${i}`] = m.feature ? { kind: "feature", id: m.feature } : { kind: "files", files: [m.file] };
+      E.add(from, `m${i}`, "solid", "画面を登録（ファイルの場所で URL が決まる）");
+      return;
+    }
     lines.push(`  m${i}{{"${mmText(m.prefix || "/")}<br/><small>${mmText(name)}</small>"}}:::peer`);
     targets[`m${i}`] = m.feature ? { kind: "feature", id: m.feature } : { kind: "files", files: [m.file] };
     E.add(from, `m${i}`, "solid", `URL を登録${codeTag("app.route(URL, …)")}`);

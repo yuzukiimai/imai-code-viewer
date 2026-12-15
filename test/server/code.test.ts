@@ -323,3 +323,33 @@ test("組み立て役がつなぐもの: どの機能にも入らないファイ
   assert.deepEqual(w1.handoffs, [{ via: "api/container.ts", line: 6, from: "api/services/triggers/receive.ts", to: ["api/workers/w1/client.ts"], calls: ["subscribe", "submit"] }]);
   assert.equal(f.find((x) => x.id === "worker:w2")!.handoffs, undefined);
 });
+
+test("起動の入口: URL・画面を登録するファイルで流れが止まらず、登録する URL・画面まで出す", () => {
+  const m: Record<string, string> = {
+    "package.json": JSON.stringify({ scripts: { start: "node api/index.ts", dev: "node web/main.tsx" } }),
+    "api/index.ts": 'import { app } from "./app";\napp.listen();',
+    "api/app.ts": 'import { Hono } from "hono";\nimport users from "./features/users/handler";\nimport health from "./routes/health";\nexport const app = new Hono();\napp.route("/users", users);\napp.route("/health", health);',
+    "api/features/users/handler.ts": 'import { Hono } from "hono";\nexport default new Hono().get("/", (c) => c);',
+    "api/routes/health.ts": 'import { Hono } from "hono";\nexport default new Hono().get("/", (c) => c);',
+    "web/main.tsx": 'import { routeTree } from "./src/routeTree.gen";\nrouteTree;',
+    "web/src/routeTree.gen.ts": 'import { Route as rootRoute } from "./routes/__root";\nimport { Route as IndexRoute } from "./routes/index";\nimport { Route as PostsRoute } from "./routes/posts.$id";\nexport const routeTree = rootRoute;',
+    "web/src/routes/__root.tsx": "export const Route = {};",
+    "web/src/routes/index.tsx": "export const Route = {};",
+    "web/src/routes/posts.$id.tsx": "export const Route = {};",
+  };
+  const code = createCodeService({ files: files(m), profile: () => ({}) });
+  const start = (p: string) => code.features().find((f) => f.id === `start:${p}`)!.start!;
+  const api = start("api/index.ts");
+  assert.deepEqual(api.chain.map((c) => c.path), ["api/index.ts", "api/app.ts"]);
+  assert.deepEqual(api.mounts.map((x) => [x.prefix, x.file, x.feature ?? null]), [
+    ["/users", "api/features/users/handler.ts", "feature:users"],
+    // 名前がファイルの場所に合う機能が無ければ、機能に結び付けない
+    ["/health", "api/routes/health.ts", null],
+  ]);
+  const web = start("web/main.tsx");
+  assert.deepEqual(web.chain.map((c) => c.path), ["web/main.tsx", "web/src/routeTree.gen.ts"]);
+  assert.deepEqual(web.mounts.map((x) => [x.prefix, x.file, x.line, x.screen, x.feature]), [
+    ["/", "web/src/routes/index.tsx", 2, true, "screen:/"],
+    ["/posts/:id", "web/src/routes/posts.$id.tsx", 3, true, "screen:/posts/:id"],
+  ]);
+});

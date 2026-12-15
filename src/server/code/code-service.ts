@@ -180,7 +180,7 @@ export function createCodeService({ files, profile }: { files: FileSource; profi
       if (featureCache?.key === key) return featureCache.list;
       const c = featureCtx(files.list(), getGraph(), pr, pairRules(), read);
       const list = [
-        ...startFeatures(getEntries(), getGraph(), pr),
+        ...startFeatures(getEntries(), getGraph(), pr, registrars(files.list(), getReaders())),
         ...buildFeatures(files.list(), getGraph(), pr, pairRules(), read),
         ...readerFeatures(c, getReaders()),
       ];
@@ -305,11 +305,20 @@ export type PairRule = (f: string) => string | null;
 const DEFAULT_FEATURES: FeatureRule[] = [
   { kind: "feature", label: "機能（features/・modules/ のフォルダ）", group: "(?:^|/)(?:features|modules)/([^/]+)/", traverse: "down", desc: "フォルダの中のファイルから、使うもの（import の先）へたどって集める" },
 ];
+/** 画面のルーターが作る、画面の一覧のファイル（TanStack Router の routeTree.gen.ts） */
+export const ROUTE_TREE = /(^|\/)routeTree\.gen\.ts$/;
+
+/** URL・画面を登録するファイル（app.route(...) を書いたファイルと、画面の一覧のファイル）。起動の流れに入れ、その先の URL・画面へ線を引く */
+function registrars(list: string[], rd: ReadersResult): Set<string> {
+  return new Set([...(rd.mounts ?? []).map((m) => m.at), ...(rd.screens.length ? list.filter((f) => ROUTE_TREE.test(f) && !f.includes("node_modules/")) : [])]);
+}
+
 /**
  * 起動の入口の機能: 入口のファイルと、そこから値として使う組み立て役（profile の assembly）をたどったもの。
- * assembly が無ければ、入口が直に使うファイルまで（その先は、ほかの機能で見る）
+ * assembly が無ければ、入口が直に使うファイルまで（その先は、ほかの機能で見る）。
+ * URL・画面を登録するファイル（registrars）も起動の流れに入れる。そこで流れが止まって見えないように、登録する URL・画面へ線を引く
  */
-function startFeatures(entries: Map<string, EntryInfo>, g: Graph, pr: Profile): FeatureInfo[] {
+function startFeatures(entries: Map<string, EntryInfo>, g: Graph, pr: Profile, regs: Set<string> = new Set()): FeatureInfo[] {
   const assembly = (pr.assembly ?? []).map(tryRe).filter((r): r is RegExp => !!r);
   const out: FeatureInfo[] = [];
   for (const e of entries.values()) {
@@ -319,6 +328,7 @@ function startFeatures(entries: Map<string, EntryInfo>, g: Graph, pr: Profile): 
     while (q.length) {
       const f = q.shift()!;
       const d = dist.get(f)!;
+      // 登録するファイルの先（各 URL・画面のファイル）は、その URL・画面の機能で見る
       if (d > 0 && !assembly.some((r) => r.test(f))) continue;
       if (d >= MAX_DEPTH) continue;
       for (const [n, typeOnly] of g.imports.get(f) ?? []) {
@@ -339,7 +349,7 @@ function startFeatures(entries: Map<string, EntryInfo>, g: Graph, pr: Profile): 
       files: files.sort(),
       // 入口と組み立て役（assembly）は「起動の流れ」、そこから使うものは「起動が使うもの」
       order: [...dist]
-        .map(([path, d]) => ({ path, d, chain: d === 0 || assembly.some((r) => r.test(path)) }))
+        .map(([path, d]) => ({ path, d, chain: d === 0 || regs.has(path) || assembly.some((r) => r.test(path)) }))
         .sort((a, b) => Number(b.chain) - Number(a.chain) || a.d - b.d || a.path.localeCompare(b.path))
         .map((o) => ({ path: o.path, sec: o.chain ? "起動の流れ（入口から組み立て役へ）" : "起動が使うもの" })),
     });
@@ -639,7 +649,25 @@ function enrichFeatures(
       f.start = {
         hows: e?.hows ?? [],
         chain: chain.map((p) => ({ path: p, ...(roleOf(p) ? { role: roleOf(p) } : {}) })),
-        mounts: (x.rd.mounts ?? []).filter((m) => chain.includes(m.at)).map((m) => ({ ...m, ...(featOf(m.file) ? { feature: featOf(m.file) } : {}) })),
+        mounts: [
+          // URL を受ける機能は、名前がファイルの場所に入っているものだけ（機能が広すぎて、関係ない機能に当たらないように）。無ければファイルを開く
+          ...(x.rd.mounts ?? []).filter((m) => chain.includes(m.at)).map((m) => {
+            const own = plain.filter((p) => p.files.includes(m.file) && m.file.split("/").includes(p.name)).sort((a, b) => a.files.length - b.files.length)[0]?.id;
+            return { ...m, ...(own ? { feature: own } : {}) };
+          }),
+          // 画面の一覧のファイルから、各画面へ（外枠は除く。画面の機能があればそこへ）
+          ...chain.filter((p) => ROUTE_TREE.test(p)).flatMap((at) => {
+            const lines = (x.read(at) ?? "").split("\n");
+            return x.rd.screens
+              .filter((s) => !s.layout)
+              .map((s) => {
+                const stem = s.file.slice(s.file.lastIndexOf("/routes/") + 1).replace(/\.[jt]sx?$/, "");
+                const i = lines.findIndex((l) => /^\s*import\b/.test(l) && l.includes(stem));
+                const id = `screen:${s.url}`;
+                return { at, line: i + 1 || 1, prefix: s.url, file: s.file, screen: true, ...(list.some((f) => f.id === id) ? { feature: id } : {}) };
+              });
+          }),
+        ],
       };
     }
   }

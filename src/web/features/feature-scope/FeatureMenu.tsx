@@ -211,7 +211,7 @@ export function ReadOrder({ current, count, changedOnly }: { current: string | n
           </ul>
           {f.start.mounts.length > 0 && (
             <>
-              <b>登録する URL</b> <small class="sub">（{short(f.start.mounts[0]!.at)}）</small>
+              <b>{f.start.mounts.every((m) => m.screen) ? "登録する画面" : "登録する URL"}</b> <small class="sub">（{short(f.start.mounts[0]!.at)}）</small>
               <ul>
                 {f.start.mounts.map((m) => (
                   <li key={`${m.at}:${m.line}:${m.prefix}`}>
