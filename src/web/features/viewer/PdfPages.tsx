@@ -6,15 +6,21 @@
 //   （全部のページの大きさを先に調べると、ページの多い PDF ではファイルのあちこちを読むので、出るまで待たされる）
 // - ファイルは要る分だけ範囲で読む（全部を流して読まない。大きい PDF でも、要るページの分だけ）
 // - 大きさは「幅に合わせる」か倍率。今のページ（いちばん上に見えているページ）を知らせる
-import { getDocument, GlobalWorkerOptions, TextLayer } from "pdfjs-dist";
+import { getDocument, PDFWorker, TextLayer } from "pdfjs-dist";
 // worker（PDF を裏で読む）は、Vite に worker としてまとめさせる（.js になり、ふつうのスクリプトとして配れる）。
 // ?url で .mjs のまま配ると、ブラウザが worker として読めないことがあった
 import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker";
 import type { RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-// worker は 1 つを作って、どの PDF でも使い回す
-GlobalWorkerOptions.workerPort ??= new PdfWorker();
+// worker は 1 つを作って、どの PDF でも使い回す。PDF を閉じても止めない
+// （getDocument に worker を渡さないと、PDF を閉じたときに worker まで止まり、次に開く PDF が出なくなる）
+let shared: PDFWorker | null = null;
+const worker = () => {
+  // port の型は pdf.js の型の書き方の都合で null になっているが、Worker を渡すのが正しい使い方
+  if (!shared || shared.destroyed) shared = new PDFWorker({ port: new PdfWorker() as unknown as null });
+  return shared;
+};
 /** pdf.js が読みに来る付属のファイル（サーバーの routes/pdfjs.ts） */
 const ASSETS = "/api/pdfjs";
 
@@ -46,6 +52,7 @@ export function PdfPages({ url, zoom, onInfo, onPage, jump }: Props) {
     setErr("");
     const task = getDocument({
       url,
+      worker: worker(),
       // 要る分だけを範囲で読む。読む単位は大きめにして、呼び出しの数を減らす
       disableStream: true,
       disableAutoFetch: true,
