@@ -2,65 +2,73 @@
 // ファイルを開いていないときは、フォルダ全体への質問・コードツアー・用語集を出す。
 // コードツアーの再生中は、右下に案内（TourPlayer）を浮かべる。
 // 差分があれば（ブランチ・PR/MR）、左に「変更」タブを出す。上の帯の「⎇ ▾」で、ほかのブランチ・PR/MR を取り出して開く。
-// ⌘P / Ctrl+P でファイル名で探す。⇧⌘F で「検索」タブ。⌘K / Ctrl+K で関数・型などの名前で探す。⌘B / Ctrl+B で左を隠す。
+// ⌘P / Ctrl+P・⌘K / Ctrl+K で左のツリーの検索欄へ（ファイル名と、関数・型などの名前を探す）。⇧⌘F で「検索」タブ。⌘B / Ctrl+B で左を隠す。
 // ⌥H / ⌥L（とマウスの戻る・進むのボタン）で、前に見ていた所へ戻る・進む。
 // 右の本体はタブと分割（Panes.tsx）。⇧← / ⇧→ でとなりのタブへ。
 // 左のタブは切り替えても消さずに隠すだけにする（ツリーの開き具合・検索の結果を残す）。
 import { ChangesPage } from "../changes/ChangesPage.tsx";
+import { UsageMeter } from "../learn/UsageMeter.tsx";
+import { WalkPanel } from "../walk/WalkPanel.tsx";
 import { JaBatchButton } from "../learn/JaBatchButton.tsx";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
 import { focusCard } from "../../lib/focus-card.ts";
-import { getLastWord, openSearch, REVEAL_DIR_EVENT, selectedText } from "../../lib/handoff.ts";
+import { getLastWord, openSearch, REVEAL_DIR_EVENT, seedText, selectedText } from "../../lib/handoff.ts";
 import { useStored } from "../../lib/stored.ts";
 import { buildTermIndex } from "../../lib/term-links.ts";
-import { canGoBack, navigate, type Route } from "../../app/route.ts";
+import { canGoBack, canGoForward, navigate, resetHistory, type Route } from "../../app/route.ts";
 import { MOD } from "../../lib/platform.ts";
 import { BranchMenu } from "../changes/BranchMenu.tsx";
 import { ChangesPanel } from "../changes/ChangesPanel.tsx";
 import { FileTree } from "../files/FileTree.tsx";
 import { useFeatures } from "../feature-scope/useFeatures.ts";
-import { QuickOpen } from "../files/QuickOpen.tsx";
 import { TourPlayer } from "../learn/TourPlayer.tsx";
 import { PageQuestions } from "../threads/PageQuestions.tsx";
 import { SelectionAsk } from "../threads/SelectionAsk.tsx";
-import { useJaAllToggle } from "../viewer/preferences.ts";
+import { useAnnotationsShown, useFileBarShown, useJaAllToggle } from "../viewer/preferences.ts";
 import { NavPanel } from "../nav/NavPanel.tsx";
-import { SymbolSearch } from "../nav/SymbolSearch.tsx";
+import { focusTreeSearch } from "../files/tree-search.ts";
 import { useNav } from "../nav/useNav.ts";
 import { SearchPanel } from "../search/SearchPanel.tsx";
 import { NoteList } from "../notes/NoteList.tsx";
 import { ThreadList } from "../threads/ThreadList.tsx";
 import { CodeView } from "../viewer/CodeView.tsx";
 import { IMAGE_RE, ImageView } from "../viewer/ImageView.tsx";
+import { gotoPdfThread, PDF_RE, PdfView } from "../viewer/PdfView.tsx";
 import { WorkspaceContext, type TourPlay, type WorkspaceCtx } from "./context.ts";
 import { ProjectHome } from "./ProjectHome.tsx";
-import { MapView } from "../feature-map/MapView.tsx";
+import { ConvertView } from "../convert/ConvertView.tsx";
+import { parseConvertKey } from "../../../shared/convert.ts";
 import { Panes } from "./Panes.tsx";
 import { MDPREV, routeOfKey } from "./panes.ts";
 import { useProjectData } from "./useProjectData.ts";
 
-type Tab = "files" | "changes" | "search" | "refs" | "threads" | "notes";
+type Tab = "files" | "walk" | "changes" | "search" | "refs" | "threads" | "notes";
 // 並び（ファイル・検索・質問・メモ・参照）。「変更」は差分があるときだけ、ファイルの次に出す
-const TABS: Record<Tab, string> = { files: "ファイル", changes: "変更", search: "検索", threads: "質問", notes: "メモ", refs: "参照" };
+const TABS: Record<Tab, string> = { files: "ファイル", walk: "たどる", changes: "変更", search: "検索", threads: "質問", notes: "メモ", refs: "参照" };
 
 type ProjectRoute = Extract<Route, { page: "project" }>;
 
 /** 前に見ていた所へ戻る。最初に開いたページでは何もしない（アプリの外へ出ないように） */
 const goBack = () => canGoBack() && history.back();
+/** 次に見ていた所へ進む。進む先が無ければ何もしない */
+const goForward = () => canGoForward() && history.forward();
 
 /** 左の欄のはじめの幅（境目のダブルクリックでも、この幅に戻す） */
 const SIDE_DEFAULT = 320;
 
 /** ⌘B のキーの受け口から、今の値を見るため（受け口は 1 度だけ付ける） */
 const sideHiddenRef = { v: false };
+const shellOpenRef = { v: false };
 
 const KEYS: [string, string][] = [
-  [`${MOD}P`, "ファイル名で探す"],
-  [`${MOD}K`, "関数・型などの名前で探す"],
+  [`${MOD}P`, "左のツリーの検索欄へ（ファイル名・関数や型の名前で探す）"],
+  [`${MOD}K`, "同じ欄へ、選んだ文字・押した名前を入れて移る"],
   [`${MOD}F`, "ファイルの中を探す（選んだ文字・押した名前が入る）"],
   [`${MOD}G / ⇧${MOD}G`, "ファイルの中の次・前の当たり（F3 でも）"],
   [`⇧${MOD}F`, "フォルダ全体を探す（「検索」タブ）"],
   [`${MOD}B`, "左の欄を隠す・出す"],
+  [`${MOD}J`, "下のターミナルを出す・隠す（シェルは動いたまま。⌃` でも）"],
   ["⌥H / ⌥L", "戻る・進む（マウスの戻る・進むのボタンでも）"],
   ["⇧← / ⇧→", "となりのタブへ"],
   [`${MOD}+クリック`, "定義へ移る"],
@@ -98,6 +106,38 @@ function KeyList({ onClose }: { onClose: () => void }) {
   );
 }
 
+
+/** 地図の画面（設計・機能の地図・処理の流れ）。大きいので、開いたときに初めて読み込む（ふだんの画面の読み込みを軽くする） */
+type MapProps = { which: string };
+let mapMod: Promise<{ MapView: (p: MapProps) => ComponentChildren }> | null = null;
+function LazyMapView(props: MapProps) {
+  const [View, setView] = useState<((p: MapProps) => ComponentChildren) | null>(null);
+  useEffect(() => {
+    mapMod ??= import("../feature-map/MapView.tsx");
+    let alive = true;
+    mapMod.then((m) => alive && setView(() => m.MapView));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return View ? <View {...props} /> : <p class="empty sub">読み込んでいます…</p>;
+}
+
+/** ターミナル（xterm.js は大きいので、出したときに初めて読み込む） */
+type DockProps = { onHide: () => void };
+let dockMod: Promise<{ TerminalDock: (p: DockProps) => ComponentChildren }> | null = null;
+function LazyTerminalDock(props: DockProps) {
+  const [Dock, setDock] = useState<((p: DockProps) => ComponentChildren) | null>(null);
+  useEffect(() => {
+    dockMod ??= import("../terminal/TerminalDock.tsx");
+    let alive = true;
+    dockMod.then((m) => alive && setDock(() => m.TerminalDock));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return Dock ? <Dock {...props} /> : <section class="term-dock term-loading sub">ターミナルを読み込んでいます…</section>;
+}
 export function Workspace({ route }: { route: ProjectRoute }) {
   const data = useProjectData(route.id);
   const [tab, setTab] = useState<Tab>("files");
@@ -110,7 +150,6 @@ export function Workspace({ route }: { route: ProjectRoute }) {
     const name = co ? `${co.label}${co.kind === "request" && co.title ? ` ${co.title}` : ""}` : data.project?.name;
     document.title = name ? `${name} - imai-code-viewer` : "imai-code-viewer";
   }, [co?.label, co?.title, data.project?.name]);
-  const [quickOpen, setQuickOpen] = useState(false);
   // 再生中のツアーは覚えておき、ページを読み直しても続ける
   const [tourPlay, setTourPlay] = useStored<TourPlay | null>(
     `icv.tourPlay.${route.id}`,
@@ -124,21 +163,18 @@ export function Workspace({ route }: { route: ProjectRoute }) {
     },
     (v) => JSON.stringify(v),
   );
-  const [symbolSearch, setSymbolSearch] = useState(false);
-  /** ⌘K と ⌘P を切り替えたとき、打っていた文字を持っていく */
-  const [paletteText, setPaletteText] = useState<string | null>(null);
-  const switchPalette = (m: "file" | "sym", text: string) => {
-    setPaletteText(text);
-    setQuickOpen(m === "file");
-    setSymbolSearch(m === "sym");
-  };
   const [cheatFocus, setCheatFocus] = useState<string | null>(null);
   const [termFocus, setTermFocus] = useState<WorkspaceCtx["termFocus"]>(null);
   const termIndex = useMemo(() => buildTermIndex(data.primer, data.glossary.entries), [data.primer, data.glossary.entries]);
   const [sideHidden, setSideHidden] = useStored("icv.sideHidden", (raw) => raw === "1", (v) => (v ? "1" : "0"));
   const [sideWidth, setSideWidth] = useStored("icv.sideWidth", (raw) => Math.min(800, Math.max(160, Number(raw) || SIDE_DEFAULT)));
   const [showKeys, setShowKeys] = useState(false);
+  // 下の欄のターミナル（出しているか）。⌃` でも切り替える
+  const [shellOpen, setShellOpen] = useStored("icv.termOpen", (raw) => raw === "1", (v) => (v ? "1" : "0"));
+  shellOpenRef.v = shellOpen;
   const [jaAll, toggleJaAll] = useJaAllToggle();
+  const [fileBar, setFileBar] = useFileBarShown();
+  const [annotations, setAnnotations] = useAnnotationsShown();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -146,7 +182,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
       if (e.altKey && !e.metaKey && !e.ctrlKey && !typing && (e.code === "KeyH" || e.code === "KeyL")) {
         e.preventDefault();
         if (e.code === "KeyH") goBack();
-        else history.forward();
+        else goForward();
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
         // ⇧⌘F: 「検索」タブを開き、選んだ文字か最後に押した名前を入れる
         e.preventDefault();
@@ -160,10 +196,14 @@ export function Workspace({ route }: { route: ProjectRoute }) {
         setSideHidden(!sideHiddenRef.v);
       } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "p") {
         e.preventDefault(); // ブラウザの印刷を開かない
-        switchPalette("file", ""), setPaletteText(null);
+        setTab("files");
+        setSideHidden(false);
+        focusTreeSearch();
       } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        switchPalette("sym", ""), setPaletteText(null);
+        setTab("files");
+        setSideHidden(false);
+        focusTreeSearch(seedText() || null);
       }
     };
     // マウスの戻る（3）・進む（4）のボタン
@@ -171,18 +211,32 @@ export function Workspace({ route }: { route: ProjectRoute }) {
       if (e.button === 3 || e.button === 4) {
         e.preventDefault();
         if (e.button === 3) goBack();
-        else history.forward();
+        else goForward();
       }
+    };
+    // ⌘J（Mac 以外は Ctrl+J）・⌃`: ターミナルを出す・隠す（VS Code と同じ）。Mac の ⌃J はシェルの改行なので取らない。
+    // ターミナルの中からでも効くよう、いちばん先（capture）で受け、ターミナル（xterm）には渡さない
+    // （渡すと、ターミナルに文字が打たれてしまう）
+    const onShellKey = (e: KeyboardEvent) => {
+      const toggle =
+        (e.ctrlKey && !e.metaKey && !e.altKey && (e.code === "Backquote" || e.key === "`")) ||
+        ((MOD === "⌘" ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyJ");
+      if (!toggle) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) setShellOpen(!shellOpenRef.v);
     };
     // ⌘（Ctrl）を押している間は、コードの上を指の形にする
     const onMod = (e: KeyboardEvent) => document.body.classList.toggle("mod-down", e.metaKey || e.ctrlKey);
     const offMod = () => document.body.classList.remove("mod-down");
+    addEventListener("keydown", onShellKey, true);
     addEventListener("keydown", onKey);
     addEventListener("keydown", onMod);
     addEventListener("keyup", onMod);
     addEventListener("blur", offMod);
     addEventListener("mouseup", onMouse);
     return () => {
+      removeEventListener("keydown", onShellKey, true);
       removeEventListener("keydown", onKey);
       removeEventListener("keydown", onMod);
       removeEventListener("keyup", onMod);
@@ -285,7 +339,6 @@ export function Workspace({ route }: { route: ProjectRoute }) {
   }
 
   // タブの数は、解決したものも含めた全部（利用者に確かめて決めた）
-  const openCount = data.threads.length;
   const openNotes = data.notes.length;
 
   return (
@@ -293,20 +346,6 @@ export function Workspace({ route }: { route: ProjectRoute }) {
       {/* ほかのブランチ・PR/MR を見ているときは、帯に橙の線を引く（既定のブランチではないことが一目で分かるように） */}
       <div class={`ws ${sideHidden ? "side-hidden" : ""} ${data.changes ? "branchmode" : ""}`}>
         <header class="topbar">
-          <button class="link" onClick={() => navigate({ page: "picker" })} title="フォルダを選ぶ画面へ">
-            ← フォルダ
-          </button>
-          <span class="history-btns">
-            <button class="icon-btn" onClick={goBack} disabled={!canGoBack()} title="戻る（⌥H・マウスの戻るボタン）" aria-label="戻る">
-              ‹
-            </button>
-            <button class="icon-btn" onClick={() => history.forward()} title="進む（⌥L・マウスの進むボタン）" aria-label="進む">
-              ›
-            </button>
-          </span>
-          <button class="icon-btn" aria-pressed={!sideHidden} onClick={() => setSideHidden(!sideHidden)} title={`左の欄を${sideHidden ? "出す" : "隠す"}（${MOD}B）`}>
-            ☰
-          </button>
           {/* 題を押すと、フォルダのトップへ */}
           <strong
             class="brand"
@@ -319,20 +358,34 @@ export function Workspace({ route }: { route: ProjectRoute }) {
           >
             Imai-Code-Viewer
           </strong>
+          <button class="icon-btn" onClick={() => navigate({ page: "picker" })} title="フォルダを選ぶ画面へ" aria-label="フォルダを選ぶ画面へ">
+            <svg class="folder-ico" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z" />
+            </svg>
+          </button>
+          <span class="history-btns">
+            <button class="icon-btn hist-arrow" onClick={goBack} disabled={!canGoBack()} title="戻る（⌥H・マウスの戻るボタン）" aria-label="戻る">
+              ‹
+            </button>
+            <button class="icon-btn hist-arrow" onClick={goForward} disabled={!canGoForward()} title="進む（⌥L・マウスの進むボタン）" aria-label="進む">
+              ›
+            </button>
+            <button class="icon-btn" onClick={resetHistory} title="戻る・進むの履歴をリセットする（今の画面から始める）" aria-label="戻る・進むをリセット">
+              ↺
+            </button>
+          </span>
+          <button class="icon-btn" aria-pressed={!sideHidden} onClick={() => setSideHidden(!sideHidden)} title={`左の欄を${sideHidden ? "出す" : "隠す"}（${MOD}B）`}>
+            ☰
+          </button>
           <BranchMenu />
           <span class="spacer" />
           {nav.flash && <span class="flash">{nav.flash}</span>}
-          <button class="link" onClick={() => (switchPalette("file", ""), setPaletteText(null))} title={`ファイル名で探す（${MOD}P）`}>
-            ファイルを探す
-          </button>
-          <button class="link" onClick={() => (switchPalette("sym", ""), setPaletteText(null))} title={`関数・クラス・型などの名前で探す（${MOD}K）`}>
-            名前で探す
-          </button>
-          <button class="link" onClick={() => navigate({ page: "project", id: route.id, file: null, lines: null })}>
-            全体に質問
+          <UsageMeter />
+          <button class="link" title="フォルダのトップ（全体への質問・コードツアー・用語集・前提知識・早見表・まとめて日本語化・設定）を開く" onClick={() => navigate({ page: "project", id: route.id, file: null, lines: null })}>
+            トップ
           </button>
           <button class="link" title="設計の考え方・フォルダの役割・URL・テーブル・画面・機能の一覧" onClick={() => openMap("overview")}>
-            全体の地図
+            設計
           </button>
           <JaBatchButton />
           {data.changes && (
@@ -340,6 +393,12 @@ export function Workspace({ route }: { route: ProjectRoute }) {
               変更
             </button>
           )}
+          <button class="toggle" aria-pressed={annotations} onClick={() => setAnnotations(!annotations)} title="すべてのファイルで、行の下の質問・メモを出す・隠す（隠しても行番号の色は残る。一覧から選ぶ・送ると出す）">
+            質問・メモ {annotations ? "オン" : "オフ"}
+          </button>
+          <button class="toggle" aria-pressed={fileBar} onClick={() => setFileBar(!fileBar)} title="すべてのファイルで、コードの上の「このファイル」の帯を出す・隠す">
+            このファイル {fileBar ? "オン" : "オフ"}
+          </button>
           <button
             class="toggle"
             aria-pressed={jaAll}
@@ -347,6 +406,9 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             title="すべてのファイルで、コードの右に日本語訳を出す・隠す（ファイルの上の「日本語」は、そのファイルだけ）"
           >
             日本語訳 {jaAll ? "オン" : "オフ"}
+          </button>
+          <button class="toggle" aria-pressed={shellOpen} onClick={() => setShellOpen(!shellOpen)} title={`下にターミナル（このフォルダで、ふだんのシェル）を出す・隠す（${MOD}J）。隠してもシェルは動いたまま`}>
+            ターミナル {shellOpen ? "オン" : "オフ"}
           </button>
           <span class="keys-wrap">
             <button class="link" aria-expanded={showKeys} onClick={() => setShowKeys(!showKeys)} title="キーボードの操作の一覧">
@@ -360,7 +422,6 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             {(Object.keys(TABS) as Tab[]).filter((k) => k !== "changes" || data.changes).map((k) => (
               <button key={k} aria-selected={tab === k} onClick={() => setTab(k)}>
                 {TABS[k]}
-                {k === "threads" && openCount > 0 && <small> {openCount}</small>}
                 {k === "notes" && openNotes > 0 && <small> {openNotes}</small>}
                 {k === "changes" && data.changes && <small> {data.changes.files.length}</small>}
               </button>
@@ -369,6 +430,9 @@ export function Workspace({ route }: { route: ProjectRoute }) {
           <div class="side-body">
             <div class="side-pane" hidden={tab !== "files"}>
               <FileTree current={route.file} />
+            </div>
+            <div class="side-pane" hidden={tab !== "walk"}>
+              {tab === "walk" && <WalkPanel current={route.file} />}
             </div>
             {data.changes && (
               <div class="side-pane" hidden={tab !== "changes"}>
@@ -387,7 +451,11 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             <div class="side-pane" hidden={tab !== "threads"}>
               <ThreadList
                 onPick={(t) => {
-                  if (t.path) ctx.openFile(t.path, t.startLine ? { start: t.startLine, end: t.endLine ?? t.startLine } : null);
+                  if (t.path) {
+                    ctx.openFile(t.path, t.startLine ? { start: t.startLine, end: t.endLine ?? t.startLine } : null);
+                    // PDF は、質問のページ（選んで聞いたなら、その文）へ移る
+                    if (PDF_RE.test(t.path)) gotoPdfThread(t.path, t.id);
+                  }
                   else if (t.page === "changes") ctx.openMap("changes");
                   else if (t.page === "map") navigate({ page: "project", id: route.id, file: null, lines: null, map: t.ref || "overview" });
                   else {
@@ -404,23 +472,27 @@ export function Workspace({ route }: { route: ProjectRoute }) {
           </div>
           <div class="side-resize" onPointerDown={startResize} onDblClick={() => setSideWidth(SIDE_DEFAULT)} title="ドラッグで幅を変える（ダブルクリックで元の幅）" />
         </aside>
+        <div class="main-col">
         <Panes
           route={route}
           render={(key, lines, md, mdBeside) => {
             if (key === MDPREV) return md ? <CodeView key={`md:${md}`} path={md} lines={null} forcePreview /> : <p class="pane-empty">.md のファイルを開くと、ここにプレビューを出します。</p>;
             const r = routeOfKey(key);
             if (r.map === "changes") return <ChangesPage />;
-            if (r.map) return <MapView key={r.map} which={r.map} />;
+            const conv = r.map ? parseConvertKey(r.map) : null;
+            if (conv) return <ConvertView key={r.map} kind={conv.kind} path={conv.path} />;
+            if (r.map) return <LazyMapView key={r.map} which={r.map} />;
+            if (r.file && PDF_RE.test(r.file)) return <PdfView key={r.file} path={r.file} />;
             if (r.file) return IMAGE_RE.test(r.file) ? <ImageView path={r.file} /> : <CodeView key={r.file} path={r.file} lines={lines} forceCode={mdBeside} />;
             return <ProjectHome />;
           }}
         />
+        {shellOpen && <LazyTerminalDock onHide={() => setShellOpen(false)} />}
+        </div>
       </div>
       <TourPlayer />
       <SelectionAsk />
       <PageQuestions />
-      {symbolSearch && <SymbolSearch initial={paletteText ?? undefined} onClose={() => setSymbolSearch(false)} onSwitch={switchPalette} />}
-      {quickOpen && <QuickOpen initial={paletteText ?? ""} onClose={() => setQuickOpen(false)} onSwitch={switchPalette} />}
     </WorkspaceContext.Provider>
   );
 }

@@ -1,3 +1,9 @@
 # pnpm の設定。
 # 公開から 7 日（10080 分）たっていない版は入れない（乗っ取られた版をすぐ入れてしまわないように）。
 minimumReleaseAge: 10080
+# 入れるときに動かしてよい処理。node-pty（ターミナル）は、作り置きの無い OS では組み立てる
+allowBuilds:
+  node-pty: true
+# 入れない「あれば使う」部品。pdfjs-dist の @napi-rs/canvas は Node で PDF を描くためのもので、画面（ブラウザ）では使わない
+ignoredOptionalDependencies:
+  - "@napi-rs/canvas"

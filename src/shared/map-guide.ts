@@ -1,4 +1,4 @@
-// 全体の地図のページで使う、文字の処理（画面とテストの両方から使う）。
+// 設計のページで使う、文字の処理（画面とテストの両方から使う）。
 // - liveSlice: 今のコードから、例のコードを切り出す（profile の map.sections の examples）
 // - dirsFromDoc: 文書の Markdown の表から、フォルダの役割を読む（profile の map.dirsDoc）
 // - mapSegments・proseNames・withOverrides: 説明が古くなっていないかを確かめ、直しを反映する

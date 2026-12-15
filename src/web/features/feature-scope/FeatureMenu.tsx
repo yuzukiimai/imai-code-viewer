@@ -211,7 +211,7 @@ export function ReadOrder({ current, count, changedOnly }: { current: string | n
           </ul>
           {f.start.mounts.length > 0 && (
             <>
-              <b>登録する URL</b> <small class="sub">（{short(f.start.mounts[0]!.at)}）</small>
+              <b>{f.start.mounts.every((m) => m.screen) ? "登録する画面" : "登録する URL"}</b> <small class="sub">（{short(f.start.mounts[0]!.at)}）</small>
               <ul>
                 {f.start.mounts.map((m) => (
                   <li key={`${m.at}:${m.line}:${m.prefix}`}>
@@ -230,14 +230,23 @@ export function ReadOrder({ current, count, changedOnly }: { current: string | n
         <div class="ro-flows">
           {f.calls.length ? (
             <>
-              <b>この画面が呼ぶ api</b> <small class="sub">（そのファイルも入れている）</small>
+              <b>{f.kind === "screen" ? "この画面" : "この機能"}が呼ぶ api</b> <small class="sub">（受けるファイルと、その先の service・domain なども入れている）</small>
               <ul>
                 {f.calls.map((c) => (
                   <li key={`${c.method} ${c.url}`}>
                     <code>
                       {c.method} {c.url}
                     </code>
-                    {c.kind && <small class="sub"> {c.kind}</small>} {c.feature && <FeatButton id={c.feature} />}
+                    {c.kind && <small class="sub"> {c.kind}</small>}{" "}
+                    {c.feature ? (
+                      <FeatButton id={c.feature} />
+                    ) : (
+                      c.file && (
+                        <button class="link" title={c.file} onClick={() => ws.openFile(c.file!)}>
+                          → {c.file.split("/").slice(-2).join("/")}
+                        </button>
+                      )
+                    )}
                   </li>
                 ))}
               </ul>

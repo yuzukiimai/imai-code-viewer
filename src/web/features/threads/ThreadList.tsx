@@ -7,7 +7,7 @@ import { matchResolved, ResolvedFilter, useResolvedFilter } from "../../componen
 import { useWorkspace } from "../workspace/context.ts";
 import { threadPlace } from "./ThreadView.tsx";
 
-const scopeOf = (t: Thread) => (t.page === "changes" ? "変更" : t.page === "map" ? "地図" : !t.path ? "全体" : !t.startLine ? "ファイル" : "行");
+const scopeOf = (t: Thread) => (t.page === "changes" ? "変更" : t.page === "map" ? "地図" : !t.path ? "全体" : t.pdfPage ? "ページ" : !t.startLine ? "ファイル" : "行");
 
 export function ThreadList({ onPick }: { onPick: (t: Thread) => void }) {
   const ws = useWorkspace();

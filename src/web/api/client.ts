@@ -1,6 +1,9 @@
 // サーバーの API を呼ぶ道具。型は src/shared/types.ts と共通。
 import type { Layout } from "../../shared/layout.ts";
 import type {
+  ClaudeUsage,
+  TerminalInfo,
+  WalkResult,
   BlameInfo,
   EntryPaths,
   FeatureInfo,
@@ -23,6 +26,11 @@ import type {
   RelatedDocs,
   BrowseResult,
   ChangeSummary,
+  ConvertKind,
+  ProjectDataSummary,
+  ConvertResult,
+  ConvertRules,
+  ConvertState,
   ChangesResult,
   FileDiff,
   OpenCheckoutBody,
@@ -48,6 +56,7 @@ import type {
   SymbolResult,
   Thread,
   Tour,
+  FetchResult,
 } from "../../shared/types.ts";
 
 export type NavKind = "definition" | "implementation" | "references";
@@ -85,6 +94,10 @@ export const api = {
   projects: () => request<{ projects: ProjectInfo[] }>("GET", "/api/projects").then((r) => r.projects),
   openProject: (path: string) => request<{ project: ProjectInfo }>("POST", "/api/projects", { path }).then((r) => r.project),
   forgetProject: (id: string) => request("DELETE", `/api/projects/${q(id)}`),
+  projectData: (id: string) => request<ProjectDataSummary>("GET", `/api/projects/${q(id)}/data`),
+  orphanData: () => request<{ orphans: ProjectDataSummary[] }>("GET", "/api/orphan-data").then((r) => r.orphans),
+  purgeOrphan: (id: string) => request<{ ok: true; warnings: string[] }>("DELETE", `/api/orphan-data/${q(id)}`),
+  purgeProject: (id: string) => request<{ ok: true; warnings: string[] }>("DELETE", `/api/projects/${q(id)}/data`),
   project: (id: string) => request<{ project: ProjectInfo }>("GET", `/api/projects/${q(id)}`).then((r) => r.project),
   browse: (path?: string) => request<BrowseResult>("GET", `/api/browse${path ? `?path=${q(path)}` : ""}`),
   models: () => request<{ models: ModelOption[] }>("GET", "/api/models").then((r) => r.models),
@@ -93,6 +106,8 @@ export const api = {
   file: (id: string, path: string) => request<FileText>("GET", `/api/projects/${q(id)}/file?path=${q(path)}`),
   blame: (id: string, path: string, line: number) => request<BlameInfo>("GET", `/api/projects/${q(id)}/blame?path=${q(path)}&line=${line}`),
   rawUrl: (id: string, path: string) => `/api/projects/${q(id)}/raw?path=${q(path)}`,
+  /** HTML のプレビュー用。パスの形なので、HTML の中の相対パスもそのまま読める（server/routes/site.ts） */
+  siteUrl: (id: string, path: string) => `/api/projects/${q(id)}/site/${path.split("/").map(q).join("/")}`,
   search: (id: string, s: SearchQuery) => {
     const p = new URLSearchParams({ q: s.q });
     if (s.caseSensitive) p.set("cs", "1");
@@ -118,6 +133,7 @@ export const api = {
   removeNote: (id: string, nid: string) => request("DELETE", `/api/projects/${q(id)}/notes/${q(nid)}`),
 
   reads: (id: string) => request<{ reads: Reads }>("GET", `/api/projects/${q(id)}/reads`).then((r) => r.reads),
+  clearReads: (id: string) => request<{ reads: Reads }>("DELETE", `/api/projects/${q(id)}/reads`).then((r) => r.reads),
   setRead: (id: string, path: string, read: boolean) =>
     request<{ reads: Reads }>("POST", `/api/projects/${q(id)}/reads`, { path, read }).then((r) => r.reads),
 
@@ -130,6 +146,13 @@ export const api = {
   startJa: (id: string, path: string, grain: JaGrain, model: string) =>
     request<{ ja: JaState }>("POST", `/api/projects/${q(id)}/ja`, { path, grain, model }).then((r) => r.ja),
   removeJa: (id: string, path: string) => request("DELETE", `/api/projects/${q(id)}/ja?path=${q(path)}`),
+
+  convert: (id: string, kind: ConvertKind, path: string) => request<ConvertState>("GET", `/api/projects/${q(id)}/convert?kind=${kind}&path=${q(path)}`),
+  startConvert: (id: string, kind: ConvertKind, path: string, model: string) =>
+    request<{ result: ConvertResult }>("POST", `/api/projects/${q(id)}/convert`, { kind, path, model }).then((r) => r.result),
+  claudeUsage: () => request<{ usage: ClaudeUsage | null }>("GET", "/api/claude-usage"),
+  convertRules: (kind: ConvertKind) => request<ConvertRules>("GET", `/api/convert-rules/${kind}`),
+  saveConvertRules: (kind: ConvertKind, text: string) => request<ConvertRules>("POST", `/api/convert-rules/${kind}`, { text }),
 
   tours: (id: string) => request<{ tours: Tour[] }>("GET", `/api/projects/${q(id)}/tours`).then((r) => r.tours),
   /** ツアーのテーマの例（profile.json の tourIdeas） */
@@ -156,6 +179,7 @@ export const api = {
     request<CallsResult>("GET", `/api/projects/${q(id)}/nav/calls?path=${q(path)}&line=${line}&col=${col}&dir=${dir}`),
   hover: (id: string, path: string, line: number, col: number) =>
     request<HoverResult>("GET", `/api/projects/${q(id)}/nav/hover?path=${q(path)}&line=${line}&col=${col}`),
+  apiFeatures: (id: string) => request<{ features: FeatureInfo[] }>("GET", `/api/projects/${q(id)}/api-features`).then((r) => r.features),
   features: (id: string) => request<{ features: FeatureInfo[] }>("GET", `/api/projects/${q(id)}/features`).then((r) => r.features),
   signals: (id: string) => request<{ signals: SignalInfo[] }>("GET", `/api/projects/${q(id)}/signals`).then((r) => r.signals),
   mapGuide: (id: string) => request<{ guide: MapGuide; fixed: string[] }>("GET", `/api/projects/${q(id)}/map-guide`),
@@ -172,12 +196,19 @@ export const api = {
   readers: (id: string) => request<ReadersResult>("GET", `/api/projects/${q(id)}/readers`),
   entryPaths: (id: string, path: string) => request<EntryPaths>("GET", `/api/projects/${q(id)}/entry-paths?path=${q(path)}`),
   layout: (id: string) => request<{ layout: Layout }>("GET", `/api/projects/${q(id)}/layout`).then((r) => r.layout),
+  terminals: (id: string) => request<{ terminals: TerminalInfo[] }>("GET", `/api/projects/${q(id)}/terminals`).then((r) => r.terminals),
+  openTerminal: (id: string, cols: number, rows: number) => request<{ terminal: TerminalInfo }>("POST", `/api/projects/${q(id)}/terminals`, { cols, rows }).then((r) => r.terminal),
+  terminalsStreamUrl: (id: string) => `/api/projects/${q(id)}/terminals/stream`,
+  terminalInput: (tid: string, data: string) => request("POST", `/api/terminals/${q(tid)}/input`, { data }),
+  terminalResize: (tid: string, cols: number, rows: number) => request("POST", `/api/terminals/${q(tid)}/resize`, { cols, rows }),
+  closeTerminal: (tid: string) => request("DELETE", `/api/terminals/${q(tid)}`),
+  walk: (id: string, path: string) => request<WalkResult>("GET", `/api/projects/${q(id)}/walk?path=${q(path)}`),
   fileSummary: (id: string, path: string) => request<{ summary: FileSummary }>("GET", `/api/projects/${q(id)}/file-summary?path=${q(path)}`).then((r) => r.summary),
   related: (id: string, path: string) => request<RelatedDocs>("GET", `/api/projects/${q(id)}/related?path=${q(path)}`),
   symbols: (id: string, query: string) => request<SymbolResult>("GET", `/api/projects/${q(id)}/nav/symbols?q=${q(query)}`),
 
   refs: (id: string) => request<RefsResult>("GET", `/api/projects/${q(id)}/refs`),
-  fetchRefs: (id: string) => request("POST", `/api/projects/${q(id)}/refs/fetch`, {}),
+  fetchRefs: (id: string) => request<FetchResult>("POST", `/api/projects/${q(id)}/refs/fetch`, {}),
   openCheckout: (id: string, body: OpenCheckoutBody) =>
     request<{ project: ProjectInfo }>("POST", `/api/projects/${q(id)}/checkouts`, body).then((r) => r.project),
   refreshCheckout: (id: string) => request<{ project: ProjectInfo; upToDate: boolean }>("POST", `/api/projects/${q(id)}/checkout/refresh`, {}),

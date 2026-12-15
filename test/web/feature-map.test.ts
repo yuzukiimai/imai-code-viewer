@@ -153,6 +153,26 @@ test("起動の地図: コマンド → 入口 → 組み立て役（役目）�
   assert.deepEqual(m.targets.m0, { kind: "feature", id: "feature:users" });
 });
 
+test("起動の地図: 画面の一覧のファイルから、画面の六角形へ（押すとその画面へ）。機能の無い URL は受けるファイルの場所を出す", () => {
+  const s = {
+    ...start,
+    start: {
+      hows: [{ label: "pnpm dev", file: "package.json", line: 5 }],
+      chain: [{ path: "web/main.tsx" }, { path: "web/src/routeTree.gen.ts" }],
+      mounts: [
+        { at: "web/src/routeTree.gen.ts", line: 2, prefix: "/posts/:id", file: "web/src/routes/posts.$id.tsx", screen: true, feature: "screen:/posts/:id" },
+        { at: "web/main.tsx", line: 3, prefix: "/health", file: "api/routes/health.ts" },
+      ],
+    },
+  };
+  const m = featureMapSrc(s, inp());
+  assert.match(m.src, /m0\{\{"\/posts\/:id<br\/><small>〈画面〉posts\.\$id\.tsx<\/small>"\}\}:::peer/);
+  assert.match(m.src, /c1 -->\|"画面を登録（ファイルの場所で URL が決まる）"\| m0/);
+  assert.deepEqual(m.targets.m0, { kind: "feature", id: "screen:/posts/:id" });
+  assert.match(m.src, /m1\{\{"\/health<br\/><small>routes\/health\.ts<\/small>"\}\}/);
+  assert.deepEqual(m.targets.m1, { kind: "files", files: ["api/routes/health.ts"] });
+});
+
 test("1 つの機能の地図: パッケージが 2 つ以上なら枠で分け、箱に層の呼び名を出す", () => {
   const m = featureMapSrc(screen, inp({ frameOf: (f) => f.split("/")[0], archOf: (sec) => (sec === "URL" ? "presentation 層" : undefined) }));
   assert.match(m.src, /subgraph P_web\["web"\]/);

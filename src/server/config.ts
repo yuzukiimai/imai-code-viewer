@@ -1,6 +1,6 @@
 // サーバー全体の設定。環境変数で替えられるものはここに集める。
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { ModelOption } from "../shared/types.ts";
 
 /**
@@ -11,7 +11,7 @@ export const DEFAULT_PORT = 47317;
 export const DEFAULT_DEV_PORT = 47318;
 
 export type Config = {
-  /** 保存データの置き場所。アプリのコードとは分ける（アプリを入れ直しても質問が消えないように） */
+  /** 保存データの置き場所。既定はアプリのフォルダの data/（git では無視する。1 か所で管理するため） */
   dataHome: string;
   host: string;
   port: number;
@@ -26,12 +26,14 @@ export type Config = {
   ghCommand: string;
   glabCommand: string;
   maxFileBytes: number;
+  /** コードの変換のルール（md）の置き場所。既定はアプリのフォルダの rules/（git で管理する） */
+  rulesDir: string;
 };
 
 export function loadConfig(overrides: Partial<Config> = {}): Config {
   const env = process.env;
   return {
-    dataHome: resolve(env.ICV_HOME ?? join(homedir(), ".imai-code-viewer")),
+    dataHome: resolve(env.ICV_HOME ?? fileURLToPath(new URL("../../data", import.meta.url))),
     host: env.ICV_HOST ?? "127.0.0.1",
     port: Number(env.ICV_PORT ?? DEFAULT_PORT),
     dev: false,
@@ -41,6 +43,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     ghCommand: env.ICV_GH ?? "gh",
     glabCommand: env.ICV_GLAB ?? "glab",
     maxFileBytes: 1024 * 1024,
+    rulesDir: resolve(env.ICV_RULES ?? fileURLToPath(new URL("../../rules", import.meta.url))),
     ...overrides,
   };
 }

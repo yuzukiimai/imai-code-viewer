@@ -14,6 +14,33 @@ export type Layout = { layers: LayerRule[]; fileRules: FileRule[]; packages: Pac
 
 export type Layer = { name: string; desc: string; color: LayerColor; dir: string; arch?: string };
 
+/**
+ * クラウド（AWS など）の設定をコードで書いた所（IaC）。アプリの infrastructure 層と名前が重なるので、先に分ける。
+ * リポジトリの直下の infra/・cdk/・terraform/ など、packages/・apps/ の下の infra/ など、どこにあっても cdk/・terraform/・pulumi/、.tf のファイル
+ */
+export const IAC_LAYER: LayerRule = {
+  pattern: "^(infra|infrastructure|iac|deploy|deployment|terraform|cdk|pulumi)/|^(packages|apps)/(infra|infrastructure|iac|cdk)/|(^|/)(cdk|terraform|pulumi)/|\\.tf$",
+  name: "インフラの設定（AWS などのクラウド）",
+  desc: "クラウド（AWS など）に作るもの（サーバー・DB・ネットワークなど）を、コードで書いた設定（IaC）。アプリのコードの層ではない。",
+  color: "other",
+};
+
+/**
+ * レイヤードアーキテクチャでよく使うフォルダの名前（profile に layers が無くても、どのリポジトリでも効く）。
+ * 並びは外側（URL・画面）から内側（domain）、その外（DB・外のサービス）の順。層のつながりの列の順にも使う。
+ * 名前の合うフォルダが無いリポジトリでは何も出ない
+ */
+export const ARCH_LAYERS: LayerRule[] = [
+  { pattern: "(^|/)(routes|pages)/.*\\.(tsx|jsx|vue|svelte)$", name: "画面（routes）", desc: "ファイルの場所で URL が決まる画面。", color: "view", arch: "presentation 層" },
+  { pattern: "(^|/)(routes|controllers?|handlers|presentation|interfaces)/", name: "URL を受ける所（routes・controllers）", desc: "URL を受け、入力を確かめ、仕事の手順（services など）を呼んで、結果を返す。業務の決まりはここに書かない。", color: "entry", arch: "presentation 層" },
+  { pattern: "(^|/)middlewares?/", name: "middleware", desc: "多くの URL の前後に挟む処理（ログ・認証・エラーの扱いなど）。", color: "entry", arch: "presentation 層" },
+  { pattern: "(^|/)workers?/", name: "workers（裏で動く処理）", desc: "URL を受けずに、裏で動く処理（キューを読む・決まった時間に動く など）。", color: "entry", arch: "presentation 層" },
+  { pattern: "(^|/)(services|usecases?|use-cases|application|interactors?)/", name: "仕事の手順（services・usecases）", desc: "1 つの仕事（ユースケース）の手順をまとめる。業務の決まりは domain を使い、データの出し入れは repository などに頼む。", color: "work", arch: "application 層" },
+  { pattern: "(^|/)(domain|domains|entities|entity|models?|value-objects?)/", name: "業務の決まり（domain）", desc: "業務の決まりと型。DB や URL などに頼らない、いちばん内側。ほかの層から使われるが、自分はほかの層を使わない。", color: "rule", arch: "domain 層" },
+  { pattern: "(^|/)(infrastructures?|infra|repositories|repository|adapters?|gateways?)/", name: "外とのやり取り（infrastructure）", desc: "DB や外のサービスとのやり取りの実装。domain が決めた約束（interface）を満たす。", color: "data", arch: "infrastructure 層" },
+  { pattern: "(^|/)(db|database)/", name: "DB（接続・スキーマ）", desc: "DB への接続と、テーブルの形（スキーマ）。", color: "data", arch: "infrastructure 層" },
+];
+
 /** どのプロジェクトにもある置き場所（profile に無いときに使う） */
 const BUILTIN_LAYERS: LayerRule[] = [
   { pattern: "^\\.github/workflows/", name: ".github/workflows（CI）", desc: "GitHub Actions の設定。push や PR のたびに、テスト・ビルドなどを自動で動かす。", color: "other" },
@@ -28,6 +55,8 @@ const BUILTIN_LAYERS: LayerRule[] = [
   { pattern: "^docs?/", name: "文書", desc: "設計・使い方・決まりごとなどの文書。", color: "other" },
   { pattern: "(^|/)scripts?/", name: "スクリプト", desc: "開発や運用の手順を動かす小さなプログラム。", color: "other" },
   { pattern: "(^|/)migrations?/", name: "マイグレーション", desc: "DB の形（テーブルなど）を変える手順。順に当てていく。", color: "data" },
+  IAC_LAYER,
+  ...ARCH_LAYERS,
   { pattern: "(^|/)public/", name: "public（そのまま配るファイル）", desc: "画像・アイコンなど、加工せずにそのまま配るファイル。", color: "view" },
   { pattern: "(^|/)components?/", name: "components（画面の部品）", desc: "画面の部品（コンポーネント）。", color: "view" },
   { pattern: "(^|/)hooks/", name: "hooks（フック）", desc: "use で始まる、状態と画面をつなぐ関数。", color: "work" },

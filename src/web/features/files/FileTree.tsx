@@ -3,26 +3,29 @@
 // - 「すべて開く」「すべて閉じる」。差分があれば「変わったファイルだけ」で、変わったファイルだけの木にする
 // - フォルダの中身は、開いているときだけ作る（大きなリポジトリでも重くしないため）
 // - 読んだファイルは薄く出し ✓ を付ける。フォルダには「読んだ数/ファイル数」
-// - 未解決の質問の数を、ファイルにもフォルダ（中の合計）にも出す
 // - 日本語訳: 訳のあるファイルに「訳」（作っている途中は「訳…」、古いものは「訳 古」）、フォルダには訳のある数
 // - 「機能で絞る」で、その機能のファイルだけの木にし、上に読む順を出す（feature-scope/）
 // - 比べる元から変わったファイルには A・M・R の印、その中のファイルが変わったフォルダには点を出す
 import { PIN_EVENT } from "../workspace/panes.ts";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { REVEAL_DIR_EVENT } from "../../lib/handoff.ts";
+import { MOD } from "../../lib/platform.ts";
 import { useStored } from "../../lib/stored.ts";
+import { api } from "../../api/client.ts";
 import { useWorkspace } from "../workspace/context.ts";
 import { FileIcon } from "./FileIcon.tsx";
 import { FeatureMenu, ReadOrder } from "../feature-scope/FeatureMenu.tsx";
 import { buildTree, type TreeNode } from "./tree.ts";
+import { TREE_SEARCH_EVENT, useTreeSearch } from "./tree-search.ts";
 
-type DirCount = { read: number; total: number; ja: number; questions: number };
+/** 当たった文字を太字にする */
+function Highlighted({ text, positions }: { text: string; positions: number[] }) {
+  const set = new Set(positions);
+  return <>{[...text].map((ch, i) => (set.has(i) ? <b key={i}>{ch}</b> : ch))}</>;
+}
+
 type Shared = {
   current: string | null;
-  /** ファイルの未解決の質問の数 */
-  counts: Map<string, number>;
-  /** フォルダのパス → 中のファイルの数（読んだ・訳のある・質問） */
-  dirCounts: Map<string, DirCount>;
   /** 中のファイルが変わったフォルダ */
   changedDirs: Set<string>;
   open: Set<string>;
@@ -37,42 +40,40 @@ const dirsOf = (path: string) => {
   return parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join("/"));
 };
 
-/** フォルダごとに、読んだファイル・訳のあるファイル・未解決の質問の数を数える */
-function countDirs(files: string[], reads: Record<string, string>, ja: Record<string, string>, counts: Map<string, number>): Map<string, DirCount> {
-  const m = new Map<string, DirCount>();
-  for (const f of files) {
-    for (const dir of dirsOf(f)) {
-      const c = m.get(dir) ?? { read: 0, total: 0, ja: 0, questions: 0 };
-      c.total++;
-      if (reads[f]) c.read++;
-      if (ja[f] === "done") c.ja++;
-      c.questions += counts.get(f) ?? 0;
-      m.set(dir, c);
-    }
-  }
-  return m;
+// フォルダの行には、中の数（質問・読んだ・訳）は出さない（利用者が決めた）。出すのは中が変わった印だけ
+
+/** ファイルのアイコンの直前の「読んだ」のチェックボックス（フォルダの › の位置）。チェックするとファイル名に取り消し線（コードの見出しの「読んだ」と同じ記録） */
+function ReadCheck({ path }: { path: string }) {
+  const ws = useWorkspace();
+  const on = !!ws.reads[path];
+  return (
+    <input
+      type="checkbox"
+      class="read-check"
+      checked={on}
+      title={on ? "読んだ印を外す" : "読んだ印を付ける（ファイル名に取り消し線）"}
+      onChange={(e) => api.setRead(ws.id, path, e.currentTarget.checked).catch((err) => ws.nav.say(`読んだ印を変えられませんでした: ${err.message}`))}
+    />
+  );
 }
 
-/** ファイルの行の右の印（質問の数・訳・読んだ・変わった） */
-function FileMarks({ path, n }: { path: string; n: number | undefined }) {
+/** ファイルの行の右の印（層・訳・変わった）。読んだかどうかはチェックボックス、質問・メモの数は出さない（利用者が決めた） */
+function FileMarks({ path }: { path: string }) {
   const ws = useWorkspace();
   const ch = ws.changedFiles.get(path);
   const ja = ws.jaStates[path];
+  // レイヤードアーキテクチャの層（フォルダだけでなく、ファイルにも出す。利用者の希望）
+  const layer = ws.layout.layerOf(path);
   return (
     <>
-      {n ? (
-        <span class="count" title="未解決の質問">
-          {n}
+      {layer?.arch && (
+        <span class={`flayertag tree-arch ${layer.color}`} title={`${layer.name}: ${layer.desc}`}>
+          {layer.arch.replace(/ 層$/, "")}
         </span>
-      ) : null}
+      )}
       {ja && (
         <span class={`ja-mark ${ja}`} title={JA_MARK[ja][1]}>
           {JA_MARK[ja][0]}
-        </span>
-      )}
-      {ws.reads[path] && (
-        <span class="read-mark" title="読んだ">
-          ✓
         </span>
       )}
       {ch && (
@@ -87,18 +88,19 @@ function FileMarks({ path, n }: { path: string; n: number | undefined }) {
 function FileRow({ node, depth, s }: { node: TreeNode; depth: number; s: Shared }) {
   const ws = useWorkspace();
   return (
-    <button
-      class={`tree-row ${s.current === node.path ? "current" : ""} ${ws.reads[node.path] ? "read" : ""}`}
-      style={{ "--depth": depth }}
-      onClick={() => (s.current === node.path ? dispatchEvent(new CustomEvent(PIN_EVENT, { detail: node.path })) : ws.openFile(node.path))}
-      onDblClick={() => dispatchEvent(new CustomEvent(PIN_EVENT, { detail: node.path }))}
-      title={[node.path, ws.layout.fileRule(node.path)].filter(Boolean).join("\n")}
-    >
-      <span class="chev" />
-      <FileIcon path={node.path} />
-      <span class="name">{node.name}</span>
-      <FileMarks path={node.path} n={s.counts.get(node.path)} />
-    </button>
+    <div class={`tree-file ${s.current === node.path ? "current" : ""}`} style={{ "--depth": depth }}>
+      <ReadCheck path={node.path} />
+      <button
+        class={`tree-row ${s.current === node.path ? "current" : ""} ${ws.reads[node.path] ? "read" : ""}`}
+        onClick={() => (s.current === node.path ? dispatchEvent(new CustomEvent(PIN_EVENT, { detail: node.path })) : ws.openFile(node.path))}
+        onDblClick={() => dispatchEvent(new CustomEvent(PIN_EVENT, { detail: node.path }))}
+        title={[node.path, ws.layout.fileRule(node.path)].filter(Boolean).join("\n")}
+      >
+        <FileIcon path={node.path} />
+        <span class="name">{node.name}</span>
+        <FileMarks path={node.path} />
+      </button>
+    </div>
   );
 }
 
@@ -107,28 +109,16 @@ function FolderRow({ node, depth, s }: { node: TreeNode; depth: number; s: Share
   const open = s.open.has(node.path);
   // フォルダの役目（置き場所）。中のファイルのパスで決める
   const layer = ws.layout.layerOf(`${node.path}/_`);
-  const c = s.dirCounts.get(node.path);
+  // 層が始まるフォルダ（親とは層が違う）にだけ、層の札を出す（レイヤードアーキテクチャの層だけ）
+  const parent = node.path.includes("/") ? node.path.slice(0, node.path.lastIndexOf("/")) : "";
+  const starts = !!layer?.arch && (!parent || ws.layout.layerOf(`${parent}/_`)?.name !== layer.name);
   return (
     <div>
       <button class="tree-row folder" data-dir={node.path} style={{ "--depth": depth }} aria-expanded={open} onClick={() => s.toggle(node.path)} title={layer ? `${node.path}/\n${layer.name}: ${layer.desc}` : node.path}>
         <span class="chev">›</span>
         <FileIcon path={node.path} kind="folder" open={open} />
         <span class="name">{node.name}</span>
-        {c && c.questions > 0 && (
-          <span class="count" title="中の未解決の質問">
-            {c.questions}
-          </span>
-        )}
-        {c && c.ja > 0 && (
-          <span class="ja-count" title="日本語訳のあるファイルの数">
-            訳 {c.ja}
-          </span>
-        )}
-        {c && c.read > 0 && (
-          <span class={`read-count ${c.read === c.total ? "done" : ""}`} title="読んだファイルの数 / ファイルの数">
-            {c.read}/{c.total}
-          </span>
-        )}
+        {starts && <span class={`flayertag tree-arch ${layer!.color}`}>{layer!.arch!.replace(/ 層$/, "")}</span>}
         {s.changedDirs.has(node.path) && <span class="chg-dot" title="中のファイルが変わった" />}
       </button>
       {open && node.children!.map((ch) => <Node key={ch.path} node={ch} depth={depth + 1} s={s} />)}
@@ -165,18 +155,33 @@ export function FileTree({ current }: { current: string | null }) {
   );
   /** 機能・変わったファイルで絞っているか。絞ったら中のフォルダを開く（あとから閉じられる） */
   const narrowed = changedOnly || !!featureFiles;
-  // 名前の絞り込みは、機能・変わったファイルの絞りに関係なく、全部のファイルから探す
-  const shown = useMemo(() => {
-    const f = filter.trim().toLowerCase();
-    return f ? ws.files.filter((p) => p.toLowerCase().includes(f)) : base;
-  }, [base, ws.files, filter]);
+  // 検索は、機能・変わったファイルの絞りに関係なく、全部のファイルから探す（ファイル名と、関数・型などの名前）
+  const found = useTreeSearch(filter);
+  /** ↑↓ で選んでいる結果（ファイル → 名前の順に数える） */
+  const [kb, setKb] = useState(0);
+  useEffect(() => setKb(0), [filter]);
+  const hitCount = found.files.length + found.symbols.length;
+  const openHit = (i: number) => {
+    const fh = found.files[i];
+    if (fh) return ws.openFile(fh.path);
+    const sh = found.symbols[i - found.files.length];
+    if (sh) ws.openFile(sh.path, { start: sh.line, end: sh.line });
+  };
+  const inputRef = useRef<HTMLInputElement>(null);
+  // ⌘P・⌘K: この欄へ移る
+  useEffect(() => {
+    const on = (e: Event) => {
+      const text = (e as CustomEvent<string | null>).detail;
+      if (typeof text === "string" && text) setFilter(text);
+      requestAnimationFrame(() => (inputRef.current?.focus(), inputRef.current?.select()));
+    };
+    addEventListener(TREE_SEARCH_EVENT, on);
+    return () => removeEventListener(TREE_SEARCH_EVENT, on);
+  }, []);
+  useEffect(() => {
+    bodyRef.current?.querySelector(".tree-row.kb")?.scrollIntoView({ block: "nearest" });
+  }, [kb]);
   const tree = useMemo(() => buildTree(base, ws.feature?.order.map((o) => o.path)), [base, ws.feature]);
-  const counts = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const t of ws.threads) if (t.path && !t.resolved) m.set(t.path, (m.get(t.path) ?? 0) + 1);
-    return m;
-  }, [ws.threads]);
-  const dirCounts = useMemo(() => countDirs(ws.files, ws.reads, ws.jaStates, counts), [ws.files, ws.reads, ws.jaStates, counts]);
   const changedDirs = useMemo(() => new Set([...ws.changedFiles.keys()].flatMap(dirsOf)), [ws.changedFiles]);
   const allDirs = useMemo(() => [...new Set(base.flatMap(dirsOf))], [base]);
   /** 絞っている間の、フォルダの開け閉め（絞りを変えたら、全部開き直す） */
@@ -219,8 +224,6 @@ export function FileTree({ current }: { current: string | null }) {
 
   const s: Shared = {
     current,
-    counts,
-    dirCounts,
     changedDirs,
     open: narrowed ? narrowOpen : open,
     toggle: (p) =>
@@ -245,17 +248,31 @@ export function FileTree({ current }: { current: string | null }) {
     else if (!f && hadFilter.current) requestAnimationFrame(() => (el.scrollTop = treeTop.current));
     hadFilter.current = !!f;
   }, [!!f]);
-  const LIMIT = 300;
 
   return (
     <div class="tree">
       <input
+        ref={inputRef}
         class="tree-filter"
         value={filter}
-        placeholder="ファイル名で絞り込み"
+        placeholder={`ファイル名・関数や型の名前で探す（${MOD}P）`}
+        title={`ファイル名は飛び飛びでも当たる（例: cvw → CodeView.tsx）。空白で区切ると、全部の言葉に当たるものだけ。↑↓ で選び、Enter で開き、Esc で消す（${MOD}P・${MOD}K でここへ）`}
         onInput={(e) => {
           if (!f && bodyRef.current) treeTop.current = bodyRef.current.scrollTop;
           setFilter(e.currentTarget.value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setKb((i) => Math.min(i + 1, hitCount - 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setKb((i) => Math.max(i - 1, 0));
+          } else if (e.key === "Enter" && f) {
+            openHit(kb);
+          } else if (e.key === "Escape") {
+            setFilter("");
+          }
         }}
       />
       {/* 絞り込み中は、道具の行と読む順を隠す */}
@@ -267,6 +284,15 @@ export function FileTree({ current }: { current: string | null }) {
         <button class="link" onClick={() => (narrowed ? setNarrowOpen(new Set()) : setOpenList([]))} title="すべてのフォルダを閉じる">
           すべて閉じる
         </button>
+        {Object.keys(ws.reads).length > 0 && (
+          <button
+            class="link"
+            title="読んだ印（チェック）を全部外す"
+            onClick={() => api.clearReads(ws.id).catch((e) => ws.nav.say(e.message))}
+          >
+            チェックを全部外す
+          </button>
+        )}
         {ws.changedFiles.size > 0 && (
           <label class="tree-only-changed" title="比べる元から変わったファイルだけを出す">
             <input type="checkbox" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.currentTarget.checked)} />
@@ -276,25 +302,66 @@ export function FileTree({ current }: { current: string | null }) {
       </div>
       {!f && <ReadOrder current={current} count={base.length} changedOnly={changedOnly} />}
       <div class="tree-body" ref={bodyRef}>
-        {f && shown.length > LIMIT && <p class="sub tree-more">{shown.length} 件のうち、はじめの {LIMIT} 件を出しています</p>}
         {f ? (
-          shown.length ? (
-            shown.slice(0, LIMIT).map((p) => {
-              const slash = p.lastIndexOf("/");
+          <>
+            <p class="tree-sec">ファイル（{found.files.length}）</p>
+            {found.files.map((h, i) => {
+              const p = h.path;
+              const cut = p.lastIndexOf("/") + 1;
               return (
-                <button key={p} class={`tree-row ${current === p ? "current" : ""} ${ws.reads[p] ? "read" : ""}`} style={{ "--depth": 0 }} onClick={() => ws.openFile(p)} title={p}>
-                  <FileIcon path={p} />
+                <div key={p} class={`tree-file ${current === p ? "current" : ""}`} style={{ "--depth": 0 }}>
+                  <ReadCheck path={p} />
+                  <button
+                    class={`tree-row ${current === p ? "current" : ""} ${kb === i ? "kb" : ""} ${ws.reads[p] ? "read" : ""}`}
+                    onMouseEnter={() => setKb(i)}
+                    onClick={() => ws.openFile(p)}
+                    title={p}
+                  >
+                    <FileIcon path={p} />
+                    <span class="name">
+                      <Highlighted text={p.slice(cut)} positions={h.positions.filter((x) => x >= cut).map((x) => x - cut)} />
+                      {cut > 0 && (
+                        <small class="sub">
+                          {" "}
+                          <Highlighted text={p.slice(0, cut - 1)} positions={h.positions.filter((x) => x < cut - 1)} />
+                        </small>
+                      )}
+                    </span>
+                    <FileMarks path={p} />
+                  </button>
+                </div>
+              );
+            })}
+            {!found.files.length && <p class="empty">ファイルは見つかりません</p>}
+            <p class="tree-sec">
+              名前（関数・クラス・型など）{found.busy ? <span class="spinner" title="探しています（初めては、言語サーバーの準備に少しかかります）" /> : `（${found.symbols.length}）`}
+            </p>
+            {found.symbols.map((h, j) => {
+              const i = found.files.length + j;
+              return (
+                <button
+                  key={`${h.path}:${h.line}:${h.name}`}
+                  class={`tree-row ${kb === i ? "kb" : ""}`}
+                  style={{ "--depth": 0 }}
+                  onMouseEnter={() => setKb(i)}
+                  onClick={() => openHit(i)}
+                  title={`${h.path}:${h.line}${h.container ? `（${h.container} の中）` : ""}`}
+                >
+                  <FileIcon path={h.path} />
                   <span class="name">
-                    <b>{p.slice(slash + 1)}</b>
-                    {slash > 0 && <small class="sub"> {p.slice(0, slash)}</small>}
+                    <b>{h.name}</b> <span class="badge">{h.kind}</span>
+                    <small class="sub">
+                      {" "}
+                      {h.path.slice(h.path.lastIndexOf("/") + 1)}:{h.line}
+                    </small>
                   </span>
-                  <FileMarks path={p} n={counts.get(p)} />
                 </button>
               );
-            })
-          ) : (
-            <p class="empty">見つかりません</p>
-          )
+            })}
+            {found.error && <p class="empty error">{found.error}</p>}
+            {!found.busy && !found.error && !found.symbols.length && <p class="empty">名前は見つかりません</p>}
+            {found.byText && <p class="sub tree-more">一部の言語は、言語サーバーが無いため文字の検索で探しています。</p>}
+          </>
         ) : (
           tree.map((n) => <Node key={n.path} node={n} depth={0} s={s} />)
         )}

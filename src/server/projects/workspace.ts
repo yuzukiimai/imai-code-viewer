@@ -1,6 +1,7 @@
 // 開いているプロジェクトを、必要になったときに組み立てて持っておく。
 // 1 つのサーバーで、いくつものフォルダを同時に見られる。
 import { existsSync, mkdirSync, watch, type FSWatcher } from "node:fs";
+import { isAbsolute, relative } from "node:path";
 import { createCodeService, type CodeService } from "../code/code-service.ts";
 import { createChangeService, type ChangeService } from "../changes/change-service.ts";
 import { changePrompt, patchPathsFor } from "../changes/change-prompt.ts";
@@ -16,6 +17,7 @@ import { createMapFixService, type MapFixService } from "../learn/map-fix-servic
 import { createFlowTracer, type FlowTracer } from "../lsp/flow.ts";
 import { createUsageService, type UsageService } from "../code/usage.ts";
 import { createTourService, type TourService } from "../learn/tour-service.ts";
+import { createConvertService, type ConvertService } from "../learn/convert-service.ts";
 import { createTranslationService, type TranslationService } from "../learn/translation-service.ts";
 import { createNavService, type NavService } from "../lsp/nav-service.ts";
 import { createNoteService, type NoteService } from "../notes/note-service.ts";
@@ -37,6 +39,7 @@ export type Project = {
   reads: ReadService;
   ja: TranslationService;
   tours: TourService;
+  convert: ConvertService;
   glossary: GlossaryService;
   mapFix: MapFixService;
   profileDraft: ProfileDraftService;
@@ -56,13 +59,18 @@ export type Project = {
 const WATCH_IGNORE = /(^|\/)(\.git|node_modules|dist|build|\.venv|__pycache__)(\/|$)/;
 
 /** フォルダの中の変更を見張る。少し待ってから、変わったファイルの名前（ルートからのパス）をまとめて渡す */
-function watchFolder(root: string, onChange: (names: string[]) => void): FSWatcher | null {
+function watchFolder(root: string, onChange: (names: string[]) => void, dataHome: string): FSWatcher | null {
   let timer: NodeJS.Timeout | undefined;
   const names = new Set<string>();
+  // 保存データの場所がこのフォルダの中にあれば（アプリ自身のフォルダを見ているとき）、そこは見ない。
+  // 見ると、質問や訳を保存するたびに「ファイルが変わった」になり、読み直しが続くため
+  const rel = relative(root, dataHome).split("\\").join("/");
+  const inside = rel && !rel.startsWith("..") && !isAbsolute(rel) ? `${rel}/` : null;
   try {
     // recursive は macOS・Windows と、新しい Node の Linux で使える
     return watch(root, { recursive: true }, (_e, name) => {
       if (name && WATCH_IGNORE.test(String(name))) return;
+      if (name && inside && `${String(name).split("\\").join("/")}/`.startsWith(inside)) return;
       if (name) names.add(String(name).split("\\").join("/"));
       clearTimeout(timer);
       timer = setTimeout(() => {
@@ -112,6 +120,7 @@ export function createWorkspace(config: Config, registry: Registry) {
     const learnDeps = { config, root: info.root, dataDir, files, profile, models: MODELS, emit: events.emit };
     const ja = createTranslationService(learnDeps);
     const tours = createTourService(learnDeps);
+    const convert = createConvertService(learnDeps);
     const glossary = createGlossaryService(learnDeps);
     const mapFix = createMapFixService(learnDeps);
     const nav = createNavService({ root: info.root, files, profile });
@@ -152,7 +161,7 @@ export function createWorkspace(config: Config, registry: Registry) {
       usage.invalidate();
       changes.invalidate();
       events.emit({ type: "files-changed" });
-    });
+    }, config.dataHome);
     return {
       info,
       profile,
@@ -162,6 +171,7 @@ export function createWorkspace(config: Config, registry: Registry) {
       reads,
       ja,
       tours,
+      convert,
       glossary,
       mapFix,
       profileDraft,

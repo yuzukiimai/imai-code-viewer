@@ -11,15 +11,23 @@ import { createWorkspace } from "./projects/workspace.ts";
 import { createCheckoutService } from "./checkouts/checkout-service.ts";
 import { registerChangeRoutes } from "./routes/changes.ts";
 import { registerRoutes } from "./routes/index.ts";
+import { registerPdfjsRoutes } from "./routes/pdfjs.ts";
+import { registerSiteRoutes } from "./routes/site.ts";
+import { registerTerminalRoutes } from "./routes/terminal.ts";
+import { createTerminalService } from "./terminal/terminal-service.ts";
 
 export const WEB_DIST = fileURLToPath(new URL("../../dist/web", import.meta.url));
 
-export function createApp(config: Config) {
+export function createApp(config: Config, opts: { terminal?: Parameters<typeof createTerminalService>[0] } = {}) {
   const registry = createRegistry(config.dataHome);
   const workspace = createWorkspace(config, registry);
   const router = createRouter();
-  registerRoutes(router, workspace, registry);
+  registerRoutes(router, workspace, registry, config.rulesDir, config.dataHome);
   registerChangeRoutes(router, workspace, createCheckoutService({ config, registry, workspace }));
+  const terminals = createTerminalService(opts.terminal);
+  registerTerminalRoutes(router, workspace, terminals);
+  registerPdfjsRoutes(router);
+  registerSiteRoutes(router, workspace);
   const guard = createRequestGuard({
     port: config.port,
     devOrigins: config.dev ? [`http://127.0.0.1:${config.devPort}`, `http://localhost:${config.devPort}`] : [],
@@ -45,5 +53,5 @@ export function createApp(config: Config) {
     }
   }
 
-  return { handler, workspace, registry };
+  return { handler, workspace, registry, terminals };
 }

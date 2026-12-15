@@ -108,7 +108,7 @@ test("画面が呼ぶ URL: Hono の RPC と、文字の URL", () => {
   assert.ok(!urlMatch("/api/users", "/api/users/:id"));
 });
 
-test("機能: 画面は呼ぶ URL のファイルと service を足し、テーブルは使う側へたどる", () => {
+test("機能: 画面は呼ぶ URL のファイルと service から、その先もたどる。テーブルは使う側へたどる", () => {
   const m: Record<string, string> = {
     "src/routeTree.gen.ts": "",
     "src/routes/users.tsx": 'import { useUsers } from "../hooks/use-users.ts";\n',
@@ -118,12 +118,14 @@ test("機能: 画面は呼ぶ URL のファイルと service を足し、テー�
     "api/schema.ts": 'export const users = pgTable("users", {\n  id: uuid("id").primaryKey(),\n});\n',
   };
   const code = createCodeService({
-    files: { list: () => Object.keys(m), has: (p) => p in m, read: (p) => (p in m ? { text: m[p]! } : { error: "ない", status: 404 }), readBytes: () => ({ error: "ない", status: 404 }) },
+    files: { list: () => Object.keys(m), has: (p) => p in m, read: (p) => (p in m ? { text: m[p]! } : { error: "ない", status: 404 }), readBytes: () => ({ error: "ない", status: 404 }), locate: () => ({ error: "ない", status: 404 }) },
     profile: () => ({}),
   });
   const fs = code.features();
   const screen = fs.find((x) => x.id === "screen:/users")!;
-  assert.deepEqual(screen.files, ["api/list-users.service.ts", "api/routes.ts", "src/hooks/use-users.ts", "src/routes/users.tsx"]);
+  assert.deepEqual(screen.files, ["api/list-users.service.ts", "api/routes.ts", "api/schema.ts", "src/hooks/use-users.ts", "src/routes/users.tsx"]);
+  // 読む順: 画面の側が先、API の側が後
+  assert.deepEqual(screen.order.map((o) => o.path), ["src/routes/users.tsx", "src/hooks/use-users.ts", "api/routes.ts", "api/list-users.service.ts", "api/schema.ts"]);
   const table = fs.find((x) => x.id === "table:users")!;
   assert.deepEqual(table.files, ["api/list-users.service.ts", "api/routes.ts", "api/schema.ts"]);
 });
@@ -135,7 +137,7 @@ test("機能: テーブルは、定義のファイルからはたどらない（
     "api/posts-repo.ts": 'import { posts } from "./schema.ts";\nexport const listPosts = () => posts;\n',
   };
   const code = createCodeService({
-    files: { list: () => Object.keys(m), has: (p) => p in m, read: (p) => (p in m ? { text: m[p]! } : { error: "ない", status: 404 }), readBytes: () => ({ error: "ない", status: 404 }) },
+    files: { list: () => Object.keys(m), has: (p) => p in m, read: (p) => (p in m ? { text: m[p]! } : { error: "ない", status: 404 }), readBytes: () => ({ error: "ない", status: 404 }), locate: () => ({ error: "ない", status: 404 }) },
     profile: () => ({}),
   });
   const table = code.features().find((x) => x.id === "table:users")!;

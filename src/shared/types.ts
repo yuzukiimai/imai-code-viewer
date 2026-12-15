@@ -40,6 +40,9 @@ export type ReviewRequest = {
 
 export type BranchRef = { name: string; remote: boolean; date: string; author: string; subject: string };
 
+/** 「最新を取ってくる」（git fetch）の結果。origin のブランチの、取ってくる前と後の違い */
+export type FetchResult = { upToDate: boolean; updated: string[]; added: string[]; removed: string[] };
+
 export type RefsResult = {
   host: HostKind | null;
   /** PR・MR の番号の書き方（#12 か !12） */
@@ -204,7 +207,7 @@ export type Anchored = {
  * - path が無ければフォルダ全体への質問
  * - startLine が無ければファイル全体への質問
  */
-/** 画面の一部への質問。home: 全体への質問の画面（ツアー・用語集・早見表）、changes: 変更の画面、map: 地図の画面（全体の地図・機能の地図・処理の流れ） */
+/** 画面の一部への質問。home: 全体への質問の画面（ツアー・用語集・早見表）、changes: 変更の画面、map: 地図の画面（設計・機能の地図・処理の流れ） */
 export type ThreadPage = "home" | "changes" | "map";
 
 export type Thread = Anchored & {
@@ -218,6 +221,10 @@ export type Thread = Anchored & {
   ref?: string;
   /** 変更の画面で、どの変わったファイルについてか */
   file?: string;
+  /** PDF への質問で、ページを決めたときのページ（1 から） */
+  pdfPage?: number;
+  /** PDF の文字を選んで聞いたときの、選んだ文（質問を押したとき、そこへ移って色を付けるため） */
+  pdfText?: string;
   id: string;
   createdAt: string;
   messages: Message[];
@@ -243,6 +250,10 @@ export type NewThreadBody = {
   path?: string;
   startLine?: number;
   endLine?: number;
+  /** PDF への質問で、ページを決めたときのページ（1 から） */
+  pdfPage?: number;
+  /** PDF の文字を選んで聞いたときの、選んだ文（質問を押したとき、そこへ移って色を付けるため） */
+  pdfText?: string;
   model?: string;
   length?: AnswerLength;
 };
@@ -375,6 +386,7 @@ export type ServerEvent =
   | { type: "reads-changed" }
   | { type: "ja-changed"; path: string }
   | { type: "tours-changed" }
+  | { type: "convert-changed"; path: string }
   | { type: "glossary-changed" }
   | { type: "map-fix-changed" }
   | { type: "profile-draft-changed" }
@@ -382,6 +394,60 @@ export type ServerEvent =
   | { type: "ja-batch-changed" }
   | { type: "live"; id: string; text: string; activity: string }
   | { type: "files-changed" };
+
+// ---- コードの変換（TypeScript → JavaScript・やさしい書き方） ----
+
+/** js: TypeScript を JavaScript に（AI なし）。easy: 難しい書き方を基礎の文法に（Claude）。both: JavaScript にしてから、やさしい書き方に */
+export type ConvertKind = "js" | "easy" | "both";
+
+export type ConvertResult = {
+  kind: ConvertKind;
+  path: string;
+  status: "pending" | "done" | "error";
+  /** 書き直したコード */
+  code?: string;
+  /** 変えたところ（Markdown） */
+  notes?: string;
+  error?: string;
+  createdAt: string;
+  model: string;
+  /** 作ったときの、元のファイルとルールのハッシュ（古くなったかを見るため） */
+  sourceHash: string;
+  rulesHash: string;
+};
+
+export type ConvertState = {
+  result: ConvertResult | null;
+  /** 作ったあとに、元のファイルが変わった */
+  sourceChanged: boolean;
+  /** 作ったあとに、ルール（md）が変わった */
+  rulesChanged: boolean;
+};
+
+/** フォルダのデータを消す前に見せる、消えるものの数 */
+export type ProjectDataSummary = {
+  id: string;
+  name: string;
+  /** 見ているフォルダの場所。一覧から外したフォルダは分からないので、空 */
+  root: string;
+  threads: number;
+  notes: number;
+  /** 日本語訳を付けたファイルの数 */
+  jaFiles: number;
+  tours: number;
+  glossary: number;
+  /** 取り出した PR/MR・ブランチの数 */
+  checkouts: number;
+  /** 保存データの大きさ（取り出したフォルダも含む） */
+  bytes: number;
+};
+
+export type ConvertRules = {
+  kind: ConvertKind;
+  text: string;
+  /** ルールの md の場所（エディタで直すため） */
+  file: string;
+};
 
 // ---- コードの移動（定義へ移動・参照・ホバー・名前で探す） ----
 
@@ -517,11 +583,13 @@ export type FeatureInfo = {
   /** 組み立て役が、この機能の入口に、ほかから import でつながらないファイルをつないでいる所 */
   handoffs?: Handoff[];
   /** 画面: 呼んでいる URL と、それを受ける機能（api など）の id */
-  calls?: { method: string; url: string; kind?: string; feature?: string }[];
+  /** 呼ぶ URL（画面・機能）。feature: 受ける機能（自分でなければ）。file: 受けるファイル */
+  calls?: { method: string; url: string; kind?: string; feature?: string; file?: string }[];
   /** テーブル: 説明・読み書きしている所（メソッドごと）・使う機能・出てくる画面（機能の id） */
   table?: { comment: string; users: { path: string; ops: string[]; methods: { name: string; line: number; ops: string[] }[] }[]; feats: string[]; screens: string[] };
   /** 起動の入口: 動かすコマンド・起動の流れ（入口と組み立て役。role は役目）・登録する URL（feature はそれを受ける機能の id） */
-  start?: { hows: EntryHow[]; chain: { path: string; role?: string }[]; mounts: (RouteMount & { feature?: string })[] };
+  /** mounts: 登録する URL（app.route）と画面（screen: true。画面の一覧のファイルから） */
+  start?: { hows: EntryHow[]; chain: { path: string; role?: string }[]; mounts: (RouteMount & { feature?: string; screen?: boolean })[] };
 };
 
 /**
@@ -541,6 +609,11 @@ export type MapData = {
 };
 
 /** 入口のファイルを動かすもの（package.json の scripts・Dockerfile の CMD など）と、その書いてある場所 */
+/** ターミナル（画面の下の欄）。exited: 終わったときの終了コード */
+export type TerminalInfo = { id: string; project: string; cwd: string; title: string; exited?: number };
+/** 「たどる」の進める先。at: 今のファイルで使っている行。line: 行き先の定義の行 */
+export type WalkNext = { path: string; how: string; label: string; at?: number; line?: number };
+export type WalkResult = { nexts: WalkNext[]; more: WalkNext[] };
 export type EntryHow = { label: string; file: string; line: number };
 /** 入口（起動の入口、または profile の entries に合うファイル） */
 export type EntryInfo = { path: string; kind: string; kindLabel: string; hows: EntryHow[] };
@@ -612,9 +685,9 @@ export type SignalInfo = {
   receivers: string[];
 };
 
-/** 全体の地図の、今のコードから取ってくる抜粋（find の文字を含む最初の行から。block があれば、そのカッコの組の終わりまで、無ければ lines 行） */
+/** 設計の、今のコードから取ってくる抜粋（find の文字を含む最初の行から。block があれば、そのカッコの組の終わりまで、無ければ lines 行） */
 export type MapPiece = { path: string; find: string; block?: "{" | "(" | "["; lines?: number };
-/** 全体の地図の章（profile の map.sections）。文は Markdown */
+/** 設計の章（profile の map.sections）。文は Markdown */
 export type MapSection = {
   title: string;
   one?: string;
@@ -627,7 +700,7 @@ export type MapSection = {
   images?: { path: string; caption?: string }[];
   links?: { path: string; find?: string; label: string }[];
 };
-/** 全体の地図のページの、profile に書いたもの */
+/** 設計のページの、profile に書いたもの */
 export type MapGuide = {
   /** 説明が古くなっていないかを比べる元（ブランチなど）。無ければ既定のブランチ（origin/HEAD・develop・main・master） */
   baseRef?: string;

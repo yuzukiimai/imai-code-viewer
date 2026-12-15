@@ -1,12 +1,14 @@
 /* コードの表示と色付け。色付けの class（hl-〇〇）は features/viewer/highlight.ts で付ける。 */
-.code-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--bg); border-bottom: 1px solid var(--bar); }
-.code-path { color: var(--cyan); }
+/* 狭いペインでは、ボタンを次の行へ回す（右へはみ出して見切れないように）。長いパスは途中で折り返す */
+.code-head { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 12px; background: var(--bg); border-bottom: 1px solid var(--bar); }
+.code-path { color: var(--cyan); min-width: 0; overflow-wrap: anywhere; }
 .read-toggle { padding: 1px 10px; color: var(--sub); }
 .read-toggle.on { color: var(--green); border-color: var(--green); }
 .code-body { padding: 4px 0 40vh; font-family: var(--mono); font-size: var(--code-fs); line-height: 1.6; }
 .line { display: grid; grid-template-columns: 22px 5ch minmax(0, 1fr); align-items: start; }
 .line:hover { background: #44475a40; }
 .line.sel { background: #bd93f926; }
+.line.navmark { background: #f1fa8c1f; box-shadow: inset 3px 0 var(--yellow, #f1fa8c); }
 .line.tourline { background: #ff79c61a; box-shadow: inset 3px 0 var(--pink); }
 .line .add { visibility: hidden; width: 18px; height: 18px; margin: 1px 2px; padding: 0; line-height: 16px; border-radius: 4px; border-color: var(--accent); background: var(--accent); color: var(--bar); font-weight: 700; }
 .line:hover .add { visibility: visible; }
@@ -36,8 +38,9 @@ body.mod-down .code-body .line code { cursor: pointer; }
 .hl-b { color: var(--orange); font-weight: 700; }
 
 /* ---- ファイル内検索（⌘F） ---- */
-.find-bar { position: sticky; top: 37px; z-index: 2; display: flex; align-items: center; gap: 4px; margin: 0 0 0 auto; width: fit-content; padding: 4px 8px; background: var(--bg2); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; }
-.find-bar input { width: 220px; }
+/* 上の帯（.code-head）の高さの下に付ける（帯が折り返して高くなっても、帯に重ならないように。高さは CodeView が --head-h に入れる） */
+.find-bar { position: sticky; top: var(--head-h, 37px); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 0 0 auto; width: fit-content; max-width: 100%; box-sizing: border-box; padding: 4px 8px; background: var(--bg2); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; }
+.find-bar input { width: 220px; max-width: 45vw; min-width: 100px; }
 .find-count { min-width: 7em; color: var(--sub); font-size: var(--fs-sm); text-align: center; }
 .find-count.error { color: var(--red); min-width: 0; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 mark.find-hit { background: #f1fa8c55; color: inherit; border-radius: 2px; }
@@ -45,7 +48,7 @@ mark.find-hit.current { background: var(--orange); color: var(--bar); }
 
 /* 関係する文書（RelatedDocsMenu） */
 .related-menu { position: relative; }
-.related-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; width: 520px; max-height: 70vh; overflow: auto; padding: 4px 0 8px; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0008; }
+.related-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; width: 520px; max-width: calc(100vw - 24px); max-height: 70vh; overflow: auto; padding: 4px 0 8px; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0008; }
 .related-pop > p { margin: 8px 12px; }
 .related-pop h3 { margin: 10px 12px 4px; font-size: var(--fs-sm); color: var(--cyan); }
 .related-list { list-style: none; margin: 0; padding: 0; }
@@ -71,7 +74,7 @@ mark.find-hit.current { background: var(--orange); color: var(--bar); }
 .line-menu .blame { padding: 4px 6px; }
 .line-menu .blame p { margin: 4px 4px; }
 .blame-body { margin: 4px; padding: 6px 8px; background: var(--bar); border-radius: 6px; white-space: pre-wrap; font-size: var(--fs-sm); max-height: 30vh; overflow: auto; }
-.learn-pop { width: 300px; }
+.learn-pop { width: 300px; max-width: calc(100vw - 24px); }
 .learn-pop .related-item { flex-direction: column; align-items: flex-start; gap: 0; }
 
 /* 「選んだところに質問」のボタン（選んだ文字のそば） */
@@ -121,13 +124,15 @@ mark.find-hit.current { background: var(--orange); color: var(--bar); }
 .line.imp-type .ln { box-shadow: inset 3px 0 var(--sub); }
 .line.imp-tool .ln { box-shadow: inset 3px 0 var(--orange); }
 /* 目次（OutlineMenu.tsx） */
-.outline-pop { width: 420px; }
+.outline-pop { width: 420px; max-width: calc(100vw - 24px); }
 .outline-filter { display: block; width: calc(100% - 24px); margin: 4px 12px 6px; }
 .outline-item { gap: 8px; }
 .outline-item .okind { flex: none; color: var(--orange); font-size: var(--fs-sm); }
 .outline-item .oname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
 .outline-item kbd { flex: none; color: var(--sub); font-size: var(--fs-sm); }
 /* 置き場所（層） */
+.file-bar .farch { margin-bottom: 2px; }
+.file-bar .farch b { color: var(--ink); }
 .file-bar .fkindline { color: var(--ink); }
 .file-bar .dname { color: var(--cyan); font-weight: 600; }
 .file-bar .flayer { margin-left: 6px; color: var(--cyan); font-size: var(--fs-sm); opacity: .8; }
@@ -150,3 +155,79 @@ mark.find-hit.current { background: var(--orange); color: var(--bar); }
 .file-bar .lcol.on { border-color: var(--accent); }
 .file-bar .lcol ul { list-style: none; margin: 4px 0 0; padding: 0; }
 .file-bar .lchain .larrow { align-self: center; }
+
+/* コードの変換（ConvertView.tsx） */
+.convert-view .code-head .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.convert-msg { margin: 6px 12px; }
+.convert-msg.warn { color: var(--yellow); }
+.convert-msg.warn .link { margin-left: 8px; }
+.convert-notes { margin: 6px 12px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); }
+.convert-notes summary { cursor: pointer; color: var(--cyan); }
+.convert-rules { margin: 6px 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); }
+.convert-rules textarea { width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: var(--code-fs); line-height: 1.5; }
+.convert-rules-bar { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+/* 変換の差分: 印（+・−）・元の行・変換したあとの行・コード */
+.convert-view .code-body.convert-diff .line { grid-template-columns: 22px 5ch 5ch max-content; }
+.convert-view .convert-diff .dsign { text-align: center; color: var(--sub); user-select: none; }
+.convert-view .convert-diff .diff-add .dsign { color: var(--green); }
+.convert-view .convert-diff .diff-del .dsign { color: var(--red); }
+.convert-view .convert-diff .ln { cursor: default; }
+/* PDF。ブラウザの PDF ビューアを、欄いっぱいに出す */
+.pdf-wrap { display: flex; flex-direction: column; height: 100%; }
+/* HTML のプレビュー。欄の残りいっぱいに枠を出す。背景はブラウザで開いたときと同じ白 */
+.html-wrap { display: flex; flex-direction: column; height: 100%; }
+.html-preview { flex: 1; min-height: 70vh; width: 100%; border: 0; background: #fff; }
+.pdf-body { flex: 1; min-height: 70vh; display: flex; }
+/* PDF のページ。灰色の地に、白いページを縦に並べる */
+.pdf-pages { flex: 1; min-width: 0; height: calc(100vh - 140px); overflow: auto; padding: 16px; background: var(--bar); }
+.pdf-page { position: relative; margin: 0 auto 16px; background: #fff; box-shadow: 0 2px 8px #0008; }
+.pdf-page canvas { display: block; }
+/* PDF の帯。まとまり（ページ・倍率・右の道具）ごとに薄い枠で囲む */
+/* 狭いときは、道具のまとまりを次の行へ回す（はみ出さない） */
+.pdf-wrap .code-head { gap: 8px 10px; flex-wrap: wrap; }
+.pdf-group { flex: none; }
+.pdf-group { display: inline-flex; align-items: center; height: 26px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg2); font-size: var(--fs-sm); }
+.pdf-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 24px; padding: 0 6px; border: 0; border-radius: 5px; background: none; color: var(--ink); font-size: 15px; line-height: 1; text-decoration: none; cursor: pointer; }
+.pdf-btn:hover:not(:disabled) { background: var(--line); }
+.pdf-btn:disabled { color: var(--sub); opacity: .5; cursor: default; }
+.pdf-btn.on { color: var(--cyan); }
+/* 数の欄。▲▼ の分も入れて、3 桁（100・400 など）が隠れない幅 */
+.pdf-num { width: 62px; height: 20px; padding: 0 2px 0 6px; border: 1px solid transparent; border-radius: 4px; background: var(--bg); color: var(--ink); font: inherit; text-align: right; }
+.pdf-num:focus { border-color: var(--purple); outline: none; }
+.pdf-of { padding: 0 4px 0 3px; color: var(--sub); }
+.pdf-acts { gap: 0; }
+/* PDF の質問の札。見出しを押すと、その場所へ移る */
+.pdf-thread .thread-head { cursor: pointer; }
+.pdf-thread .thread-head:hover { background: var(--bg); }
+/* 探す欄 */
+.pdf-find-q { width: 180px; height: 20px; margin-left: 3px; padding: 0 6px; border: 1px solid transparent; border-radius: 4px; background: var(--bg); color: var(--ink); font: inherit; }
+.pdf-find-q:focus { border-color: var(--purple); outline: none; }
+.pdf-find-count { min-width: 52px; text-align: right; white-space: nowrap; }
+/* 当たり（文字の層の中）。文字は透明のままで、下の絵に色を重ねる */
+.textLayer mark.pdf-hit { padding: 0; margin: 0; border-radius: 2px; background: rgb(255 214 0 / 0.45); color: transparent; }
+.textLayer mark.pdf-hit.cur { background: rgb(255 110 0 / 0.65); }
+.pdf-count { margin-left: 3px; padding: 0 5px; border-radius: 8px; background: var(--purple); color: var(--bg); font-size: 10px; line-height: 15px; }
+.pdf-zoom-menu { position: relative; display: inline-flex; border-left: 1px solid var(--line); }
+/* 「▾」のメニュー。項目は 2 段（1 段目: 名前、2 段目: 説明）。説明は枠の中で折り返す */
+.pdf-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; width: max-content; max-width: min(280px, 90vw); padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); box-shadow: 0 8px 24px #0008; }
+.pdf-menu button { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: baseline; column-gap: 6px; width: 100%; padding: 5px 10px 5px 8px; border: 0; border-radius: 5px; background: none; color: var(--ink); text-align: left; }
+.pdf-menu button:hover { background: var(--bg); }
+.pdf-menu small { grid-column: 2; font-size: 11px; line-height: 1.4; white-space: normal; }
+.pdf-check { color: var(--green, #50fa7b); }
+/* 文字の層（pdf.js の textLayer。pdf_viewer.css から、要るものだけ）。透明な文字を絵に重ね、選べるようにする */
+.textLayer { position: absolute; inset: 0; overflow: clip; opacity: 1; line-height: 1; text-align: initial; letter-spacing: normal; word-spacing: normal; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; caret-color: CanvasText; z-index: 0;
+  --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text; }
+.textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.textLayer .markedContent { display: contents; }
+.textLayer span[role="img"] { user-select: none; cursor: default; }
+.textLayer ::selection { background: rgb(0 90 255 / 0.3); }
+.textLayer br::selection { background: transparent; }
+.textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
+/* 右の質問の欄 */
+.pdf-ask { width: 380px; flex: none; overflow: auto; padding: 10px 12px; border-left: 1px solid var(--line); background: var(--bg); }
+.pdf-ask h3 { margin: 0 0 8px; font-size: var(--fs-sm); color: var(--cyan); }
+.pdf-page-field { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; font-size: var(--fs-sm); }
+.pdf-page-field input { width: 72px; }
+.pdf-ask > small { display: block; margin-bottom: 8px; font-size: 11px; }
+.pdf-note { margin: 6px 0 10px; font-size: 11px; }

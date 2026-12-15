@@ -3,9 +3,9 @@
 // 今の作業フォルダのブランチは切り替えないので、手元の作業やコミットしていない変更には触らない。
 // 取ってきたコミットの目印は refs/icv/pr-12・refs/icv/mr-62 に置く（ブランチを増やさない）。
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
-import type { BranchRef, CheckoutInfo, OpenCheckoutBody, ProjectInfo, RefsResult, ReviewRequest } from "../../shared/types.ts";
+import type { BranchRef, CheckoutInfo, OpenCheckoutBody, ProjectDataSummary, ProjectInfo, FetchResult, RefsResult, ReviewRequest } from "../../shared/types.ts";
 import type { Config } from "../config.ts";
 import { baseRefOf, commitExists, currentBranch, isSafeRefName, mergeBase, revParse } from "../git/refs.ts";
 import { git } from "../git/run.ts";
@@ -13,6 +13,7 @@ import { HttpError } from "../http/respond.ts";
 import { detectHost } from "../hosts/detect.ts";
 import type { Host } from "../hosts/host.ts";
 import { loadProfile } from "../projects/profile.ts";
+import { readJsonFile } from "../store/json-file.ts";
 import type { Registry } from "../projects/registry.ts";
 import type { Workspace } from "../projects/workspace.ts";
 
@@ -74,6 +75,14 @@ export function createCheckoutService({ config, registry, workspace }: CheckoutS
   }
 
   const worktreesDir = (parentId: string) => join(config.dataHome, "worktrees", parentId);
+
+  /** 一覧に出しているフォルダ（子ではないもの） */
+  function topOf(id: string): ProjectInfo {
+    const p = registry.get(id);
+    if (!p) throw new HttpError(404, "プロジェクトが見つかりません");
+    if (p.parentId) throw new HttpError(400, "取り出した PR/MR・ブランチは、「変更」の一覧から片付けてください");
+    return p;
+  }
 
   async function host(parent: ProjectInfo): Promise<Host | { error: string }> {
     return detectHost(parent.root, config, loadProfile(registry.dataDirOf(parent.id)).host);
@@ -247,7 +256,38 @@ export function createCheckoutService({ config, registry, workspace }: CheckoutS
     return c as ProjectInfo & { parentId: string; checkout: CheckoutInfo };
   }
 
-  return {
+  /** 消えるものを数える。子（取り出した PR/MR・ブランチ）のデータと、取り出したフォルダも含める */
+  function summarize(id: string, name: string, root: string): ProjectDataSummary {
+    const kids = registry.all().filter((p) => p.parentId === id);
+    const dirs = [id, ...kids.map((c) => c.id)].map(registry.dataDirOf);
+    const count = (f: string) => dirs.reduce((n, d) => n + readJsonFile<unknown[]>(join(d, f), []).length, 0);
+    const ja = readJsonFile<Record<string, unknown>>(join(registry.dataDirOf(id), "ja-index.json"), {});
+    return {
+      id,
+      name,
+      root,
+      threads: count("threads.json"),
+      notes: count("notes.json"),
+      jaFiles: Object.keys(ja).length,
+      tours: count("tours.json"),
+      glossary: count("glossary.json"),
+      checkouts: kids.length,
+      bytes: [...dirs, worktreesDir(id)].reduce((n, d) => n + sizeOf(d), 0),
+    };
+  }
+
+  /** 元のフォルダが一覧に無い子の、取り出したフォルダを片付ける。元の git の場所は、取り出したフォルダから調べる */
+  async function removeWorktree(c: ProjectInfo): Promise<void> {
+    const base = worktreesDir(c.parentId ?? "");
+    if (!existsSync(c.root) || !existsSync(base) || !realpathSync(c.root).startsWith(realpathSync(base) + sep)) return;
+    const common = (await git(c.root, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim();
+    const main = dirname(common);
+    await git(main, ["worktree", "remove", "--force", c.root]);
+    await git(main, ["worktree", "prune"]).catch(() => {});
+    if (c.checkout?.kind === "request") await git(main, ["update-ref", "-d", `refs/icv/${c.checkout.key}`]).catch(() => {});
+  }
+
+  const service = {
     async refs(id: string): Promise<RefsResult> {
       const parent = rootOf(id);
       const [l, b, current, defaultBranch] = await Promise.all([lists(parent), branches(parent.root), currentBranch(parent.root), defaultDrift(parent)]);
@@ -266,13 +306,19 @@ export function createCheckoutService({ config, registry, workspace }: CheckoutS
       };
     },
     /** origin から最新のブランチを取ってくる。PR・MR の一覧も読み直す */
-    async fetchAll(id: string) {
+    /** git fetch。origin のブランチの前と後を比べて、何が新しくなったかを返す（新しいものが無ければ upToDate） */
+    async fetchAll(id: string): Promise<FetchResult> {
       const parent = rootOf(id);
       listCache.delete(parent.id);
+      const before = await remoteHeads(parent.root);
       await git(parent.root, ["fetch", "-q", "origin", "--prune"], { timeoutMs: FETCH_TIMEOUT }).catch((e: Error) => {
         throw new HttpError(502, `git fetch に失敗しました: ${e.message}`);
       });
-      return { ok: true };
+      const after = await remoteHeads(parent.root);
+      const updated = [...after].filter(([n, sha]) => before.has(n) && before.get(n) !== sha).map(([n]) => n);
+      const added = [...after.keys()].filter((n) => !before.has(n));
+      const removed = [...before.keys()].filter((n) => !after.has(n));
+      return { upToDate: !updated.length && !added.length && !removed.length, updated, added, removed };
     },
     /** 取り出して、子のプロジェクトを返す（元のフォルダがそのブランチに居れば、元のプロジェクト） */
     open(id: string, body: Partial<OpenCheckoutBody>): Promise<ProjectInfo> {
@@ -292,6 +338,66 @@ export function createCheckoutService({ config, registry, workspace }: CheckoutS
         c.checkout.kind === "request" ? openRequest(parent, c.checkout.number ?? 0) : openBranch(parent, c.checkout.label),
       );
       return { project, upToDate: project.id === childId && project.checkout?.headSha === before };
+    },
+    /** フォルダのデータを消す前に、消えるものを数える */
+    dataSummary(id: string): ProjectDataSummary {
+      const p = topOf(id);
+      return summarize(id, p.name, p.root);
+    },
+    /**
+     * 一覧に無いフォルダのデータ（「外す」で外したもの）。保存データの場所の projects/・worktrees/ にあって、一覧に無いもの。
+     * 元のフォルダを外した、取り出した PR/MR・ブランチ（子）は、元のフォルダの id にまとめる
+     */
+    orphans(): ProjectDataSummary[] {
+      const shown = new Set(registry.list().map((p) => p.id));
+      const groups = new Set<string>();
+      for (const base of ["projects", "worktrees"]) {
+        for (const name of listDirs(join(config.dataHome, base))) {
+          const p = registry.get(name);
+          const group = p?.parentId ?? name;
+          if (!shown.has(group)) groups.add(group);
+        }
+      }
+      for (const p of registry.all()) if (p.parentId && !shown.has(p.parentId)) groups.add(p.parentId);
+      return [...groups].sort().map((id) => summarize(id, id.replace(/-[0-9a-f]{8}$/, ""), ""));
+    },
+    /** 一覧に無いフォルダのデータを消す。取り出した PR/MR・ブランチは、元の git に頼んで片付ける（できなければフォルダを消すだけ） */
+    async purgeOrphan(id: string): Promise<{ ok: true; warnings: string[] }> {
+      if (!service.orphans().some((o) => o.id === id)) throw new HttpError(404, "一覧に無いフォルダのデータが見つかりません");
+      const warnings: string[] = [];
+      for (const c of registry.all().filter((p) => p.parentId === id)) {
+        workspace.close(c.id);
+        await removeWorktree(c).catch((e: Error) => warnings.push(`${c.name}: ${e.message}`));
+        rmSync(registry.dataDirOf(c.id), { recursive: true, force: true });
+        registry.forget(c.id);
+      }
+      workspace.close(id);
+      rmSync(worktreesDir(id), { recursive: true, force: true });
+      rmSync(registry.dataDirOf(id), { recursive: true, force: true });
+      registry.forget(id);
+      return { ok: true, warnings };
+    },
+    /**
+     * フォルダのデータを全部消し、一覧から外す。取り出した PR/MR・ブランチは git worktree ごと片付ける。
+     * 見ているフォルダ（コード）には触らない。消すのは保存データの場所の中だけ
+     */
+    async purgeProject(id: string): Promise<{ ok: true; warnings: string[] }> {
+      topOf(id);
+      const warnings: string[] = [];
+      for (const c of registry.children(id)) {
+        // 元のフォルダが無いなどで git で片付けられなくても、データは消す（取り出したフォルダは下でまとめて消す）
+        await service.remove(c.id, true).catch((e: Error) => {
+          warnings.push(`${c.name}: ${e.message}`);
+          workspace.close(c.id);
+          rmSync(registry.dataDirOf(c.id), { recursive: true, force: true });
+          registry.forget(c.id);
+        });
+      }
+      workspace.close(id);
+      rmSync(worktreesDir(id), { recursive: true, force: true });
+      rmSync(registry.dataDirOf(id), { recursive: true, force: true });
+      registry.forget(id);
+      return { ok: true, warnings };
     },
     /** 片付ける。purge なら、質問・メモなどのデータと、取ってきたコミットの目印も消し、一覧から外す */
     remove(childId: string, purge: boolean) {
@@ -317,6 +423,47 @@ export function createCheckoutService({ config, registry, workspace }: CheckoutS
       });
     },
   };
+  return service;
 }
 
 export type CheckoutService = ReturnType<typeof createCheckoutService>;
+
+/** フォルダの中のフォルダの名前（無ければ空） */
+/** origin のブランチの名前（origin/ を除く）と、その先頭のコミット */
+async function remoteHeads(root: string): Promise<Map<string, string>> {
+  const out = await git(root, ["for-each-ref", "--format=%(refname:strip=3) %(objectname)", "refs/remotes/origin"]).catch(() => "");
+  const m = new Map<string, string>();
+  for (const line of out.split("\n")) {
+    const [name, sha] = line.trim().split(" ");
+    if (name && sha && name !== "HEAD") m.set(name, sha);
+  }
+  return m;
+}
+
+function listDirs(dir: string): string[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  } catch {
+    return [];
+  }
+}
+
+/** フォルダの中の大きさ（バイト）。リンクはたどらない */
+function sizeOf(dir: string): number {
+  let n = 0;
+  const walk = (d: string) => {
+    let ents;
+    try {
+      ents = readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of ents) {
+      const p = join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.isFile()) n += lstatSync(p).size;
+    }
+  };
+  walk(dir);
+  return n;
+}

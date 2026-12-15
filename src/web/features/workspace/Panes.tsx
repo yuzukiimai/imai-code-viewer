@@ -7,11 +7,13 @@
 // - 並びはプロジェクトごとにブラウザに覚える（icv.layout.<id>）。スクロールの位置は scroll-memory.ts が覚える
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { CONVERT_LABEL, CONVERT_SHORT, convertedName, parseConvertKey } from "../../../shared/convert.ts";
 import { navigate, sameRouteListeners, type Route } from "../../app/route.ts";
 import { WROTE_EVENT } from "../../api/client.ts";
 import { useStored } from "../../lib/stored.ts";
 import { FileIcon } from "../files/FileIcon.tsx";
 import { useWorkspace } from "./context.ts";
+import { useScrollMemory } from "../viewer/scroll-memory.ts";
 import { PaneContext } from "./pane-context.ts";
 import {
   allPanes,
@@ -31,6 +33,7 @@ import {
   pinTab,
   openBeside,
   OPEN_BESIDE_EVENT,
+  OPEN_KEY_BESIDE_EVENT,
   closable,
   CHANGES,
   ensureTab,
@@ -48,7 +51,7 @@ import {
 type ProjectRoute = Extract<Route, { page: "project" }>;
 type Lines = ProjectRoute["lines"];
 
-const MAP_NAMES: Record<string, string> = { changes: "変更", overview: "全体の地図", all: "機能の地図（全部）", join: "つないだ地図", "join-lite": "つないだ地図（入口の線なし）" };
+const MAP_NAMES: Record<string, string> = { changes: "変更", overview: "設計", all: "機能の地図（全部）", join: "つないだ地図", "join-lite": "つないだ地図（入口の線なし）" };
 const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 
 /** ドラッグ中のタブ（dragover では dataTransfer の中身を読めないので、ここに置く） */
@@ -96,7 +99,7 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     save.current(next);
   }, [routeKey]);
 
-  // 今と同じ URL を開こうとしたとき（タブを全部閉じたあとの「全体に質問」、プレビューのペインを選んでいるときなど）、
+  // 今と同じ URL を開こうとしたとき（タブを全部閉じたあとの「トップ」・題、プレビューのペインを選んでいるときなど）、
   // 選んでいるペインにそのタブが無ければ開く
   useEffect(() => {
     const again = () => {
@@ -163,6 +166,11 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     addEventListener(OPEN_BESIDE_EVENT, on);
     return () => removeEventListener(OPEN_BESIDE_EVENT, on);
   }, []);
+  useEffect(() => {
+    const on = (e: Event) => update((l) => openBeside(l, (e as CustomEvent<string>).detail), true);
+    addEventListener(OPEN_KEY_BESIDE_EVENT, on);
+    return () => removeEventListener(OPEN_KEY_BESIDE_EVENT, on);
+  }, []);
 
   // ⇧← / ⇧→ で、となりのタブへ
   useEffect(() => {
@@ -178,29 +186,51 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     return () => removeEventListener("keydown", onKey);
   }, []);
 
+  // タブのドラッグの終わり。落とす場所の層（.pane-drop）が残ると、ペインを覆って何も押せなくなるので、何重にも消す:
+  // - dragend・drop（いちばん先の capture で受ける。落とした所で止められても届くように。drop は処理の後に消す）
+  // - 落とした所の処理の中でも消す（dropOn・dropSplit。タブが別のペインへ移ると、元のタブからの dragend は画面に届かない）
+  // - ドラッグの間はマウスの動きが来ないので、マウスが動いたら、もう終わっている。Esc でも消す
   useEffect(() => {
     const end = () => (dragging = null, setDrag(false));
-    addEventListener("dragend", end);
-    addEventListener("drop", end);
-    return () => (removeEventListener("dragend", end), removeEventListener("drop", end));
+    // drop は、落とした所の処理（dropOn・dropSplit）が dragging を使い終わってから消す
+    const dropped = () => setTimeout(end, 0);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && end();
+    addEventListener("dragend", end, true);
+    addEventListener("drop", dropped, true);
+    addEventListener("keydown", key);
+    return () => (removeEventListener("dragend", end, true), removeEventListener("drop", dropped, true), removeEventListener("keydown", key));
   }, []);
+  useEffect(() => {
+    if (!drag) return;
+    const end = () => (dragging = null, setDrag(false));
+    addEventListener("mousemove", end);
+    addEventListener("pointerdown", end);
+    return () => (removeEventListener("mousemove", end), removeEventListener("pointerdown", end));
+  }, [drag]);
 
   const l = stored;
   const multi = allPanes(l).length > 1;
   /** 横に Markdown のプレビューを出しているか。出していれば、ほかのペインの .md はコードで見せる（VS Code と同じ） */
   const mdBeside = allPanes(l).some((p) => p.active === MDPREV);
   const label = (k: string) => {
-    // 名前（全体の質問・流れ: GET /x・画面の流れ: /x・地図: ワーカー X）
-    if (k === HOME) return "全体の質問";
+    // 名前（トップ・流れ: GET /x・画面の流れ: /x・地図: ワーカー X）
+    if (k === HOME) return "トップ";
     if (k === MDPREV) return l.mdFollow ? `プレビュー: ${base(l.mdFollow)}` : "プレビュー";
     const { file, map } = routeOfKey(k);
     if (file) return base(file);
+    const conv = parseConvertKey(map!);
+    if (conv) return `${CONVERT_SHORT[conv.kind]}: ${base(convertedName(conv.path, conv.kind))}`;
     if (map!.startsWith("flow:SCREEN ")) return `画面の流れ: ${map!.slice(12)}`;
     if (map!.startsWith("flow:")) return `流れ: ${map!.slice(5)}`;
     const f = ws.featureList?.find((x) => x.id === map);
     return MAP_NAMES[map!] ?? `地図: ${f ? `${f.kindLabel} ${f.name}` : map}`;
   };
-  const title = (k: string) => (k.startsWith("file:") ? k.slice(5) : k === MDPREV ? "最後に開いた .md のプレビュー（開く .md を追う）" : label(k));
+  const title = (k: string) => {
+    if (k.startsWith("file:")) return k.slice(5);
+    if (k === MDPREV) return "最後に開いた .md のプレビュー（開く .md を追う）";
+    const conv = k.startsWith("map:") ? parseConvertKey(k.slice(4)) : null;
+    return conv ? `${conv.path} を${CONVERT_LABEL[conv.kind]}にしたもの` : label(k);
+  };
 
   /** タブに落としたとき（その前に入れる）・タブの帯に落としたとき（最後に入れる） */
   const dropOn = (pane: string, index?: number) => (e: DragEvent) => {
@@ -208,6 +238,8 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     e.preventDefault();
     e.stopPropagation();
     const d = dragging;
+    dragging = null;
+    setDrag(false);
     update((x) => (paneOf(x, d.pane)?.tabs.includes(d.key) ? moveTab(x, d.pane, d.key, pane, index) : x), true);
   };
   /** ペインの右端・下端に落としたら、分けて開く */
@@ -216,6 +248,8 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     e.preventDefault();
     e.stopPropagation();
     const d = dragging;
+    dragging = null;
+    setDrag(false);
     const from = paneOf(ref.current, d.pane);
     if (d.pane === pane && from?.tabs.length === 1) return;
     update((x) => {
@@ -263,7 +297,8 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
                 onDragStart={(e) => {
                   dragging = { pane: p.id, key: k };
                   e.dataTransfer?.setData("text/plain", title(k));
-                  requestAnimationFrame(() => setDrag(true));
+                  // 出すのは次のコマ（今出すと、ドラッグの絵に層が写る）。その前に終わっていたら出さない
+                  requestAnimationFrame(() => dragging && setDrag(true));
                 }}
                 onDragOver={(e) => dragging && e.preventDefault()}
                 onDrop={dropOn(p.id, i)}
@@ -273,6 +308,7 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
                 onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, pane: p.id, key: k }))}
               >
                 {k.startsWith("file:") && <FileIcon path={k.slice(5)} />}
+                {k.startsWith("map:conv:") && <ConvIcon k={k} />}
                 <span class="ptab-name">{label(k)}</span>
                 <button
                   class="ptab-x"
@@ -302,13 +338,13 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
                 ▢
               </button>
             )}
-            <button class="icon-btn" title={multi ? "このペインを閉じる" : "タブを全部閉じる"} aria-label={multi ? "このペインを閉じる" : "タブを全部閉じる"} onClick={() => update((x) => (multi ? closePane(x, p.id) : closeTabs(x, p.id, closable(p.tabs))))}>
+            <button class="icon-btn" title={multi ? "このペインを閉じる" : "タブを全部閉じる"} aria-label={multi ? "このペインを閉じる" : "タブを全部閉じる"} onClick={() => update((x) => (multi ? closePane(x, p.id) : closeTabs(x, p.id, [...p.tabs])))}>
               ✕
             </button>
           </span>
         </div>
         <PaneContext.Provider value={{ id: p.id, focused: isFocus }}>
-          <section class="main pane-body">
+          <PaneBody tab={active} toLine={!!(isFocus && active === routeKey && route.lines)}>
             {active ? render(active, isFocus && active === routeKey ? route.lines : null, l.mdFollow, mdBeside) : <p class="pane-empty">タブがありません。左のファイルを押すと、ここで開きます。</p>}
             {drag && (
               <div class="pane-drop">
@@ -319,7 +355,7 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
                 <div class="pd-down" title="下に分けて開く" onDragOver={(e) => e.preventDefault()} onDrop={dropSplit(p.id, "down")} />
               </div>
             )}
-          </section>
+          </PaneBody>
         </PaneContext.Provider>
       </div>
     );
@@ -366,10 +402,10 @@ function TabMenu({ menu, layout, onClose, update }: { menu: Menu; layout: Layout
       {text}
     </button>
   );
-  // まとめて閉じるときは、全体の質問・全体の地図を残す
+  // 「ほか」「右」を閉じるときは、トップ・設計を残す。「全部閉じる」は全部閉じる（利用者が決めた）
   const others = closable(p.tabs.filter((k) => k !== menu.key));
   const right = closable(p.tabs.slice(i + 1));
-  const all = closable(p.tabs);
+  const all = p.tabs;
   const multi = allPanes(layout).length > 1;
   return (
     <div class="tab-menu" style={{ left: `${menu.x}px`, top: `${menu.y}px` }}>
@@ -383,5 +419,22 @@ function TabMenu({ menu, layout, onClose, update }: { menu: Menu; layout: Layout
       {item("下に分割して開く", (l) => split(l, menu.pane, "down", menu.key), full)}
       {multi && item("分割をやめて 1 つに戻す", (l) => unsplit({ ...l, focus: menu.pane }))}
     </div>
+  );
+}
+
+/** 変換のタブのアイコン（変換したあとのファイル名で選ぶ） */
+function ConvIcon({ k }: { k: string }) {
+  const c = parseConvertKey(k.slice(4));
+  return c ? <FileIcon path={convertedName(c.path, c.kind)} /> : null;
+}
+
+/** ペインの本体（スクロールする箱）。タブごとに、読んでいた所を覚えて戻す（scroll-memory.ts） */
+function PaneBody({ tab, toLine, children }: { tab: string | null; toLine: boolean; children: preact.ComponentChildren }) {
+  const ref = useRef<HTMLElement>(null);
+  useScrollMemory(() => ref.current, tab, toLine);
+  return (
+    <section class="main pane-body" ref={ref}>
+      {children}
+    </section>
   );
 }

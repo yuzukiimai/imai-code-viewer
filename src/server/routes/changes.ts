@@ -16,6 +16,12 @@ export function registerChangeRoutes(r: Router, ws: Workspace, checkouts: Checko
   });
   // 取り出したもの（子のプロジェクト）を、最新に取り直す・片付ける
   r.post("/api/projects/:id/checkout/refresh", ({ params }) => checkouts.refresh(params.id!));
+  // フォルダのデータを全部消す（消す前に、消えるものを数えて見せる）
+  // 一覧に無いフォルダ（「外す」で外したもの）のデータ
+  r.get("/api/orphan-data", () => ({ orphans: checkouts.orphans() }));
+  r.delete("/api/orphan-data/:id", ({ params }) => checkouts.purgeOrphan(params.id!));
+  r.get("/api/projects/:id/data", ({ params }) => checkouts.dataSummary(params.id!));
+  r.delete("/api/projects/:id/data", ({ params }) => checkouts.purgeProject(params.id!));
   r.delete("/api/projects/:id/checkout", ({ params, query }) => checkouts.remove(params.id!, query.get("purge") === "1"));
 
   // ---- 差分 ----

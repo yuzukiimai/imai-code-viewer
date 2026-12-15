@@ -3,7 +3,9 @@
 //   型の解析はしない。文字で見分けるだけなので、外れることがある
 // - 一度読んだファイルは覚えておき、ファイルが変わったら（filesChanged）そのファイルだけ読み直す
 // - 「このファイルは何か」は shared/syntax/outline.ts（JS・TS）と plain-outline.ts（それ以外）で作る
-import type { FeatureInfo, Handoff, FileSummary, UsedFile, UsedLib } from "../../shared/types.ts";
+import { walkFrom } from "./walk.ts";
+import { START_SEC } from "../../shared/feature-map.ts";
+import type { FeatureInfo, Handoff, FileSummary, UsedFile, UsedLib, WalkResult } from "../../shared/types.ts";
 import { compileLayout } from "../../shared/layout.ts";
 import { isJsLike, outlineTs } from "../../shared/syntax/outline.ts";
 import { outlinePlain } from "../../shared/syntax/plain-outline.ts";
@@ -80,6 +82,7 @@ export function createCodeService({ files, profile }: { files: FileSource; profi
   let resolver: Resolver | null = null;
   let graph: Graph | null = null;
   let featureCache: { key: string; list: FeatureInfo[] } | null = null;
+  let apiFeatureCache: { key: string; list: FeatureInfo[] } | null = null;
   let entryCache: { key: string; map: Map<string, EntryInfo> } | null = null;
   let readersCache: { key: string; res: ReadersResult } | null = null;
   let signalCache: { key: string; list: SignalInfo[] } | null = null;
@@ -169,6 +172,7 @@ export function createCodeService({ files, profile }: { files: FileSource; profi
       resolver = null;
       graph = null;
       featureCache = null;
+      apiFeatureCache = null;
       entryCache = null;
       readersCache = null;
       signalCache = null;
@@ -178,14 +182,27 @@ export function createCodeService({ files, profile }: { files: FileSource; profi
       const pr = profile();
       const key = JSON.stringify([pr.features, pr.assembly, pr.layers, pr.testPairs, pr.readers]);
       if (featureCache?.key === key) return featureCache.list;
-      const c = featureCtx(files.list(), getGraph(), pr, pairRules(), read);
+      const starts = startFeatures(getEntries(), getGraph(), pr, registrars(files.list(), getReaders()));
+      const wiring = wiringOf(starts, getGraph());
+      const c = featureCtx(files.list(), getGraph(), pr, pairRules(), read, wiring);
       const list = [
-        ...startFeatures(getEntries(), getGraph(), pr),
-        ...buildFeatures(files.list(), getGraph(), pr, pairRules(), read),
+        ...starts,
+        ...buildFeatures(files.list(), getGraph(), pr, pairRules(), read, wiring, getReaders()),
         ...readerFeatures(c, getReaders()),
       ];
       enrichFeatures(list, { rd: getReaders(), g: getGraph(), read, entries: getEntries(), layout: compileLayout({ layers: pr.layers ?? [], fileRules: pr.fileRules ?? [], packages: [] }) });
       featureCache = { key, list };
+      return list;
+    },
+    /** 「たどる」で選べる、API・裏の処理の側の機能（API_FEATURE） */
+    apiFeatures(): FeatureInfo[] {
+      const pr = profile();
+      const key = JSON.stringify([pr.assembly, pr.layers, pr.testPairs, pr.readers]);
+      if (apiFeatureCache?.key === key) return apiFeatureCache.list;
+      const starts = startFeatures(getEntries(), getGraph(), pr, registrars(files.list(), getReaders()));
+      const wiring = wiringOf(starts, getGraph());
+      const list = buildFeatures(files.list(), getGraph(), pr, pairRules(), read, wiring, getReaders(), [API_FEATURE]);
+      apiFeatureCache = { key, list };
       return list;
     },
     /** 読み手で読んだ URL の一覧・テーブル・画面と、画面が呼ぶ URL */
@@ -222,8 +239,27 @@ export function createCodeService({ files, profile }: { files: FileSource; profi
     /** つながり（関係図・機能の地図で使う） */
     graph: getGraph,
     /** ファイルの帯に出す「このファイルは何か」 */
+    /** 「たどる」: そのファイルから進める先（walk.ts） */
+    walk(path: string): WalkResult {
+      const g = getGraph();
+      return walkFrom(path, {
+        read,
+        summary: (p, t) => this.summary(p, t),
+        starts: this.features().filter((f) => f.kind === "start"),
+        readers: getReaders(),
+        impls: (p) => [...(g.impls.get(p) ?? [])].sort(),
+        has: (p) => files.has(p),
+      });
+    },
     summary(path: string, text: string): FileSummary {
       const g = getGraph();
+      /** 道具（lib・utils など）か。ただし AWS CDK の lib/（cdk.json と並ぶ lib/）はスタックの置き場所なので、道具にしない */
+      const isToolPath = (p: string) => {
+        const m = p.match(TOOL_DIR);
+        if (!m) return false;
+        const dir = p.slice(0, m.index! + m[1]!.length);
+        return !(m[2] === "lib" && files.has(`${dir}cdk.json`));
+      };
       const by = [...(g.importers.get(path) ?? [])].sort();
       const base = {
         path,
@@ -278,7 +314,7 @@ export function createCodeService({ files, profile }: { files: FileSource; profi
         }
         e.names = [...new Set(e.names)];
         e.typeNames = [...new Set(e.typeNames)];
-        e.group = TOOL_DIR.test(e.path) ? "tool" : v ? "follow" : "type";
+        e.group = isToolPath(e.path) ? "tool" : v ? "follow" : "type";
         uses.push(e);
       }
       const groupOf = new Map(uses.map((u) => [u.path, u.group]));
@@ -306,10 +342,30 @@ const DEFAULT_FEATURES: FeatureRule[] = [
   { kind: "feature", label: "機能（features/・modules/ のフォルダ）", group: "(?:^|/)(?:features|modules)/([^/]+)/", traverse: "down", desc: "フォルダの中のファイルから、使うもの（import の先）へたどって集める" },
 ];
 /**
- * 起動の入口の機能: 入口のファイルと、そこから値として使う組み立て役（profile の assembly）をたどったもの。
- * assembly が無ければ、入口が直に使うファイルまで（その先は、ほかの機能で見る）
+ * 「たどる」で選べる、API・裏の処理の側の機能（routes/x・services/x・workers/x などのフォルダごと。.ts・.js だけ）。
+ * 共通のものまで入って大きくなるので、ツリーの「機能で絞る」には出さず、「たどる」の始め方にだけ使う
  */
-function startFeatures(entries: Map<string, EntryInfo>, g: Graph, pr: Profile): FeatureInfo[] {
+const API_FEATURE: FeatureRule = {
+  kind: "api",
+  label: "API・裏の処理",
+  group: "(?:^|/)(?:routes|controllers|handlers|services|usecases|use-cases|workers|jobs)/([^/]+)/(?=.*\\.[cm]?[jt]s$)",
+  traverse: "down",
+  desc: "フォルダの中のファイルから、使うもの（import の先）へたどって集める",
+};
+/** 画面のルーターが作る、画面の一覧のファイル（TanStack Router の routeTree.gen.ts） */
+export const ROUTE_TREE = /(^|\/)routeTree\.gen\.ts$/;
+
+/** URL・画面を登録するファイル（app.route(...) を書いたファイルと、画面の一覧のファイル）。起動の流れに入れ、その先の URL・画面へ線を引く */
+function registrars(list: string[], rd: ReadersResult): Set<string> {
+  return new Set([...(rd.mounts ?? []).map((m) => m.at), ...(rd.screens.length ? list.filter((f) => ROUTE_TREE.test(f) && !f.includes("node_modules/")) : [])]);
+}
+
+/**
+ * 起動の入口の機能: 入口のファイルと、そこから値として使う組み立て役（profile の assembly）をたどったもの。
+ * assembly が無ければ、入口が直に使うファイルまで（その先は、ほかの機能で見る）。
+ * URL・画面を登録するファイル（registrars）も起動の流れに入れる。そこで流れが止まって見えないように、登録する URL・画面へ線を引く
+ */
+function startFeatures(entries: Map<string, EntryInfo>, g: Graph, pr: Profile, regs: Set<string> = new Set()): FeatureInfo[] {
   const assembly = (pr.assembly ?? []).map(tryRe).filter((r): r is RegExp => !!r);
   const out: FeatureInfo[] = [];
   for (const e of entries.values()) {
@@ -319,6 +375,7 @@ function startFeatures(entries: Map<string, EntryInfo>, g: Graph, pr: Profile): 
     while (q.length) {
       const f = q.shift()!;
       const d = dist.get(f)!;
+      // 登録するファイルの先（各 URL・画面のファイル）は、その URL・画面の機能で見る
       if (d > 0 && !assembly.some((r) => r.test(f))) continue;
       if (d >= MAX_DEPTH) continue;
       for (const [n, typeOnly] of g.imports.get(f) ?? []) {
@@ -339,13 +396,32 @@ function startFeatures(entries: Map<string, EntryInfo>, g: Graph, pr: Profile): 
       files: files.sort(),
       // 入口と組み立て役（assembly）は「起動の流れ」、そこから使うものは「起動が使うもの」
       order: [...dist]
-        .map(([path, d]) => ({ path, d, chain: d === 0 || assembly.some((r) => r.test(path)) }))
+        .map(([path, d]) => ({ path, d, chain: d === 0 || regs.has(path) || assembly.some((r) => r.test(path)) }))
         .sort((a, b) => Number(b.chain) - Number(a.chain) || a.d - b.d || a.path.localeCompare(b.path))
         .map((o) => ({ path: o.path, sec: o.chain ? "起動の流れ（入口から組み立て役へ）" : "起動が使うもの" })),
     });
   }
   return out.sort((a, b) => b.files.length - a.files.length || a.id.localeCompare(b.id));
 }
+
+/**
+ * 起動の入口が組み立てるファイル（app.ts・container.ts など）。機能はここを通って広がらないようにする（通ると、機能が全部に広がる）。
+ * 起動の流れのファイル（入口・組み立て役・URL を登録するファイル）と、起動の入口が使うファイルのうち、たくさん（WIRING_FANOUT 個以上）import するもの
+ */
+const WIRING_FANOUT = 10;
+function wiringOf(starts: FeatureInfo[], g: Graph): Set<string> {
+  const out = new Set<string>();
+  for (const f of starts) {
+    for (const o of f.order) {
+      const fan = [...(g.imports.get(o.path)?.values() ?? [])].filter((typeOnly) => !typeOnly).length;
+      if (o.sec.startsWith("起動の流れ") || fan >= WIRING_FANOUT) out.add(o.path);
+    }
+  }
+  return out;
+}
+
+/** 読む順の先頭の区切り（機能の入口のファイル） */
+export { START_SEC };
 
 /** たどる段の数の上限 */
 const MAX_DEPTH = 9;
@@ -360,10 +436,31 @@ const tryRe = (p: string | undefined): RegExp | null => {
 };
 
 /** 機能を集める。入口（group に合うファイル）から import（down）か使う側（up）へたどる */
-type FeatureCtx = { read: (p: string) => string | null; g: Graph; layout: ReturnType<typeof compileLayout>; ownLayers: number; set: Set<string>; rules: PairRule[]; assembly: RegExp[] };
+type FeatureCtx = {
+  read: (p: string) => string | null;
+  g: Graph;
+  layout: ReturnType<typeof compileLayout>;
+  ownLayers: number;
+  set: Set<string>;
+  rules: PairRule[];
+  assembly: RegExp[];
+  /** そのファイルが入っているパッケージ（package.json のあるいちばん近いフォルダ） */
+  pkgOf: (f: string) => string;
+  /** 起動の入口が組み立てるファイル。機能はここを通らない（入口のファイルなら入れる） */
+  wiring: Set<string>;
+};
 
-export function featureCtx(list: string[], g: Graph, pr: Profile, rules: PairRule[], read: (p: string) => string | null = () => null): FeatureCtx {
+export function featureCtx(list: string[], g: Graph, pr: Profile, rules: PairRule[], read: (p: string) => string | null = () => null, wiring: Set<string> = new Set()): FeatureCtx {
+  const pkgDirs = list.filter((f) => /(^|\/)package\.json$/.test(f) && !f.includes("node_modules/")).map((f) => (f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : "")).sort((a, b) => b.length - a.length);
+  const pkgCache = new Map<string, string>();
+  const pkgOf = (f: string) => {
+    let v = pkgCache.get(f);
+    if (v === undefined) pkgCache.set(f, (v = pkgDirs.find((d) => d === "" || f.startsWith(`${d}/`)) ?? ""));
+    return v;
+  };
   return {
+    pkgOf,
+    wiring,
     read,
     g,
     layout: compileLayout({ layers: pr.layers, fileRules: [], packages: [] }),
@@ -376,13 +473,14 @@ export function featureCtx(list: string[], g: Graph, pr: Profile, rules: PairRul
 
 /**
  * 入口のファイルから import（down）か使う側（up）へたどって、機能のファイルを集め、読む順を付ける。
- * ok: たどってよいファイル。stop: 入れるが先へはたどらないファイル（組み立て役も）。extra: 足すファイル（たどらない）
+ * ok: たどってよいファイル。stop: 入れるが先へはたどらないファイル（組み立て役も）。extra: 足すファイル（たどらない）。
+ * follow: あとから足してたどるファイル（画面・機能が呼ぶ URL を受けるファイルなど。入口より遠い扱い）
  */
 export function collectFeature(
   c: FeatureCtx,
   meta: Pick<FeatureInfo, "id" | "kind" | "kindLabel" | "kindDesc" | "name">,
   starts: string[],
-  opt: { up: boolean; ok: (f: string) => boolean; stop?: (f: string) => boolean; extra?: string[] },
+  opt: { up: boolean; ok: (f: string) => boolean; stop?: (f: string) => boolean; extra?: string[]; follow?: string[] },
 ): FeatureInfo {
   const { g, up } = { g: c.g, up: opt.up };
   const isStop = (f: string) => !!opt.stop?.(f) || c.assembly.some((r) => r.test(f));
@@ -390,30 +488,45 @@ export function collectFeature(
     up
       ? [...(g.importers.get(f) ?? []), ...(g.ifaceOf.get(f) ?? [])]
       : [
-          ...(g.imports.get(f)?.keys() ?? []),
+          // 型だけの import で、別のパッケージ（画面 → API など）へは行かない（画面と API は、呼ぶ URL でつなぐ）
+          ...[...(g.imports.get(f) ?? [])].filter(([to, typeOnly]) => !typeOnly || c.pkgOf(to) === c.pkgOf(f)).map(([to]) => to),
           // interface の実装へも（型だけの import のときは広げない）
           ...[...(g.imports.get(f) ?? [])].filter(([, typeOnly]) => !typeOnly).flatMap(([to]) => [...(g.impls.get(to) ?? [])]),
           ...(g.impls.get(f) ?? []),
         ];
   const files = new Set(starts);
   const dist = new Map<string, number>();
-  // 入口のうち、ほかの入口から使われていないものを本当の入口にする（距離 0）
-  const codeStarts = starts.filter((f) => SCAN_EXT.test(f));
+  // 入口のうち、ほかの入口から使われていないものを本当の入口にする（距離 0）。テストは入口にしない（テストが本体を使うので、本体が入口でなくなる）
+  const code0 = starts.filter((f) => SCAN_EXT.test(f));
+  const codeStarts = code0.some((f) => !isTestFile(f)) ? code0.filter((f) => !isTestFile(f)) : code0;
   const roots = codeStarts.filter((x) => !codeStarts.some((y) => y !== x && nextOf(y).includes(x)));
   const queue: string[] = [];
   for (const f of roots.length ? roots : codeStarts) {
     dist.set(f, 0);
     queue.push(f);
   }
-  while (queue.length) {
-    const f = queue.shift()!;
+  // 呼ぶ URL を受けるファイル: 入口より遠い所から、たどり始める
+  const follow = new Set((opt.follow ?? []).filter((f) => !dist.has(f.replace(/^\0/, ""))));
+  const isFollow = (f: string) => follow.has(f) || follow.has(`\0${f}`);
+  const FOLLOW_D = 10;
+  const queue2: string[] = [];
+  // 受けるファイルを先に、その service を 1 つ後に（apiSideOf が service に付ける印 "\0"）
+  for (const f of follow) if (!f.startsWith("\0")) (files.add(f), dist.set(f, FOLLOW_D), queue2.push(f));
+  for (const f0 of follow) {
+    const f = f0.slice(1);
+    if (f0.startsWith("\0") && !dist.has(f)) (files.add(f), dist.set(f, FOLLOW_D + 1), queue2.push(f));
+  }
+  while (queue.length || queue2.length) {
+    const f = (queue.length ? queue : queue2).shift()!;
     const d = dist.get(f)!;
-    if (d >= MAX_DEPTH || (d > 0 && isStop(f))) continue;
+    if (d >= (d >= FOLLOW_D ? FOLLOW_D + MAX_DEPTH : MAX_DEPTH) || (d > 0 && isStop(f) && !isFollow(f))) continue;
     for (const n of nextOf(f)) {
       if (dist.has(n) || !(opt.ok(n) || starts.includes(n))) continue;
+      // 起動の入口が組み立てるファイルは入れない（全部をつなぐ所なので、通ると機能が全部に広がる）
+      if (c.wiring.has(n) && !starts.includes(n)) continue;
       files.add(n);
       dist.set(n, d + 1);
-      queue.push(n);
+      (d >= FOLLOW_D ? queue2 : queue).push(n);
     }
   }
   for (const f of opt.extra ?? []) if (!files.has(f)) (files.add(f), dist.set(f, 50));
@@ -433,21 +546,40 @@ export function collectFeature(
   };
   const main = [...files].filter((f) => !isTestFile(f));
   const tests = [...files].filter(isTestFile).sort();
-  main.sort((a, b) => rank(a) - rank(b) || (dist.get(a) ?? 99) - (dist.get(b) ?? 99) || a.localeCompare(b));
+  // 自分の側（入口からたどったもの）を先に、呼ぶ URL の側（follow からたどったもの）を後に。その中で置き場所の順
+  const side = (f: string) => ((dist.get(f) ?? 0) >= FOLLOW_D && dist.get(f) !== 50 ? 1 : 0);
+  main.sort((a, b) => side(a) - side(b) || rank(a) - rank(b) || (dist.get(a) ?? 99) - (dist.get(b) ?? 99) || a.localeCompare(b));
   return {
     ...meta,
     files: [...files].sort(),
-    order: [...main.map((f) => ({ path: f, sec: c.layout.layerOf(f)?.name ?? "そのほか" })), ...tests.map((f) => ({ path: f, sec: "実例（テスト。動き方を確かめている）" }))],
+    // 入口（距離 0）は「ここから読む」として先頭に
+    order: [
+      ...main.filter((f) => dist.get(f) === 0).map((f) => ({ path: f, sec: START_SEC })),
+      ...main.filter((f) => dist.get(f) !== 0).map((f) => ({ path: f, sec: c.layout.layerOf(f)?.name ?? "そのほか" })), ...tests.map((f) => ({ path: f, sec: "実例（テスト。動き方を確かめている）" }))],
   };
 }
 
 /** 機能を集める。入口（group に合うファイル）から import（down）か使う側（up）へたどる */
-function buildFeatures(list: string[], g: Graph, pr: Profile, rules: PairRule[], read: (p: string) => string | null = () => null): FeatureInfo[] {
-  const c = featureCtx(list, g, pr, rules, read);
+function buildFeatures(list: string[], g: Graph, pr: Profile, rules: PairRule[], read: (p: string) => string | null = () => null, wiring: Set<string> = new Set(), rd?: ReadersResult, only?: FeatureRule[]): FeatureInfo[] {
+  const c = featureCtx(list, g, pr, rules, read, wiring);
   const out: FeatureInfo[] = [];
   /** 機能ごとの、集め直すための材料 */
   const how = new Map<string, { starts: string[]; opt: Parameters<typeof collectFeature>[3] }>();
-  for (const rule of pr.features?.length ? pr.features : DEFAULT_FEATURES) {
+  const rules0 = only ?? (pr.features?.length ? pr.features : DEFAULT_FEATURES);
+  // 名前の合う、ほかのパッケージのファイル（呼ぶ URL ではつながらない所。ワーカーが作る要約など）。名前の長い機能を優先する
+  const named = namedOtherSide(
+    list,
+    c,
+    rules0.flatMap((r) => {
+      const re = tryRe(r.group);
+      if (!re || r.traverse === "up") return [];
+      return list.flatMap((f) => {
+        const m = f.match(re);
+        return m ? [{ name: [...m].slice(1).filter(Boolean).at(-1) ?? m[0], file: f }] : [];
+      });
+    }),
+  );
+  for (const rule of rules0) {
     const group = tryRe(rule.group);
     if (!group) continue;
     const within = tryRe(rule.within);
@@ -464,10 +596,20 @@ function buildFeatures(list: string[], g: Graph, pr: Profile, rules: PairRule[],
     }
     for (const [name, starts] of [...byName].sort((a, b) => a[0].localeCompare(b[0]))) {
       const kindDesc = rule.desc ?? (up ? "入口から、使う側へたどって集めた" : "入口から、使うもの（import の先）へたどって集めた");
-      const opt = { up, ok, stop: (f: string) => !!stop?.test(f) };
+      const opt: Parameters<typeof collectFeature>[3] = { up, ok, stop: (f: string) => !!stop?.test(f) };
       const id = `${rule.kind}:${name}`;
+      let f0 = collectFeature(c, { id, kind: rule.kind, kindLabel: rule.label, kindDesc, name }, starts, opt);
+      // 呼ぶ URL を受けるファイル（API の側）からも、たどる（画面 → API → service → domain → … と、縦につながるように）
+      const api = rd && !up ? apiSideOf(f0.files, rd) : [];
+      // 名前の合う、ほかのパッケージのファイルは、入れるだけ（その先へはたどらない。広がりすぎるため）
+      const more = up ? [] : (named.get(name) ?? []).filter((f) => !f0.files.includes(f) && !api.includes(f));
+      if (more.length) opt.extra = [...(opt.extra ?? []), ...more];
+      if (api.length || more.length) {
+        if (api.length) opt.follow = api;
+        f0 = collectFeature(c, f0, starts, opt);
+      }
       how.set(id, { starts, opt });
-      out.push(collectFeature(c, { id, kind: rule.kind, kindLabel: rule.label, kindDesc, name }, starts, opt));
+      out.push(f0);
     }
   }
   // 組み立て役がつなぐもの: 入れて、集め直す
@@ -544,31 +686,67 @@ export function findHandoffs(out: FeatureInfo[], how: Map<string, { starts: stri
  * - 画面: 画面のファイル（と外枠）から import の先へたどる。URL を受けるファイルの手前で止め、呼んでいる URL のファイルと service を足す
  * - テーブル: テーブルを使うファイルから、使う側へたどる。URL を受けるファイルで止める
  */
+/** そのファイルたちが呼んでいる URL を受けるファイルと、その service（service には先頭に "\0" の印。読む順で受けるファイルの後にする） */
+/** 名前の語幹（summary → summar・dictionaries → dictionar） */
+const wordStem = (w: string) => (w.length >= 6 ? w.replace(/(ies|y|s)$/, "") : w);
+
+/**
+ * 機能の名前と、ファイルの名前が合う、ほかのパッケージのファイル（機能の名前 → ファイル）。
+ * 画面の機能（web の features/summary）から、呼ぶ URL ではつながらない API 側（ワーカーが動かす call-summarizer など）を拾うため。
+ * 名前の語（- と _ で分ける）が全部、順にファイル名かフォルダ名に出るものを合うとみる（パッケージの中のパスで見る）。2 つの機能に合うときは、語の多い・長い名前の機能だけに入れる。
+ * 道具（lib・utils）・テスト・組み立て役・機能のフォルダの中のファイルは入れない
+ */
+function namedOtherSide(list: string[], c: FeatureCtx, members: { name: string; file: string }[]): Map<string, string[]> {
+  const pkgs = new Map<string, Set<string>>();
+  for (const m of members) (pkgs.get(m.name) ?? pkgs.set(m.name, new Set()).get(m.name)!).add(c.pkgOf(m.file));
+  const inFeature = new Set(members.map((m) => m.file));
+  const res = [...pkgs.keys()].map((name) => {
+    const words = name.toLowerCase().split(/[-_]/).filter(Boolean).map(wordStem);
+    return { name, len: name.length, re: words.length && words.every((w) => w.length >= 4) ? new RegExp(`(^|[-_.])${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\w]*[-_]")}`) : null };
+  });
+  const out = new Map<string, string[]>();
+  for (const f of list) {
+    if (!SCAN_EXT.test(f) || isTestFile(f) || inFeature.has(f) || c.wiring.has(f) || /(^|\/)(lib|libs|utils?|helpers?|seeds?|testing|fixtures?)\//.test(f) || f.includes("node_modules/")) continue;
+    const pkg = c.pkgOf(f);
+    const segs = (pkg && f.startsWith(`${pkg}/`) ? f.slice(pkg.length + 1) : f).replace(/\.[^./]+$/, "").toLowerCase().split("/");
+    const hits = res.filter((r) => r.re && segs.some((s) => r.re!.test(s)) && !pkgs.get(r.name)!.has(pkg));
+    if (!hits.length) continue;
+    const best = Math.max(...hits.map((h) => h.len));
+    for (const h of hits.filter((x) => x.len === best)) (out.get(h.name) ?? out.set(h.name, []).get(h.name)!).push(f);
+  }
+  return out;
+}
+
+function apiSideOf(files: string[], rd: ReadersResult): string[] {
+  const out = new Set<string>();
+  const svc = new Set<string>();
+  for (const f of files)
+    for (const call of rd.calls[f] ?? [])
+      for (const r of rd.routes.filter((x) => x.method === call.method && x.url === call.url)) {
+        out.add(r.file);
+        if (r.service?.path) svc.add(r.service.path);
+      }
+  return [...out, ...[...svc].filter((s) => !out.has(s)).map((s) => `\0${s}`)];
+}
+
 function readerFeatures(c: FeatureCtx, rd: ReadersResult): FeatureInfo[] {
   const out: FeatureInfo[] = [];
   const routeFiles = new Set(rd.routes.map((r) => r.file));
   const code = (f: string) => SCAN_EXT.test(f) && !isTestFile(f);
   for (const s of rd.screens) {
     if (s.layout) continue;
-    const f0 = collectFeature(c, { id: `screen:${s.url}`, kind: "screen", kindLabel: "画面", kindDesc: "画面のファイルから使うもの（import の先）へたどり、呼んでいる URL を受けるファイルと service を足した", name: s.url }, [s.file], {
+    const f0 = collectFeature(c, { id: `screen:${s.url}`, kind: "screen", kindLabel: "画面", kindDesc: "画面のファイルから使うもの（import の先）へたどり、呼んでいる URL を受けるファイルと service から、その先もたどった", name: s.url }, [s.file], {
       up: false,
       ok: (f) => code(f) && !routeFiles.has(f),
       stop: (f) => routeFiles.has(f),
     });
-    const extra = new Set<string>();
-    for (const f of f0.files) {
-      for (const call of rd.calls[f] ?? []) {
-        for (const r of rd.routes.filter((x) => x.method === call.method && x.url === call.url)) {
-          extra.add(r.file);
-          if (r.service?.path) extra.add(r.service.path);
-        }
-      }
-    }
-    if (!extra.size) {
+    // 呼んでいる URL を受けるファイルと service から、その先（domain・infrastructure など）もたどる
+    const api = apiSideOf(f0.files, rd);
+    if (!api.length) {
       out.push(f0);
       continue;
     }
-    out.push(collectFeature(c, f0, [s.file], { up: false, ok: (f) => code(f) && !routeFiles.has(f), stop: (f) => routeFiles.has(f), extra: [...extra] }));
+    out.push(collectFeature(c, f0, [s.file], { up: false, ok: (f) => code(f) && !routeFiles.has(f), stop: (f) => routeFiles.has(f), follow: api }));
   }
   for (const [t, users] of tableUsers(rd, c.g, c.read)) {
     out.push(
@@ -599,17 +777,21 @@ function enrichFeatures(
   const featOf = (file: string) => plain.filter((f) => f.files.includes(file)).sort((a, b) => a.files.length - b.files.length)[0]?.id;
   // 画面の呼ぶ URL を先に決める（テーブルの「出てくる画面」で使う）
   for (const f of list) {
-    if (f.kind === "screen") {
+    if (f.kind === "screen" || f.kind === "feature") {
       const seen = new Set<string>();
-      f.calls = [];
+      const calls: NonNullable<FeatureInfo["calls"]> = [];
       for (const file of f.files)
         for (const c of x.rd.calls[file] ?? []) {
           const k = `${c.method} ${c.url}`;
           if (seen.has(k)) continue;
           seen.add(k);
           const r = x.rd.routes.find((r) => r.method === c.method && r.url === c.url);
-          f.calls.push({ method: c.method, url: c.url, ...(r?.kind ? { kind: r.kind } : {}), ...(r && featOf(r.file) ? { feature: featOf(r.file) } : {}) });
+          // 受ける機能が自分なら、受けるファイルを出す
+          const own = r && featOf(r.file) !== f.id ? featOf(r.file) : undefined;
+          calls.push({ method: c.method, url: c.url, ...(r?.kind ? { kind: r.kind } : {}), ...(own ? { feature: own } : {}), ...(r ? { file: r.file } : {}) });
         }
+      // ふつうの機能は、呼んでいるときだけ出す（画面は「呼んでいない」も出す）
+      if (f.kind === "screen" || calls.length) f.calls = calls;
     }
   }
   for (const f of list) {
@@ -639,7 +821,25 @@ function enrichFeatures(
       f.start = {
         hows: e?.hows ?? [],
         chain: chain.map((p) => ({ path: p, ...(roleOf(p) ? { role: roleOf(p) } : {}) })),
-        mounts: (x.rd.mounts ?? []).filter((m) => chain.includes(m.at)).map((m) => ({ ...m, ...(featOf(m.file) ? { feature: featOf(m.file) } : {}) })),
+        mounts: [
+          // URL を受ける機能は、名前がファイルの場所に入っているものだけ（機能が広すぎて、関係ない機能に当たらないように）。無ければファイルを開く
+          ...(x.rd.mounts ?? []).filter((m) => chain.includes(m.at)).map((m) => {
+            const own = plain.filter((p) => p.files.includes(m.file) && m.file.split("/").includes(p.name)).sort((a, b) => a.files.length - b.files.length)[0]?.id;
+            return { ...m, ...(own ? { feature: own } : {}) };
+          }),
+          // 画面の一覧のファイルから、各画面へ（外枠は除く。画面の機能があればそこへ）
+          ...chain.filter((p) => ROUTE_TREE.test(p)).flatMap((at) => {
+            const lines = (x.read(at) ?? "").split("\n");
+            return x.rd.screens
+              .filter((s) => !s.layout)
+              .map((s) => {
+                const stem = s.file.slice(s.file.lastIndexOf("/routes/") + 1).replace(/\.[jt]sx?$/, "");
+                const i = lines.findIndex((l) => /^\s*import\b/.test(l) && l.includes(stem));
+                const id = `screen:${s.url}`;
+                return { at, line: i + 1 || 1, prefix: s.url, file: s.file, screen: true, ...(list.some((f) => f.id === id) ? { feature: id } : {}) };
+              });
+          }),
+        ],
       };
     }
   }

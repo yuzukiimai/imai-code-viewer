@@ -1,6 +1,6 @@
 // コードを表示する。
 // - 行番号（か、その左の「+」）を押すと、その行に質問やメモを書く欄を開く。Shift を押しながら別の行番号を押すと、範囲を選べる
-// - ファイルを開いたら先頭から。前に開いたファイルなら、前に読んでいた所から（scroll-memory.ts）
+// - ファイルを開いたら先頭から。前に開いたファイルなら、前に読んでいた所から（scroll-memory.ts。ペインの本体で覚える）
 // - 質問とメモは、その範囲の最後の行の下に出す。ファイル全体への質問は上に出す
 // - URL の L=〇〇 の行へ移動して、色を付ける
 // - .md のファイルは、プレビュー（features/markdown/MarkdownPreview.tsx）とコードを切り替えられる
@@ -8,7 +8,8 @@
 // - 見出しの「関係する文書」で、このファイルのことが書いてある .md を出す（RelatedDocsMenu.tsx）
 // - ⌘F / Ctrl+F でファイル内検索（コードで見ているとき。プレビューではブラウザの検索を使う）
 // - 見出しの「日本語」で、コードの右に日本語訳を出す（features/learn/）
-// - 見出しの「学ぶ ▾」で、ファイルの概要・理解度チェック（決まった質問）・ファイル全体への質問・日本語訳の作り直し（LearnMenu.tsx）
+// - 見出しの「JS にする」「やさしく」「JS＋やさしく」で、書き直したものを右のペインに出す（ConvertButtons.tsx）
+// - 見出しの「学ぶ ▾」で、ファイルの概要・理解度チェック（決まった質問）・ファイル全体への質問（LearnMenu.tsx）
 // - 名前にマウスを置くと説明、⌘（Ctrl）+ クリックで定義へ、⌘ + Shift + クリックで参照（features/nav/）
 // - 右クリックでメニュー（定義・参照・呼び出し階層・文法の解説・質問・メモ・変更履歴）（LineMenu.tsx）
 // - 名前をふつうにクリックすると、ファイルの中の同じ名前を光らせる（Esc か、名前でない所のクリックで消える）
@@ -16,6 +17,7 @@
 // - 比べる元から変わったファイルは、足した行を緑、消した行を赤で（その場所に）出す。PR/MR のコメントも行の下に出す（features/changes/）
 // - 消したファイルは、変わる前の中身を全部赤で出す（質問・メモは付けられない）
 // - 変わった JS・TS のファイルは、上に「何が変わったか」（関数・型などの名前の単位）を出す
+import { sameRouteListeners } from "../../app/route.ts";
 import { MDSIDE_EVENT } from "../workspace/panes.ts";
 import { focusCard } from "../../lib/focus-card.ts";
 import { Fragment } from "preact";
@@ -51,11 +53,11 @@ import { FindBar } from "./FindBar.tsx";
 import { RelatedDocsMenu } from "./RelatedDocsMenu.tsx";
 import { FileBar, isTestPath, useFileSummary } from "./FileBar.tsx";
 import { OutlineMenu } from "./OutlineMenu.tsx";
-import { useDiffView, useJaView, useMdPreview } from "./preferences.ts";
-import { useScrollMemory } from "./scroll-memory.ts";
+import { useAnnotationsShown, useDiffView, useFileBarShown, useHtmlPreview, useJaView, useMdPreview } from "./preferences.ts";
 import { ASK_AT_EVENT, FIND_EVENT, seedText, setLastWord, takeAsk, takeFind } from "../../lib/handoff.ts";
 import { LineMenu, type LineMenuAt } from "./LineMenu.tsx";
 import { LearnMenu } from "./LearnMenu.tsx";
+import { ConvertButtons } from "./ConvertButtons.tsx";
 import { PairMenu } from "./PairMenu.tsx";
 import { usePane } from "../workspace/pane-context.ts";
 import type { ComposerMode } from "../annotations/LineComposer.tsx";
@@ -65,6 +67,8 @@ export type Range = { start: number; end: number };
 /** ファイル全体への質問欄を開いているときの印 */
 const WHOLE_FILE: Range = { start: 0, end: 0 };
 
+/** 移ってきた行の印（ファイルごと。開いている間だけ覚える） */
+const navMarks = new Map<string, Range>();
 export function CodeView({
   path,
   lines,
@@ -94,7 +98,9 @@ export function CodeView({
   const changed = ws.changedFiles.get(path);
   /** 消したファイル（今のフォルダには無い）。変わる前の中身を、コードの表示だけで見せる */
   const deleted = changed?.status === "deleted" && !ws.fileSet.has(path);
-  const preview = isMd && (forcePreview || (mdPreview && !forceCode)) && !deleted;
+  const isHtml = /\.html?$/i.test(path);
+  const [htmlPreview, setHtmlPreview] = useHtmlPreview();
+  const preview = ((isMd && (forcePreview || (mdPreview && !forceCode))) || (isHtml && htmlPreview)) && !deleted;
   const read = !!ws.reads[path];
   /** ファイル内検索。null なら帯を閉じている */
   const [find, setFind] = useState<SearchQuery | null>(null);
@@ -102,23 +108,72 @@ export function CodeView({
   const [findFocus, setFindFocus] = useState(0);
   /** クリックした名前。ファイルの中の同じ名前を光らせる */
   const [sameName, setSameName] = useState<string | null>(null);
+  const sameNameRef = useRef(sameName);
+  sameNameRef.current = sameName;
   const [jaView, setJaView] = useJaView(path);
   const showJa = jaView && !preview && !deleted;
   // 日本語訳は、JS・TS 以外のファイルではホバーにも出すので、訳を出していなくても読む
   const ja = useJa(path, !preview && !deleted);
   const [diffView, setDiffView] = useDiffView();
+  const [fileBarShown] = useFileBarShown();
+  const [annotationsShown] = useAnnotationsShown();
   const textLines = useMemo(() => text?.split("\n") ?? null, [text]);
   const diff = useFileDiff(path, diffView && !preview, textLines);
   const { byLine: reviewByLine, top: reviewTop } = useReviewByLine(path);
   const rootRef = useRef<HTMLDivElement>(null);
+  // 上の帯の高さを --head-h に入れる（狭いペインで帯が折り返して高くなっても、探す帯をその下に付けるため）
+  useEffect(() => {
+    const root = rootRef.current;
+    const head = root?.querySelector<HTMLElement>(":scope > .code-head");
+    if (!root || !head) return;
+    const ro = new ResizeObserver(() => root.style.setProperty("--head-h", `${head.offsetHeight}px`));
+    ro.observe(head);
+    return () => ro.disconnect();
+  }, []);
   /** 自分で選んだ行（行番号・「+」・選んだところに質問）。URL の L= がこれと同じなら、移動も光らせもしない */
   const [picked, setPicked] = useState<Range | null>(null);
   const pick = (r: Range) => {
     setPicked(r);
+    setMark(null);
     ws.openFile(path, r, { replace: true });
   };
   /** よそから移ってきた行（定義へ・検索・質問の一覧など） */
   const navLines = lines && !(picked && picked.start === lines.start && picked.end === lines.end) ? lines : null;
+  /** 移ってきた行の印。消えずに残し、タブを切り替えて戻っても出す（ファイルごとに覚える）。自分で行を選ぶか Esc で消す */
+  const [mark, setMarkState] = useState<Range | null>(() => navMarks.get(path) ?? null);
+  const setMark = (r: Range | null) => {
+    if (r) navMarks.set(path, r);
+    else navMarks.delete(path);
+    setMarkState(r);
+  };
+  useEffect(() => setMarkState(navMarks.get(path) ?? null), [path]);
+  /** 同じ行へもう一度移ったとき（URL が変わらない）にも、印を付け直して光らせるための数 */
+  const [navAgain, setNavAgain] = useState(0);
+  useEffect(() => {
+    if (navLines) setMark(navLines);
+  }, [navLines?.start, navLines?.end, path, navAgain]);
+  const navLinesRef = useRef(navLines);
+  navLinesRef.current = navLines;
+  useEffect(() => {
+    const again = () => navLinesRef.current && setNavAgain((n) => n + 1);
+    sameRouteListeners.add(again);
+    return () => void sameRouteListeners.delete(again);
+  }, []);
+  // Esc で印を消す。ただし、入力欄にいるときと、小窓（メニュー・検索の欄など）が開いているときは、そちらを閉じる Esc なので消さない。
+  // 小窓が Esc で先に閉じても分かるように、ほかより先（capture）に見る
+  useEffect(() => {
+    if (!mark) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const a = document.activeElement as HTMLElement | null;
+      if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return;
+      if (document.querySelector(".related-pop, .line-menu, .tab-menu, .keys-pop, .branch-pop, .map-menu, .find-bar, .hover-pop, dialog[open]")) return;
+      if (sameNameRef.current) return; // 光らせた名前を先に消す
+      setMark(null);
+    };
+    addEventListener("keydown", onKey, true);
+    return () => removeEventListener("keydown", onKey, true);
+  }, [mark, path]);
   /** 帯「このファイル」の中身。import の行の色にも使う */
   const sum = useFileSummary(path, !deleted && text !== null);
   const importGroup = useMemo(() => {
@@ -128,7 +183,6 @@ export function CodeView({
   }, [sum]);
   /** テスト ⇄ 本体 */
   const pair = sum ? (isTestPath(path) ? sum.testOf : sum.tests) : [];
-  useScrollMemory(path, () => rootRef.current?.closest(".main") ?? null, text !== null, !!lines);
 
   // ⌘F / Ctrl+F で検索の帯を開く（プレビューのときと、文字の入力欄の中では、ブラウザの検索に任せる）。
   // 選んでいる文字（帯を閉じていたときは、最後にクリックした名前も）を入れる。
@@ -391,7 +445,7 @@ export function CodeView({
     }
     rows[0]?.scrollIntoView({ block: "center" });
     for (const el of rows) el.animate?.([{ background: "#bd93f966" }, { background: "transparent" }], 1600);
-  }, [navLines?.start, navLines?.end, html.length, path]);
+  }, [navLines?.start, navLines?.end, html.length, path, navAgain]);
 
   // 日本語訳の区切り。訳が無ければ、全部の行を 1 つのまとまりにする
   const groups = useMemo(
@@ -484,7 +538,7 @@ export function CodeView({
   if (text === null) return <div class="pane-empty" ref={rootRef}>読み込み中…</div>;
 
   return (
-    <div class="code" ref={rootRef} data-path={path}>
+    <div class={`code ${preview && isHtml ? "html-wrap" : ""}`} ref={rootRef} data-path={path}>
       <div class="code-head">
         <FileIcon path={path} />
         <code class="code-path">{path}</code>
@@ -500,6 +554,16 @@ export function CodeView({
           <button class={`toggle ${mdPreview ? "on" : ""}`} title="Markdown を、整えた表示（プレビュー）と元の文字（コード）で切り替える" onClick={() => setMdPreview(!mdPreview)}>
             {mdPreview ? "コードで見る" : "プレビューで見る"}
           </button>
+        )}
+        {isHtml && !deleted && (
+          <button class={`toggle ${htmlPreview ? "on" : ""}`} title="HTML を、ブラウザで開いたときの見た目（プレビュー）と元の文字（コード）で切り替える" onClick={() => setHtmlPreview(!htmlPreview)}>
+            {htmlPreview ? "コードで見る" : "プレビューで見る"}
+          </button>
+        )}
+        {isHtml && !deleted && htmlPreview && (
+          <a class="toggle" href={api.siteUrl(ws.id, path)} target="_blank" rel="noopener" title="プレビューを、ブラウザの別のタブで開く">
+            ↗
+          </a>
         )}
         {isMd && !deleted && !forcePreview && (
           <button class={`toggle ${forceCode ? "on" : ""}`} aria-pressed={!!forceCode} title="VS Code の「横にプレビューを開く」と同じ。ほかのペインで md を開くと、プレビューもその md に替わる" onClick={() => dispatchEvent(new Event(MDSIDE_EVENT))}>
@@ -531,10 +595,11 @@ export function CodeView({
             {read ? "✓ 読んだ" : "読んだ"}
           </button>
         )}
-        {!deleted && <LearnMenu path={path} canJa={!preview} onWholeFile={() => setComposing(WHOLE_FILE)} showJa={() => setJaView(true)} jaShown={showJa} />}
+        {!deleted && !preview && <ConvertButtons path={path} />}
+        {!deleted && <LearnMenu path={path} onWholeFile={() => setComposing(WHOLE_FILE)} />}
       </div>
 
-      {!deleted && <FileBar path={path} sum={sum} />}
+      {!deleted && fileBarShown && <FileBar path={path} sum={sum} />}
 
       {find && !preview && (
         <FindBar
@@ -553,7 +618,7 @@ export function CodeView({
 
       {showJa && <JaBar path={path} ja={ja} />}
 
-      {whole.map((t) => (
+      {annotationsShown && whole.map((t) => (
         <div class="inline-block" key={t.id}>
           <ThreadView thread={t} />
         </div>
@@ -570,7 +635,7 @@ export function CodeView({
           ))}
         </div>
       )}
-      {lost.threads.length + lost.notes.length > 0 && (
+      {annotationsShown && lost.threads.length + lost.notes.length > 0 && (
         <div class="lost-items">
           <div class="lost-head">コードが変わって、付いていた行が見つからない質問・メモ（{lost.threads.length + lost.notes.length} 件）</div>
           <LineItemsView items={lost} />
@@ -598,7 +663,9 @@ export function CodeView({
           />
         </div>
       )}
-      {preview ? (
+      {preview && isHtml ? (
+        <HtmlPreview path={path} />
+      ) : preview ? (
         <MarkdownPreview
           path={path}
           text={text}
@@ -650,7 +717,7 @@ export function CodeView({
     return (
       <Fragment key={n}>
         {renderRemoved(n - 1)}
-        <div data-line={n} class={`line ${inSel(n) ? "sel" : ""} ${inTour(n) ? "tourline" : ""} ${items || reviews ? "has-thread" : ""} ${diffClass} ${importGroup.has(n) ? `imp-${importGroup.get(n)}` : ""}`}>
+        <div data-line={n} class={`line ${inSel(n) ? "sel" : ""} ${inTour(n) ? "tourline" : ""} ${mark && n >= mark.start && n <= mark.end ? "navmark" : ""} ${items || reviews ? "has-thread" : ""} ${diffClass} ${importGroup.has(n) ? `imp-${importGroup.get(n)}` : ""}`}>
           <button
             class="add"
             disabled={deleted}
@@ -690,4 +757,22 @@ export function CodeView({
       </Fragment>
     );
   }
+}
+
+/**
+ * HTML のプレビュー。フォルダの中のファイルを、パスの形の URL（server/routes/site.ts）で枠の中に出す。
+ * 枠には sandbox を付ける（サーバーも付ける）。スクリプトは動くが、このアプリには触れない。
+ * ファイルが変わったら読み直す
+ */
+function HtmlPreview({ path }: { path: string }) {
+  const ws = useWorkspace();
+  return (
+    <iframe
+      class="html-preview"
+      title={`${path} のプレビュー`}
+      src={`${api.siteUrl(ws.id, path)}?v=${ws.filesVersion}`}
+      sandbox="allow-scripts"
+      referrerpolicy="no-referrer"
+    />
+  );
 }

@@ -10,12 +10,17 @@ import { isSecretPath } from "./secrets.ts";
 export type ReadError = { error: string; status: number };
 export type ReadResult = { text: string } | ReadError;
 export type BytesResult = { bytes: Buffer } | ReadError;
+/** 読んでよいファイルの、本当の場所と大きさ（大きいファイルを少しずつ送るため） */
+export type LocateResult = { abs: string; size: number } | ReadError;
 
 export type FileSource = {
   list(): string[];
   has(path: string): boolean;
   read(path: string): ReadResult;
-  readBytes(path: string): BytesResult;
+  /** maxBytes: 大きさの上限（無ければ、ふだんの上限） */
+  readBytes(path: string, maxBytes?: number): BytesResult;
+  /** 読んでよいファイルなら、場所と大きさを返す（中身は読まない。大きさの上限も見ない） */
+  locate(path: string): LocateResult;
 };
 
 /** 普通のフォルダをたどるときに、入らないフォルダ */
@@ -86,8 +91,8 @@ export function createFileSource(root: string, opts: { isGit: boolean; maxFileBy
     return cache.set.has(path);
   };
 
-  /** 一覧にあるファイルを、そのままのバイト列で読む。シンボリックリンクと大きすぎるファイルは読まない */
-  const readBytes = (path: string): BytesResult => {
+  /** 一覧にあるファイルの場所と大きさ。シンボリックリンクは開かない */
+  const locate = (path: string): LocateResult => {
     if (!has(path)) return { error: "このフォルダのファイルではありません", status: 404 };
     const abs = join(R, path);
     try {
@@ -95,8 +100,18 @@ export function createFileSource(root: string, opts: { isGit: boolean; maxFileBy
       if (realpathSync(abs) !== abs || !abs.startsWith(R + sep)) {
         return { error: "シンボリックリンクのファイルは開きません", status: 404 };
       }
-      if (statSync(abs).size > opts.maxFileBytes) return { error: "ファイルが大きすぎます", status: 413 };
-      return { bytes: readFileSync(abs) };
+      return { abs, size: statSync(abs).size };
+    } catch {
+      return { error: "ファイルが見つかりません（消えたのかもしれません）", status: 404 };
+    }
+  };
+  /** 一覧にあるファイルを、そのままのバイト列で読む。シンボリックリンクと大きすぎるファイルは読まない */
+  const readBytes = (path: string, maxBytes = opts.maxFileBytes): BytesResult => {
+    const at = locate(path);
+    if ("error" in at) return at;
+    if (at.size > maxBytes) return { error: "ファイルが大きすぎます", status: 413 };
+    try {
+      return { bytes: readFileSync(at.abs) };
     } catch {
       return { error: "ファイルが見つかりません（消えたのかもしれません）", status: 404 };
     }
@@ -115,5 +130,6 @@ export function createFileSource(root: string, opts: { isGit: boolean; maxFileBy
       return { text: r.bytes.toString("utf8") };
     },
     readBytes,
+    locate,
   };
 }

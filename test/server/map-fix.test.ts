@@ -1,4 +1,4 @@
-// 全体の地図の説明が、比べる元のコードと合っているかを確かめ、直し案を反映するテスト。偽の claude を使う。
+// 設計の説明が、比べる元のコードと合っているかを確かめ、直し案を反映するテスト。偽の claude を使う。
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

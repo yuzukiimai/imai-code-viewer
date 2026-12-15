@@ -1,12 +1,12 @@
 // 入口と、入口からの道。
-// - 起動の入口は設定なしで探す: package.json の scripts と bin、Dockerfile の CMD・ENTRYPOINT、compose の command、
+// - 起動の入口は設定なしで探す: package.json の scripts と bin、Dockerfile の CMD・ENTRYPOINT、compose の command、cdk.json の app、
 //   シェルスクリプトの node・tsx、new Worker(new URL(…)) で読み込むファイル。コマンドに書いた dist/〇〇.js は src/〇〇.ts も探す
 // - profile の entries に合うファイル（URL を受けるファイル・ワーカーなど）も入口にする
 // - 入口からの道: 今のファイルから使う側へ、近い順にさかのぼる（型だけの import は 3 段分に数える。interface の実装からは interface へ上がる）
 // - 層のつながり: profile の layers の順に、近いファイル（使う側・使うもの）を並べる
 import { posix } from "node:path";
 import type { EntryHow, EntryInfo, EntryPaths, EntryStep } from "../../shared/types.ts";
-import { compileLayout } from "../../shared/layout.ts";
+import { ARCH_LAYERS, IAC_LAYER, compileLayout } from "../../shared/layout.ts";
 import { isJsLike, outlineTs, type TsOutline } from "../../shared/syntax/outline.ts";
 import type { Profile } from "../projects/profile.ts";
 import type { Graph } from "./code-service.ts";
@@ -136,6 +136,13 @@ export function findStartups({ list, read }: Pick<Ctx, "list" | "read">): Map<st
       for (const m of l.matchAll(/(?:pnpm|npm run|yarn)\s+(?:run\s+)?([\w:.-]+)/g)) {
         for (const t of scripts.filter((x) => x.name === m[1])) for (const f of t.targets) add(f, { label: `compose の ${svc}（${pm} ${m[1]}）`, file: cf, line: i + 1 });
       }
+    });
+  }
+  // AWS CDK の cdk.json の "app"（cdk synth・cdk deploy で動かすファイル）
+  for (const cj of list.filter((f) => /(^|\/)cdk\.json$/.test(f))) {
+    (read(cj) ?? "").split("\n").forEach((l, i) => {
+      if (!/^\s*"app"\s*:/.test(l)) return;
+      for (const f of filesIn(dirOf(cj), l.replace(/^\s*"app"\s*:/, ""))) add(f, { label: `cdk の app（cdk synth・deploy で動く。${cj}）`, file: cj, line: i + 1 });
     });
   }
   // シェルスクリプトの node・tsx・ts-node
@@ -319,15 +326,20 @@ export function entryPaths(ctx: Ctx, entries: Map<string, EntryInfo>, path: stri
   return { entry: entries.get(path) ?? null, paths, ...chain };
 }
 
-/** 層のつながり: 今のファイルから、使うもの（下）と使う側（上）へ 4 段まで。profile の layers に当たるファイルだけを、層の順に */
+/**
+ * 層のつながり: 今のファイルから、使うもの（下）と使う側（上）へ 4 段まで。層に当たるファイルだけを、層の順に。
+ * 層は profile の layers。無ければ、よくある層の名前（ARCH_LAYERS。routes・services・domain・infrastructure など）
+ */
 function layerChain(ctx: Ctx, entries: Map<string, EntryInfo>, path: string): Pick<EntryPaths, "layerChain" | "hereRole" | "assembly"> {
-  const own = ctx.profile.layers ?? [];
-  if (!own.length) return { layerChain: [] };
+  const builtin = !ctx.profile.layers?.length;
+  const own = builtin ? ARCH_LAYERS : ctx.profile.layers!;
   // 役目の印: interface（実装がある）・実装（interface がある）・ルートの定義（URL を受けるファイル）
   const roleOf = (f: string) =>
     ctx.graph.impls.get(f)?.size ? "interface（約束）" : ctx.graph.ifaceOf.get(f)?.size ? "実装" : entries.get(f)?.kind === "api" ? "ルートの定義" : undefined;
   const layout = compileLayout({ layers: own });
-  const rankOf = (f: string) => (layout.layerOf(f) ? layout.layerRank(f) : -1);
+  // クラウドの設定（IaC）は層に入れない（infra/ がアプリの infrastructure 層に当たらないように）
+  const iac = new RegExp(IAC_LAYER.pattern);
+  const rankOf = (f: string) => (builtin && iac.test(f) ? -1 : layout.layerOf(f) ? layout.layerRank(f) : -1);
   const here = rankOf(path);
   if (here < 0 || here >= own.length) return { layerChain: [] };
   const g = ctx.graph;
@@ -358,6 +370,8 @@ function layerChain(ctx: Ctx, entries: Map<string, EntryInfo>, path: string): Pi
   const hi = Math.max(...used);
   own.forEach((l, i) => {
     if (i < lo || i > hi) return;
+    // よくある層の名前のときは、当たるファイルの無い層を出さない（そのリポジトリに無い層が「—」で並ばないように）
+    if (builtin && i !== here && ![...dist.keys()].some((f) => rankOf(f) === i)) return;
     const items = [...dist]
       .filter(([f]) => rankOf(f) === i)
       .sort((a, b) => a[1].d - b[1].d || a[0].localeCompare(b[0]))

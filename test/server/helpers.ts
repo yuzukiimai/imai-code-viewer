@@ -1,6 +1,6 @@
 // サーバーのテストの道具。待ち受けずに handler を直接呼ぶ。
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -34,7 +34,10 @@ export function makeApp() {
   const dataHome = mkdtempSync(join(tmpdir(), "icv-home-"));
   const log = join(dataHome, "fake-claude.log");
   process.env.ICV_FAKE_LOG = log;
-  const config = loadConfig({ dataHome, port: PORT, claudeCommand: FAKE_CLAUDE, ghCommand: FAKE_HOST, glabCommand: FAKE_HOST });
+  // 変換のルールは、本物（アプリの rules/）を書き換えないよう、使い捨ての写しを使う
+  const rulesDir = join(dataHome, "rules");
+  cpSync(fileURLToPath(new URL("../../rules", import.meta.url)), rulesDir, { recursive: true });
+  const config = loadConfig({ dataHome, port: PORT, claudeCommand: FAKE_CLAUDE, ghCommand: FAKE_HOST, glabCommand: FAKE_HOST, rulesDir });
   const app = createApp(config);
   return {
     app,
@@ -47,7 +50,7 @@ export function makeApp() {
   };
 }
 
-export type Res = { status: number; body: any };
+export type Res = { status: number; body: any; headers?: Record<string, string> };
 
 /** handler を直接呼ぶ */
 export async function call(
@@ -66,9 +69,11 @@ export async function call(
   const res = new ServerResponse(req);
   const chunks: Buffer[] = [];
   let status = 0;
+  let resHeaders: Record<string, string> = {};
   const done = new Promise<void>((ok) => {
-    res.writeHead = ((s: number) => {
+    res.writeHead = ((s: number, h?: Record<string, string>) => {
       status = s;
+      if (h && typeof h === "object") resHeaders = h;
       return res;
     }) as typeof res.writeHead;
     res.write = ((c: string | Buffer) => {
@@ -84,7 +89,14 @@ export async function call(
   await handler(req, res);
   await done;
   const text = Buffer.concat(chunks).toString("utf8");
-  return { status, body: text ? JSON.parse(text) : null };
+  // JSON でない返事（PDF・画像など）は、文字のまま返す
+  let parsed: unknown = null;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    parsed = text;
+  }
+  return { status, body: parsed, headers: resHeaders } as Res;
 }
 
 /** 条件がそろうまで待つ */

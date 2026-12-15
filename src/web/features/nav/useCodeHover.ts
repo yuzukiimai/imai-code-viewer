@@ -44,10 +44,14 @@ export function useCodeHover(
   const otherRef = useRef(otherAt);
   otherRef.current = otherAt;
 
+  // ファイルを変えたら閉じる。フォルダの中で何か変わったとき（ほかのファイルの保存・ターミナルの作業など）は、
+  // 覚えた答えだけ捨てて、出している説明は閉じない（閉じると、見ている途中で勝手に消える）
   useEffect(() => {
-    cache.current.clear();
     setHover(null);
     current.current = "";
+  }, [path]);
+  useEffect(() => {
+    cache.current.clear();
   }, [path, ws.filesVersion]);
 
   const hideSoon = () => {
@@ -57,13 +61,20 @@ export function useCodeHover(
       setHover(null);
     }, HIDE_MS);
   };
+  /** 出している説明を残す。説明の上にマウスが来たら、途中で通った所の「次の説明」の待ちもやめる */
   const keep = () => clearTimeout(hideTimer.current);
+  const stay = () => {
+    clearTimeout(timer.current);
+    keep();
+  };
 
   useEffect(() => {
     const el = bodyRef.current;
     if (!el || !enabled) return;
     const onMove = (e: MouseEvent) => {
-      if ((e.target as HTMLElement).closest(".hover-pop")) return;
+      // 説明はコードの欄の中に置くので、説明の上の動きもここに来る。
+      // 説明へ向かう途中で通った行の待ちが残っていると、説明に着いた後に差し替え・閉じてしまうので、やめる
+      if ((e.target as HTMLElement).closest(".hover-pop")) return stay();
       clearTimeout(timer.current);
       const x = e.clientX;
       const y = e.clientY;
@@ -102,8 +113,12 @@ export function useCodeHover(
       clearTimeout(timer.current);
       hideSoon();
     };
+    // コードが動くスクロール（コードの欄か、それを含む所）のときだけ閉じる。
+    // ほかの所（ターミナルの出力・Claude の答えが流れる欄など）のスクロールでは閉じない
     const onScroll = (e: Event) => {
-      if (e.target instanceof Element && e.target.closest(".hover-pop")) return;
+      const t = e.target;
+      if (t instanceof Element && t.closest(".hover-pop")) return;
+      if (t instanceof Node && t !== document && !t.contains(el)) return;
       current.current = "";
       setHover(null);
     };
@@ -135,5 +150,5 @@ export function useCodeHover(
     };
   }, [bodyRef.current, enabled, path, ws.id]);
 
-  return { hover, keep, hideSoon, close: () => ((current.current = ""), setHover(null)) };
+  return { hover, keep: stay, hideSoon, close: () => ((current.current = ""), setHover(null)) };
 }

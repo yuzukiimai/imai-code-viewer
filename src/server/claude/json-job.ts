@@ -1,4 +1,4 @@
-// claude に資料（日本語訳・ツアー・用語集）を作らせ、答えの JSON を受け取る。
+// claude に資料（日本語訳・ツアー・用語集・コードの変換）を作らせ、答えの JSON（か文）を受け取る。
 // 質問と違って途中経過は見せないので、最後の結果だけを読む。途中に来る使用量（rate_limit_event）は覚える（usage.ts）。
 import type { Config } from "../config.ts";
 import { denyReadRules } from "../files/secrets.ts";
@@ -20,6 +20,19 @@ export function extractJson(text: string): unknown {
 export type JsonJobOptions = { config: Config; root: string; system: string; model?: string };
 
 export function runClaudeJson(prompt: string, o: JsonJobOptions): Promise<unknown> {
+  return runClaudeText(prompt, o).then(
+    (text) => {
+      try {
+        return extractJson(text);
+      } catch (e) {
+        throw new Error(`結果を読み取れませんでした: ${(e as Error).message}`);
+      }
+    },
+  );
+}
+
+/** 答えの文をそのまま受け取る（JSON にしない。コードの変換のように、長いコードを返すとき） */
+export function runClaudeText(prompt: string, o: JsonJobOptions): Promise<string> {
   return new Promise((resolve, reject) => {
     const args = [
       "--output-format", "stream-json", "--verbose",
@@ -65,7 +78,7 @@ export function runClaudeJson(prompt: string, o: JsonJobOptions): Promise<unknow
       try {
         if (!r) throw new Error("答えが届きませんでした");
         if (r.is_error) return reject(new Error(r.result || "claude がエラーを返しました"));
-        resolve(extractJson(String(r.result ?? "")));
+        resolve(String(r.result ?? ""));
       } catch (e) {
         reject(new Error(`結果を読み取れませんでした: ${(e as Error).message}\n${err.slice(-300)}`));
       }

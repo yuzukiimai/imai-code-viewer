@@ -50,7 +50,7 @@
 .zroot .mmfig svg.hl-on g.node:not(.hl), .zroot .mmfig svg.hl-on .flowchart-link:not(.hl), .zroot .mmfig svg.hl-on g.edgeLabel:not(.hl) { opacity: .18; }
 .zroot .mmfig svg.hl-on .flowchart-link.hl { stroke-width: 3px; }
 .zroot .mmfig svg .edgePaths path, .zroot .mmfig svg .edgeLabel { cursor: pointer; }
-/* 全体の地図のページ */
+/* 設計のページ */
 .overview { max-width: 1200px; }
 .overview h1 { margin: 4px 0 8px; }
 .overview h2 { margin: 28px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); scroll-margin-top: 12px; }

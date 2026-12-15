@@ -3,6 +3,12 @@ import { useEffect, useState } from "preact/hooks";
 
 const EVENT = "icv-stored";
 
+/** 部品の外から設定を変える（使っている部品は全部そろう） */
+export function setStored(key: string, raw: string) {
+  localStorage.setItem(key, raw);
+  window.dispatchEvent(new CustomEvent(EVENT, { detail: key }));
+}
+
 export function useStored<T>(key: string, read: (raw: string | null) => T, write: (v: T) => string = String): [T, (v: T) => void] {
   const [v, setV] = useState(() => read(localStorage.getItem(key)));
   useEffect(() => {

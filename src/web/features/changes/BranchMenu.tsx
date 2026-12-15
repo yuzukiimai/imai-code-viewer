@@ -3,8 +3,9 @@
 // - 開いている PR/MR・最近 merge されたもの（元 → 先・merge の日）・手元のブランチ・origin のブランチを分けて出す
 // - 絞り込みに番号（12・#12・!12）を入れると、一覧に無い PR/MR（古い merge 済み・close 済み）も開ける
 // - 取り出したもの（子のプロジェクト）の、開く・取り出し直す・片付け（まとめて選んで消す）もここで行う
-import { useEffect, useRef, useState } from "preact/hooks";
-import type { OpenCheckoutBody, ProjectInfo, RefsResult, ReviewRequest } from "../../../shared/types.ts";
+import type { ComponentChildren } from "preact";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import type { FetchResult, OpenCheckoutBody, ProjectInfo, RefsResult, ReviewRequest } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
 import { ConfirmButton } from "../../components/ConfirmButton.tsx";
 import { useWorkspace } from "../workspace/context.ts";
@@ -14,8 +15,14 @@ import { TidyDialog } from "./TidyDialog.tsx";
 
 const MAX_BRANCHES = 60;
 
-const shortDate = (s: string) => (s ? new Date(s).toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" }) : "");
-const day = (s: string | undefined) => (s ?? "").slice(0, 10);
+/** 日付はどこも同じ書き方にする（今年なら 12/10、ほかの年なら 2025/12/10） */
+const when = (s: string | undefined) => {
+  const d = s ? new Date(s) : null;
+  if (!d || Number.isNaN(d.getTime())) return "";
+  return d.getFullYear() === new Date().getFullYear() ? `${d.getMonth() + 1}/${d.getDate()}` : `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+};
+/** 行の下の段（だれ・いつ・中身）。空のものは飛ばして「 · 」でつなぐ */
+const meta = (...parts: (string | undefined | false)[]) => parts.filter(Boolean).join(" · ");
 const STATE_TAG = { merged: "（merge 済み）", closed: "（close 済み）", open: "" } as const;
 
 export function BranchMenu() {
@@ -25,11 +32,19 @@ export function BranchMenu() {
   const [error, setError] = useState("");
   /** いま取り出しているもの（その行に「取り出し中…」を出す） */
   const [busy, setBusy] = useState<string | null>(null);
+  /** 「最新を取ってくる」の結果。一覧を開いている間だけ出す */
+  const [fetched, setFetched] = useState<FetchResult | null>(null);
   const [filter, setFilter] = useState("");
   const [tidy, setTidy] = useState(false);
   /** 一覧を開く前から、帯のボタンに今のブランチの名前を出す */
   const [branch, setBranch] = useState<string | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  // 一覧の幅は、いちばん長い行に合わせる。画面の右端を越えるときだけ、右端までにする（その分は … で省く）
+  useLayoutEffect(() => {
+    const el = popRef.current;
+    if (el) el.style.maxWidth = `${Math.max(360, innerWidth - el.getBoundingClientRect().left - 12)}px`;
+  });
   const project = ws.project;
   const re = useRefreshCheckout();
 
@@ -97,17 +112,15 @@ export function BranchMenu() {
     return (
       <li key={key}>
         <button class="ref-item" disabled={!!busy} onClick={() => openRef(key, { kind: "request", number: r.number })} title={r.title}>
-          <span class="ref-num">
-            {mark}
-            {r.number}
-          </span>
-          <span class="ref-title">
+          <span class="ref-line">
+            <span class="ref-num">
+              {mark}
+              {r.number}
+            </span>
             {r.draft && <span class="ref-draft">下書き</span>}
-            {r.title}
+            <span class="ref-title">{r.title}</span>
           </span>
-          <small>
-            {busy === key ? "取り出し中…" : [r.author, `${r.source} → ${r.target}`, r.mergedAt ? `${day(r.mergedAt)} に merge` : ""].filter(Boolean).join(" · ")}
-          </small>
+          <small class="ref-meta">{busy === key ? "取り出し中…" : meta(r.author, r.mergedAt && `${when(r.mergedAt)} に merge`, `${r.source} → ${r.target}`)}</small>
         </button>
       </li>
     );
@@ -131,9 +144,13 @@ export function BranchMenu() {
           }
           title={here ? "いま見ているもの。押すと、最新か調べる" : c.missing ? "フォルダを消してあります。押すと取り出し直します" : "別のタブで開く"}
         >
-          <span class="ref-num">{co.label}</span>
-          <span class="ref-title">{co.title ?? ""}</span>
-          <small>{busy === key ? "取り出し中…" : here ? "見ているもの" : c.missing ? "データだけ" : shortDate(co.fetchedAt)}</small>
+          <span class="ref-line">
+            <span class={co.kind === "request" ? "ref-num" : "ref-branch"}>{co.label}</span>
+            {here && <span class="ref-draft now">見ているもの</span>}
+            {c.missing && <span class="ref-draft">データだけ</span>}
+            <span class="ref-title">{co.kind === "request" ? (co.title ?? "") : ""}</span>
+          </span>
+          <small class="ref-meta">{busy === key ? "取り出し中…" : meta(co.author, co.fetchedAt && `${when(co.fetchedAt)} に取り出し`)}</small>
         </button>
         {!c.missing && (
           <ConfirmButton
@@ -183,16 +200,19 @@ export function BranchMenu() {
     return (
       <li key={key}>
         <button class="ref-item" disabled={!!busy} onClick={() => openRef(key, { kind: "branch", name: b.name })} title={b.subject}>
-          <span class={`ref-branch ${b.remote ? "remote" : ""}`}>{b.name}</span>
-          {b.name === refs?.current && <span class="ref-draft">今のフォルダ</span>}
-          <small>{busy === key ? "取り出し中…" : [b.author, day(b.date), b.subject].filter(Boolean).join(" · ")}</small>
+          <span class="ref-line">
+            {/* origin のものは、見出しで分かるので origin/ を省く */}
+            <span class="ref-branch">{b.remote ? b.name.replace(/^origin\//, "") : b.name}</span>
+            {b.name === refs?.current && <span class="ref-draft now">今のフォルダ</span>}
+          </span>
+          <small class="ref-meta">{busy === key ? "取り出し中…" : meta(b.author, when(b.date), b.subject)}</small>
         </button>
       </li>
     );
   };
-  const branchSection = (title: string, list: RefsResult["branches"], empty: string) => (
+  const branchSection = (title: string, hint: string, list: RefsResult["branches"], empty: string) => (
     <section>
-      <h3>{title}</h3>
+      <Heading title={title} n={list.length} hint={hint} />
       {list.length ? <ul class="ref-list">{list.slice(0, MAX_BRANCHES).map(branchRow)}</ul> : <p class="empty">{empty}</p>}
       {list.length > MAX_BRANCHES && <p class="empty">ほか {list.length - MAX_BRANCHES} 件。絞ってください</p>}
     </section>
@@ -209,14 +229,26 @@ export function BranchMenu() {
         ⎇ {label} ▾
       </button>
       {open && (
-        <div class="branch-pop">
+        <div class="branch-pop" ref={popRef}>
           <div class="branch-pop-head">
             <input value={filter} placeholder={`${kindName} の番号・題・ブランチ名で絞る（番号かブランチ名を入れると、一覧に無いものも開ける）`} autoFocus onInput={(e) => setFilter(e.currentTarget.value)} />
-            <button disabled={!!busy} onClick={() => run("fetch", async () => (await api.fetchRefs(ws.id), await load()))} title="git fetch で最新のブランチを取ってくる">
+            <button
+              disabled={!!busy}
+              onClick={() =>
+                run("fetch", async () => {
+                  setFetched(null);
+                  const r = await api.fetchRefs(ws.id);
+                  await load();
+                  setFetched(r);
+                })
+              }
+              title="git fetch で最新のブランチを取ってくる"
+            >
               {busy === "fetch" ? "取ってきています…" : "最新を取ってくる"}
             </button>
           </div>
           {error && <p class="error">{error}</p>}
+          {fetched && <FetchNote r={fetched} onClose={() => setFetched(null)} />}
           {!refs && !error && <p class="empty">読み込み中…</p>}
           {refs && (
             <div class="branch-pop-body">
@@ -268,30 +300,34 @@ export function BranchMenu() {
               )}
               {refs.children.length > 0 && (
                 <section>
-                  <h3>
-                    取り出したもの
+                  <Heading title="取り出したもの" n={refs.children.length} hint="別のフォルダに取り出して開いたもの">
                     <button class="link tidy-open" onClick={() => setTidy(true)} title="取り出した PR/MR・ブランチのフォルダや、質問・メモを、まとめて選んで消す">
-                      片付ける…（{refs.children.length} 個）
+                      片付ける…
                     </button>
-                  </h3>
+                  </Heading>
                   <ul class="ref-list">{refs.children.filter((c) => hit(c.checkout?.label, c.checkout?.title)).map(childRow)}</ul>
                 </section>
               )}
               {refs.hostError && <p class="error">{refs.hostError}</p>}
               {refs.host && (
                 <section>
-                  <h3>開いている {refs.host === "github" ? "PR" : "MR"}</h3>
+                  <Heading title={`開いている ${kindName}`} n={refs.open.length} hint={`まだ merge されていない ${kindName}`} />
                   {refs.open.length ? <ul class="ref-list">{refs.open.filter((r) => hit(`${r.number}`, r.title, r.source, r.author)).map(requestRow)}</ul> : <p class="empty">ありません</p>}
                 </section>
               )}
               {refs.merged.length > 0 && (
                 <section>
-                  <h3>最近 merge された {refs.host === "gitlab" ? "MR" : "PR"}（20 個まで）</h3>
+                  <Heading title={`merge 済みの ${kindName}`} n={refs.merged.length} hint={`最近 merge されたもの（新しい順に 20 個まで）`} />
                   <ul class="ref-list">{refs.merged.filter((r) => hit(`${r.number}`, r.title, r.source, r.author)).map(requestRow)}</ul>
                 </section>
               )}
-              {branchSection("手元のブランチ（自分の実装中のもの。新しい順）", branches.filter((b) => !b.remote), `手元のブランチはありません${baseName ? `（${baseName} だけ）` : ""}`)}
-              {branchSection(`${refs.host === "gitlab" ? "GitLab" : refs.host === "github" ? "GitHub" : "origin"} のブランチ（origin/。他の人のものも。新しい順）`, branches.filter((b) => b.remote), "origin のブランチはありません")}
+              {branchSection("手元のブランチ", "このパソコンにあるブランチ（自分の実装中のものなど。新しい順）", branches.filter((b) => !b.remote), `ありません${baseName ? `（${baseName} だけ）` : ""}`)}
+              {branchSection(
+                "origin のブランチ",
+                `${refs.host === "gitlab" ? "GitLab" : refs.host === "github" ? "GitHub" : "origin"} にあるブランチ（origin/。ほかの人のものも。新しい順）`,
+                branches.filter((b) => b.remote),
+                "ありません",
+              )}
             </div>
           )}
         </div>
@@ -307,5 +343,41 @@ export function BranchMenu() {
         />
       )}
     </div>
+  );
+}
+
+/** 「最新を取ってくる」の結果。新しいものが無ければ「最新です」、あれば何が変わったか */
+function FetchNote({ r, onClose }: { r: FetchResult; onClose: () => void }) {
+  const list = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join("・")} ほか ${names.length - 3} 個` : names.join("・"));
+  return (
+    <div class={`fetch-note ${r.upToDate ? "ok" : "new"}`} role="status">
+      <span class="fetch-icon">{r.upToDate ? "✓" : "↓"}</span>
+      <div>
+        {r.upToDate ? (
+          <strong>最新です（origin に新しいコミット・ブランチはありません）</strong>
+        ) : (
+          <>
+            <strong>新しいものを取ってきました</strong>
+            {r.updated.length > 0 && <div>コミットが増えたブランチ（{r.updated.length}）: {list(r.updated)}</div>}
+            {r.added.length > 0 && <div>新しいブランチ（{r.added.length}）: {list(r.added)}</div>}
+            {r.removed.length > 0 && <div>origin で消えたブランチ（{r.removed.length}）: {list(r.removed)}</div>}
+          </>
+        )}
+      </div>
+      <button class="ptab-x" aria-label="閉じる" title="閉じる" onClick={onClose}>
+        ×
+      </button>
+    </div>
+  );
+}
+
+/** 一覧の見出し。どれも「名前 + 数」の同じ形にし、説明はマウスを置くと出す */
+function Heading({ title, n, hint, children }: { title: string; n: number; hint: string; children?: ComponentChildren }) {
+  return (
+    <h3 class="ref-head" title={hint}>
+      <span>{title}</span>
+      <span class="ref-count">{n}</span>
+      {children}
+    </h3>
   );
 }

@@ -350,3 +350,117 @@ describe("元のフォルダがほかのブランチに居るとき", () => {
     }
   });
 });
+
+describe("フォルダのデータを全部消す", () => {
+  test("消えるものを数え、データ・取り出したフォルダ・一覧から全部消す。見ているフォルダには触らない", async () => {
+    const repos = makeRepos();
+    const env = makeApp();
+    const api = (m: string, p: string, b?: unknown) => call(env.app.handler, m, p, b);
+    try {
+      const data = join(env.dataHome, "fake-host.json");
+      writeFileSync(data, JSON.stringify(fakeData(repos.mainSha, repos.featSha)));
+      process.env.ICV_FAKE_HOST_DATA = data;
+      const id = (await api("POST", "/api/projects", { path: repos.clone })).body.project.id;
+      const dir = join(env.dataHome, "projects", id);
+      writeFileSync(join(dir, "profile.json"), JSON.stringify({ host: "github" }));
+      writeFileSync(join(dir, "threads.json"), JSON.stringify([{}, {}]));
+      writeFileSync(join(dir, "notes.json"), JSON.stringify([{}]));
+      repos.g(repos.clone, "branch", "-f", "other", "origin/feat");
+      const child = await api("POST", `/api/projects/${id}/checkouts`, { kind: "branch", name: "other" });
+      assert.equal(child.status, 200, JSON.stringify(child.body));
+      assert.ok(existsSync(child.body.project.root));
+
+      const s = await api("GET", `/api/projects/${id}/data`);
+      assert.equal(s.status, 200, JSON.stringify(s.body));
+      assert.equal(s.body.threads, 2);
+      assert.equal(s.body.notes, 1);
+      assert.equal(s.body.checkouts, 1);
+      assert.ok(s.body.bytes > 0);
+      // 取り出したもの（子）は、ここからは消さない
+      assert.equal((await api("GET", `/api/projects/${child.body.project.id}/data`)).status, 400);
+
+      const r = await api("DELETE", `/api/projects/${id}/data`);
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.deepEqual(r.body.warnings, []);
+      assert.deepEqual((await api("GET", "/api/projects")).body.projects, []);
+      assert.ok(!existsSync(dir));
+      assert.ok(!existsSync(join(env.dataHome, "projects", child.body.project.id)));
+      assert.ok(!existsSync(join(env.dataHome, "worktrees", id)));
+      assert.equal(repos.g(repos.clone, "worktree", "list").split("\n").length, 1);
+      // 見ているフォルダは残る
+      assert.equal(readFileSync(join(repos.clone, "src/a.ts"), "utf8"), MAIN_A);
+      assert.equal((await api("GET", `/api/projects/${id}/data`)).status, 404);
+    } finally {
+      env.close();
+      rmSync(repos.origin, { recursive: true, force: true });
+      rmSync(repos.work, { recursive: true, force: true });
+    }
+  });
+
+  test("外したフォルダのデータも、一覧に無いフォルダのデータとして消せる。取り出したブランチは元の git で片付ける", async () => {
+    const repos = makeRepos();
+    const env = makeApp();
+    const plain = makeFolder({ "a.ts": "export const a = 1;\n" });
+    const api = (m: string, p: string, b?: unknown) => call(env.app.handler, m, p, b);
+    try {
+      const data = join(env.dataHome, "fake-host.json");
+      writeFileSync(data, JSON.stringify(fakeData(repos.mainSha, repos.featSha)));
+      process.env.ICV_FAKE_HOST_DATA = data;
+      const id = (await api("POST", "/api/projects", { path: repos.clone })).body.project.id;
+      writeFileSync(join(env.dataHome, "projects", id, "profile.json"), JSON.stringify({ host: "github" }));
+      repos.g(repos.clone, "branch", "-f", "other", "origin/feat");
+      const child = await api("POST", `/api/projects/${id}/checkouts`, { kind: "branch", name: "other" });
+      assert.equal(child.status, 200, JSON.stringify(child.body));
+      const pid = (await api("POST", "/api/projects", { path: plain })).body.project.id;
+      writeFileSync(join(env.dataHome, "projects", pid, "notes.json"), JSON.stringify([{}]));
+      assert.deepEqual((await api("GET", "/api/orphan-data")).body.orphans, []);
+
+      await api("DELETE", `/api/projects/${id}`);
+      await api("DELETE", `/api/projects/${pid}`);
+      const o = (await api("GET", "/api/orphan-data")).body.orphans as { id: string; name: string; notes: number; checkouts: number }[];
+      assert.deepEqual(o.map((x) => x.id).sort(), [id, pid].sort());
+      assert.equal(o.find((x) => x.id === pid)!.notes, 1);
+      assert.equal(o.find((x) => x.id === id)!.checkouts, 1);
+      assert.equal(o.find((x) => x.id === id)!.name, "repo");
+
+      assert.equal((await api("DELETE", "/api/orphan-data/..%2F..")).status, 404);
+      for (const x of [id, pid]) {
+        const r = await api("DELETE", `/api/orphan-data/${x}`);
+        assert.equal(r.status, 200, JSON.stringify(r.body));
+        assert.deepEqual(r.body.warnings, []);
+      }
+      assert.deepEqual((await api("GET", "/api/orphan-data")).body.orphans, []);
+      assert.ok(!existsSync(join(env.dataHome, "projects", pid)));
+      assert.ok(!existsSync(join(env.dataHome, "worktrees", id)));
+      assert.equal(repos.g(repos.clone, "worktree", "list").split("\n").length, 1);
+      assert.ok(existsSync(join(plain, "a.ts")));
+    } finally {
+      env.close();
+      rmSync(plain, { recursive: true, force: true });
+      rmSync(repos.origin, { recursive: true, force: true });
+      rmSync(repos.work, { recursive: true, force: true });
+    }
+  });
+});
+
+test("最新を取ってくる: 新しいものが無ければ最新、あれば増えた・新しい・消えたブランチを返す", async () => {
+  const repos = makeRepos();
+  const env = makeApp();
+  try {
+    const id = (await call(env.app.handler, "POST", "/api/projects", { path: repos.clone })).body.project.id;
+    const fetch = async () => (await call(env.app.handler, "POST", `/api/projects/${id}/refs/fetch`, {})).body;
+    assert.deepEqual(await fetch(), { upToDate: true, updated: [], added: [], removed: [] });
+    // origin で main にコミットを足し、new を作り、feat を消す
+    writeFileSync(join(repos.origin, "src/c.ts"), "export const c = 1;\n");
+    repos.g(repos.origin, "add", "-A");
+    repos.g(repos.origin, "commit", "-q", "-m", "c を足す");
+    repos.g(repos.origin, "branch", "new");
+    repos.g(repos.origin, "branch", "-D", "feat");
+    assert.deepEqual(await fetch(), { upToDate: false, updated: ["main"], added: ["new"], removed: ["feat"] });
+    assert.deepEqual(await fetch(), { upToDate: true, updated: [], added: [], removed: [] });
+  } finally {
+    env.close();
+    rmSync(repos.origin, { recursive: true, force: true });
+    rmSync(repos.work, { recursive: true, force: true });
+  }
+});

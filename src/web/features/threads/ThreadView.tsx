@@ -2,6 +2,7 @@
 // 解決済みのものは GitHub の PR コメントのように 1 行にたたむ。
 import { AnchorNote } from "../annotations/AnchorNote.tsx";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { useFolded } from "../../lib/folded.ts";
 import type { Thread } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
 import { markdownToHtml } from "../../lib/markdown/render.ts";
@@ -11,8 +12,9 @@ import { ConfirmButton } from "../../components/ConfirmButton.tsx";
 import { QuestionForm } from "./QuestionForm.tsx";
 
 export function threadPlace(t: Thread): string {
-  if (t.page) return `${t.page === "home" ? "全体への質問" : t.page === "map" ? `地図（${t.ref === "overview" ? "全体の地図" : (t.ref ?? "")}）` : "変更"}${t.secLabel ? `・${t.secLabel}` : ""}`;
+  if (t.page) return `${t.page === "home" ? "全体への質問" : t.page === "map" ? `地図（${t.ref === "overview" ? "設計" : (t.ref ?? "")}）` : "変更"}${t.secLabel ? `・${t.secLabel}` : ""}`;
   if (!t.path) return "フォルダ全体";
+  if (t.pdfPage) return `${t.path}（p.${t.pdfPage}）`;
   if (!t.startLine) return `${t.path}（ファイル全体）`;
   return `${t.path}:${t.startLine}${t.endLine !== t.startLine ? `-${t.endLine}` : ""}`;
 }
@@ -21,10 +23,11 @@ export function threadPlace(t: Thread): string {
 export function threadHead(t: Thread): string {
   if (t.page) {
     if (t.secLabel) return `「${t.secLabel}」`;
-    if (t.page === "map") return t.ref && t.ref !== "overview" ? `地図（${t.ref}）` : "全体の地図";
+    if (t.page === "map") return t.ref && t.ref !== "overview" ? `地図（${t.ref}）` : "設計";
     return t.page === "changes" ? "このブランチ・MR の変更" : "リポジトリ全体";
   }
   if (!t.path) return "リポジトリ全体";
+  if (t.pdfPage) return `${t.pdfPage} ページ目`;
   if (!t.startLine) return "ファイル全体";
   return t.endLine && t.endLine !== t.startLine ? `${t.startLine}〜${t.endLine}行目` : `${t.startLine}行目`;
 }
@@ -32,6 +35,8 @@ export function threadHead(t: Thread): string {
 export function ThreadView({ thread: t, showPlace }: { thread: Thread; showPlace?: boolean }) {
   const ws = useWorkspace();
   const [open, setOpen] = useState(false);
+  // 解決済みにしないで畳む（解決済みの札は、今まで通り open で開く）
+  const [folded, setFolded] = useFolded(t.id);
   const live = ws.live[t.id];
   const bodyRef = useRef<HTMLDivElement>(null);
   // 回答の中のパスは、フォルダのルートからのものとして読む
@@ -72,9 +77,35 @@ export function ThreadView({ thread: t, showPlace }: { thread: Thread; showPlace
     );
   }
 
+  const resolveBtn = t.status !== "pending" && (
+    <button class="link" onClick={() => api.resolve(ws.id, t.id, true)} title="解決したらたたむ（GitHub のプルリクのコメントと同じ）">
+      ✓ 解決済みにする
+    </button>
+  );
+  if (folded) {
+    const first = t.messages.find((m) => m.role === "user")?.text ?? "";
+    return (
+      <div class="thread collapsed" data-card={t.id}>
+        <div class="thread-head">
+          <button type="button" class="rstoggle" onClick={() => setFolded(false)} title="開いて中身を見る">
+            ▸ <span>{showPlace ? threadPlace(t) : threadHead(t)}</span>
+            {t.status === "pending" && <span class="sub">（回答を待っています）</span>}
+            <span class="sub"> · {first.slice(0, 80)}</span>
+          </button>
+          <span class="spacer" />
+          {resolveBtn}
+          {del}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div class={`thread ${t.resolved ? "resolved" : ""}`} data-card={t.id} ref={bodyRef} onClick={onClick}>
       <div class="thread-head">
+        <button type="button" class="rstoggle fold" onClick={() => setFolded(true)} title="たたむ（解決済みにはしない）">
+          ▾
+        </button>
         {showPlace ? (
           <a
             href="#"
@@ -89,11 +120,7 @@ export function ThreadView({ thread: t, showPlace }: { thread: Thread; showPlace
           <span class="thead-label">{threadHead(t)}</span>
         )}
         <span class="spacer" />
-        {t.status !== "pending" && (
-          <button class="link" onClick={() => api.resolve(ws.id, t.id, true)} title="解決したらたたむ（GitHub のプルリクのコメントと同じ）">
-            ✓ 解決済みにする
-          </button>
-        )}
+        {resolveBtn}
         {del}
       </div>
       <AnchorNote x={t} kind="質問" />

@@ -1,11 +1,10 @@
-// ファイルの見出しの「学ぶ ▾」。決まった質問（ファイルの概要・理解度チェック）を送る・ファイル全体に質問・日本語訳を作り直す。
+// ファイルの見出しの「学ぶ ▾」。決まった質問（ファイルの概要・理解度チェック）を送る・ファイル全体に質問。
+// 日本語訳は見出しの「日本語」ボタンと訳の帯（作る・作り直す）でするので、ここには置かない。
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../../api/client.ts";
 import { focusCard } from "../../lib/focus-card.ts";
-import { useJobModel } from "../learn/ModelSelect.tsx";
 import { useAskPrefs } from "../threads/preferences.ts";
 import { useWorkspace } from "../workspace/context.ts";
-import { useJaGrain } from "./preferences.ts";
 
 /** 決まった質問 */
 export const LEARN_Q = {
@@ -16,20 +15,12 @@ export const LEARN_Q = {
 
 type Props = {
   path: string;
-  /** 日本語訳を作れるファイルか（コードで見ているとき） */
-  canJa: boolean;
   onWholeFile: () => void;
-  /** 日本語訳を出す（作り直したとき、訳の欄を開く） */
-  showJa: () => void;
-  /** 今、日本語訳を出しているか。出していなければ「表示する」（出すだけ）、出していれば「作り直す」 */
-  jaShown: boolean;
 };
 
-export function LearnMenu({ path, canJa, onWholeFile, showJa, jaShown }: Props) {
+export function LearnMenu({ path, onWholeFile }: Props) {
   const ws = useWorkspace();
   const [prefs] = useAskPrefs();
-  const [model] = useJobModel();
-  const [grain] = useJaGrain();
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
 
@@ -53,11 +44,6 @@ export function LearnMenu({ path, canJa, onWholeFile, showJa, jaShown }: Props) 
       .then((t) => focusCard(t.id))
       .catch((e) => ws.nav.say(`送れませんでした: ${e.message}`));
   };
-  const remakeJa = () => {
-    setOpen(false);
-    showJa();
-    api.startJa(ws.id, path, grain, model).catch((e) => ws.nav.say(e.message));
-  };
 
   return (
     <div class="related-menu" ref={boxRef}>
@@ -77,11 +63,6 @@ export function LearnMenu({ path, canJa, onWholeFile, showJa, jaShown }: Props) 
           <button class="related-item" onClick={() => (setOpen(false), onWholeFile())}>
             <span>ファイル全体に質問を書く</span>
           </button>
-          {canJa && (
-            <button class="related-item" onClick={jaShown ? remakeJa : () => (setOpen(false), showJa())}>
-              <span>{jaShown ? "日本語訳を作り直す" : "日本語訳を表示する"}</span>
-            </button>
-          )}
         </div>
       )}
     </div>

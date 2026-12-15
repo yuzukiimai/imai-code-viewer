@@ -8,6 +8,9 @@ import { call, makeApp, makeFolder, waitFor } from "./helpers.ts";
 const FILES = {
   "src/a.ts": "export const a = 1;\nexport function hello() {\n  return a;\n}\n",
   "README.md": "# test\n",
+  "docs/spec.pdf": "%PDF-1.4\n%test\n",
+  "site/index.html": '<link rel="stylesheet" href="css/a b.css"><p>hi</p>\n',
+  "site/css/a b.css": "p { color: red; }\n",
   ".env": "SECRET=1\n",
   "node_modules/x/index.js": "x\n",
 };
@@ -54,9 +57,47 @@ for (const git of [true, false]) {
       assert.equal(outside.status, 404);
     });
 
-    test("画像だけを、そのまま返す", async () => {
-      const png = await api("GET", `/api/projects/${id}/raw?path=README.md`);
-      assert.equal(png.status, 415);
+    test("画像と PDF だけを、そのまま返す", async () => {
+      const md = await api("GET", `/api/projects/${id}/raw?path=README.md`);
+      assert.equal(md.status, 415);
+      const pdf = await api("GET", `/api/projects/${id}/raw?path=docs/spec.pdf`);
+      assert.equal(pdf.status, 200);
+      assert.equal(pdf.body, "%PDF-1.4\n%test\n");
+      assert.equal(pdf.headers?.["content-type"], "application/pdf");
+      // ブラウザの PDF ビューアで出せるよう sandbox は付けず、ほかのサイトには埋め込ませない
+      assert.equal(pdf.headers?.["content-security-policy"], "default-src 'none'; frame-ancestors 'self'");
+      assert.equal(pdf.headers?.["accept-ranges"], "bytes");
+      // 範囲を決めて読める（pdf.js は大きい PDF を少しずつ読む）
+      const part = await call(env.app.handler, "GET", `/api/projects/${id}/raw?path=docs/spec.pdf`, undefined, { range: "bytes=0-3" });
+      assert.equal(part.status, 206);
+      assert.equal(part.body, "%PDF");
+      assert.equal(part.headers?.["content-range"], "bytes 0-3/15");
+      const tail = await call(env.app.handler, "GET", `/api/projects/${id}/raw?path=docs/spec.pdf`, undefined, { range: "bytes=-6" });
+      assert.equal(tail.body, "%test\n");
+      const bad = await call(env.app.handler, "GET", `/api/projects/${id}/raw?path=docs/spec.pdf`, undefined, { range: "bytes=99-" });
+      assert.equal(bad.status, 416);
+    });
+
+    test("HTML のプレビュー: パスの形で返し、相対パスも読める。sandbox を付け、一覧に無いものは返さない", async () => {
+      const html = await api("GET", `/api/projects/${id}/site/site/index.html`);
+      assert.equal(html.status, 200);
+      assert.equal(html.headers?.["content-type"], "text/html; charset=utf-8");
+      // スクリプトは動くが、アプリとは別の相手として動く（アプリの API を呼べない）。外へは通信させない
+      const csp = String(html.headers?.["content-security-policy"]);
+      assert.match(csp, /^sandbox allow-scripts;/);
+      assert.ok(!csp.includes("allow-same-origin"));
+      assert.match(csp, /connect-src 'none'/);
+      // フォルダを指したら index.html
+      assert.equal((await api("GET", `/api/projects/${id}/site/site/`)).body, html.body);
+      // 相対パス（空白は %20 のまま来る）
+      const css = await api("GET", `/api/projects/${id}/site/site/css/a%20b.css`);
+      assert.equal(css.body, "p { color: red; }\n");
+      assert.equal(css.headers?.["content-type"], "text/css; charset=utf-8");
+      assert.match(String(css.headers?.["content-security-policy"]), /^sandbox/);
+      // 秘匿ファイル・node_modules・フォルダの外・無いもの
+      for (const p of [".env", "node_modules/x/index.js", "..%2F..%2Fetc%2Fpasswd", "../../etc/passwd", "nope.html"]) {
+        assert.equal((await api("GET", `/api/projects/${id}/site/${p}`)).status, 404, p);
+      }
     });
 
     test("全文検索", async () => {
@@ -99,6 +140,36 @@ for (const git of [true, false]) {
       const del = await api("DELETE", `/api/projects/${id}/threads/${tid}`);
       assert.equal(del.status, 200);
       assert.equal((await api("GET", `/api/projects/${id}/threads`)).body.threads.length, 0);
+    });
+
+    test("PDF への質問: 全体とページ。Claude には Read で PDF を読むよう頼む", async () => {
+      const whole = await api("POST", `/api/projects/${id}/threads`, { question: "要点は？", path: "docs/spec.pdf" });
+      assert.equal(whole.status, 200);
+      assert.equal(whole.body.thread.path, "docs/spec.pdf");
+      assert.equal(whole.body.thread.pdfPage, undefined);
+      const paged = await api("POST", `/api/projects/${id}/threads`, { question: "この図は？", path: "docs/spec.pdf", pdfPage: 3 });
+      assert.equal(paged.body.thread.pdfPage, 3);
+      // 選んで聞いたときは、選んだ文も覚える（ページが無ければ覚えない）
+      const spot = await api("POST", `/api/projects/${id}/threads`, { question: "「売上」とは？", path: "docs/spec.pdf", pdfPage: 2, pdfText: "売上" });
+      assert.equal(spot.body.thread.pdfText, "売上");
+      const noPage = await api("POST", `/api/projects/${id}/threads`, { question: "x", path: "docs/spec.pdf", pdfText: "売上" });
+      assert.equal(noPage.body.thread.pdfText, undefined);
+      const ids = [whole.body.thread.id, paged.body.thread.id];
+      await waitFor(async () => (await api("GET", `/api/projects/${id}/threads`)).body.threads.filter((t: { id: string; status: string }) => ids.includes(t.id) && t.status === "done").length === 2);
+      const prompts = readFileSync(env.log, "utf8").trim().split("\n").map((l) => JSON.parse(l).prompt as string);
+      assert.ok(prompts.some((p) => /PDF `docs\/spec\.pdf` 全体についての質問です/.test(p)));
+      assert.ok(prompts.some((p) => /PDF `docs\/spec\.pdf` の 3 ページ目/.test(p) && p.includes('pages に "3"')));
+      // 一覧に無い PDF は断る
+      assert.equal((await api("POST", `/api/projects/${id}/threads`, { question: "?", path: "docs/none.pdf" })).status, 404);
+      for (const t of ids) await api("DELETE", `/api/projects/${id}/threads/${t}`);
+    });
+
+    test("読んだ印: 付ける・全部外す", async () => {
+      await api("POST", `/api/projects/${id}/reads`, { path: "src/a.ts", read: true });
+      assert.ok((await api("GET", `/api/projects/${id}/reads`)).body.reads["src/a.ts"]);
+      const del = await api("DELETE", `/api/projects/${id}/reads`);
+      assert.deepEqual(del.body.reads, {});
+      assert.deepEqual((await api("GET", `/api/projects/${id}/reads`)).body.reads, {});
     });
 
     test("メモ: 書く・直す・解決・消す。空のメモは断る", async () => {
@@ -227,4 +298,18 @@ describe("画面の配信", () => {
     assert.match(type, /text\/html/);
     assert.match(body, /<div id="app">/);
   });
+});
+
+test("pdf.js の付属ファイル: 決まったフォルダの名前だけ返す", async () => {
+  const env = makeApp();
+  try {
+    const ok = await call(env.app.handler, "GET", "/api/pdfjs/cmaps/78-H.bcmap");
+    assert.equal(ok.status, 200);
+    assert.equal(ok.headers?.["content-type"], "application/octet-stream");
+    for (const bad of ["/api/pdfjs/build/pdf.mjs", "/api/pdfjs/cmaps/..%2Fpackage.json", "/api/pdfjs/cmaps/none.bcmap", "/api/pdfjs/cmaps/LICENSE"]) {
+      assert.equal((await call(env.app.handler, "GET", bad)).status, 404, bad);
+    }
+  } finally {
+    env.close();
+  }
 });

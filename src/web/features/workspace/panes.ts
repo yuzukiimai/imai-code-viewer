@@ -83,7 +83,7 @@ export function closeTabs(l0: Layout, paneId: string, keys: string[]): Layout {
   return l;
 }
 
-/** 「全部閉じる」「ほかを閉じる」でも残すタブ（全体の質問・全体の地図） */
+/** 「ほかを閉じる」「右を閉じる」でも残すタブ（トップ・設計）。「全部閉じる」では閉じる */
 export const KEEP = new Set([HOME, "map:overview"]);
 /** .md のプレビューを横に出す・しまう（ファイルの見出しの「横にプレビュー」） */
 export const MDSIDE_EVENT = "icv-mdside";
@@ -138,6 +138,8 @@ export function split(l0: Layout, paneId: string, dir: "left" | "right" | "up" |
 
 /** 右のペインで開く（右の列が無ければ、右に分けて作る）。関係する文書を開くとき */
 export const OPEN_BESIDE_EVENT = "icv-open-beside";
+/** タブの名前（key）をそのまま渡して、右のペインで開く。コードの変換（map:conv:js:<path>）など */
+export const OPEN_KEY_BESIDE_EVENT = "icv-open-key-beside";
 export function openBeside(l0: Layout, key: string): Layout {
   const f = focused(l0);
   const ci = l0.cols.findIndex((c) => c.panes.some((p) => p.id === f.id));

@@ -18,6 +18,13 @@ export function createReadService(deps: { dataDir: string; files: FileSource; em
       deps.emit({ type: "reads-changed" });
       return reads;
     },
+    /** 印を全部外す（ツリーの「チェックを全部外す」） */
+    clear(): Reads {
+      for (const k of Object.keys(reads)) delete reads[k];
+      writeJsonFile(file, reads);
+      deps.emit({ type: "reads-changed" });
+      return reads;
+    },
   };
 }
 

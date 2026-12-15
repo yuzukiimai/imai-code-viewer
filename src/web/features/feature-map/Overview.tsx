@@ -1,4 +1,4 @@
-// 全体の地図のページ。?map=overview で開く。
+// 設計のページ。?map=overview で開く。
 // - 設計の考え方: profile の map.sections（文は Markdown）。例のコードは、開くたびに今のファイルから取ってくる（書いた時点の写しは持たない）
 // - フォルダの役割: profile の map.dirsDoc の文書の表（1 列目がパス）。無ければ、置き場所（layers）の説明が付くフォルダ
 // - URL の一覧・DB のテーブル・画面の一覧: 読み手（server/code/readers.ts）で読んだもの
@@ -58,7 +58,7 @@ export function Overview() {
   const rd = ws.readers;
   return (
     <div class="overview">
-      <h1>全体の地図</h1>
+      <h1>設計</h1>
       <div class="ov-nav">
         {NAV.map(([id, label]) => (
           <button class="chip" onClick={() => jump(id)}>

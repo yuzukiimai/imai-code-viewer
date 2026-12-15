@@ -1,6 +1,7 @@
 // 「選んだところに質問」。画面の文字をマウスで選ぶと、そばにボタンを出す。
 // 押すと、選んだ文を「…」で囲んで、選んだ場所に合った質問欄に入れて開く。
 // - コード: 選んだ行の範囲の質問。差分の消した行（赤い行）は、すぐ後の行への質問にし、そう書き添える
+// - PDF: 選んだ文とそのページを、右の質問の欄に入れる（PdfView.tsx）
 // - Markdown のプレビュー: 選んだかたまりの元の行
 // - ファイルの上（パス・帯）: ファイル全体への質問
 // - 質問のカード（答えの中など）: そのスレッドの返信欄（解決済みなら未解決に戻す）
@@ -14,6 +15,7 @@ import { api } from "../../api/client.ts";
 import { handOffAsk } from "../../lib/handoff.ts";
 import { useWorkspace, type WorkspaceCtx } from "../workspace/context.ts";
 import { PAGE_ASK_EVENT, PQ_ROOT, pqBlockOf } from "./PageQuestions.tsx";
+import { PDF_ASK_EVENT } from "../viewer/PdfView.tsx";
 
 /** 画面の一部への質問（AskAbout）の欄を、文を入れて開く知らせ。ボタンの要素に送る */
 export const ASK_ABOUT_EVENT = "icv-ask-about";
@@ -76,6 +78,13 @@ function actionFor(ws: WorkspaceCtx, ends: (Node | null)[], q: string): Action |
     const step = play && tour?.steps?.[play.step];
     if (!tour || !step) return null;
     return ask(step.path, step.startLine, step.endLine, `ツアー「${tour.title ?? tour.topic}」の「${step.title}」の説明について。${q}`);
+  }
+  // PDF の文字: 選んだ文とページを、その PDF の質問の欄へ
+  const pdfPage = near(".pdf-page[data-page]");
+  const pdf = pdfPage?.closest<HTMLElement>(".pdf-wrap[data-pdf]");
+  if (pdfPage && pdf) {
+    const detail = { path: pdf.dataset.pdf!, page: Number(pdfPage.dataset.page), text: q };
+    return () => void dispatchEvent(new CustomEvent(PDF_ASK_EVENT, { detail }));
   }
   // 地図・全体への質問・変更の画面の段落など: その部分の下に質問の欄を開く（PageQuestions）
   const pq = pageBlock(ends[0] ?? null);

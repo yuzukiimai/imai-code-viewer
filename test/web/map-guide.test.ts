@@ -1,4 +1,4 @@
-// 全体の地図のページの文字の処理のテスト。
+// 設計のページの文字の処理のテスト。
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dirsFromDoc, liveSlice } from "../../src/shared/map-guide.ts";

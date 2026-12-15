@@ -29,6 +29,8 @@ export function createRegistry(dataHome: string) {
         .map((p) => (existsSync(p.root) ? p : { ...p, missing: true }))
         .sort((a, b) => b.lastOpenedAt.localeCompare(a.lastOpenedAt)),
     get: (id: string) => items.find((p) => p.id === id),
+    /** 子も含めた全部 */
+    all: (): ProjectInfo[] => items,
     /**
      * フォルダを一覧に足す（あれば開いた日時を新しくする）。
      * child を渡すと、取り出した PR/MR・ブランチとして登録する（名前は「元の名前 ラベル」）

@@ -234,13 +234,13 @@ export function SearchPanel() {
             <br />
             {MOD === "⌘" ? "⇧⌘F" : "Ctrl+Shift+F"} でいつでもここを開けます（選んだ文字・最後に押した名前が入ります）。結果を押すと、その行へ移ります。
             <br />
-            {MOD}K で名前、{MOD}P でファイル名を、画面の真ん中の小さな窓からも探せます。
+            ファイル名と名前だけを探すなら、「ファイル」タブのツリーの検索欄（{MOD}P・{MOD}K）が速く探せます。
           </p>
         )}
         {view && view.names.length > 0 && (
           <div class="search-group">
             <div class="search-sec">
-              ファイル名{view.names.length > 6 && <small class="sub"> 上位 6 個 / {view.names.length} 個（{MOD}P でもっと探せます）</small>}
+              ファイル名{view.names.length > 6 && <small class="sub"> 上位 6 個 / {view.names.length} 個（ツリーの検索欄 {MOD}P でもっと探せます）</small>}
             </div>
             {view.names.slice(0, 6).map((p) => {
               const i = p.lastIndexOf("/");

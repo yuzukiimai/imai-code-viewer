@@ -60,6 +60,10 @@ test("使用量が上限の近くなら、訳し始める前に止まる", async
   await waitFor(async () => (await api("GET", `/api/projects/${id}/ja?path=src/a.ts`)).body.ja.status === "done");
   const usage = JSON.parse(readFileSync(join(env.dataHome, "usage.json"), "utf8"));
   assert.equal(usage.fiveHour.utilization, 0.95);
+  // 上の帯に出す使用量（プロジェクトによらず 1 つ）
+  const top = (await api("GET", "/api/claude-usage")).body.usage;
+  assert.equal(top.fiveHour.utilization, 0.95);
+  assert.equal(top.sevenDay.utilization, 0.2);
 
   await api("POST", `/api/projects/${id}/ja-batch/start`, { mode: "missing" });
   const s = await waitFor(async () => {

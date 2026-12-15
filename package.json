@@ -4,14 +4,11 @@
   "private": true,
   "description": "コードを読みながら、行を選んで Claude に質問できる学習用ビューア",
   "type": "module",
-  "bin": {
-    "icv": "./bin/icv.mjs"
-  },
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "start": "node src/server/main.ts",
+    "start": "vite build --logLevel warn && node src/server/main.ts",
     "dev": "node --watch src/server/main.ts --dev & vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
@@ -19,6 +16,10 @@
   },
   "packageManager": "pnpm@11.29.0",
   "dependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    "node-pty": "1.1.0",
+    "pdfjs-dist": "6.5.438",
     "preact": "11.2.0"
   },
   "devDependencies": {

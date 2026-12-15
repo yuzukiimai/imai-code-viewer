@@ -13,6 +13,18 @@ const flag = (key: string, initial: boolean) =>
 /** .md をプレビューで出すか（はじめはプレビュー） */
 export const useMdPreview = () => flag("icv.mdPreview", true);
 
+/** .html をプレビューで出すか（はじめはコード。HTML はコードとして読むことが多いため） */
+export const useHtmlPreview = () => flag("icv.htmlPreview", false);
+
+/** 上の帯の「このファイル オン／オフ」: すべてのファイルで、コードの上の「このファイル」の帯を出すか（はじめは出す）。
+ * 帯の見出しの ▾ で畳むのとは別で、オフなら帯ごと出さない */
+export const useFileBarShown = () => flag("icv.fileBar.show", true);
+
+/** 上の帯の「質問・メモ オン／オフ」: すべてのファイルで、行の下に質問・メモの札を出すか（はじめは出す）。
+ * 隠しても、行番号の色は残す。札へ移るとき（一覧から選ぶ・送る）はオンに戻す（lib/focus-card.ts） */
+export const ANNOTATIONS_KEY = "icv.annotations.show";
+export const useAnnotationsShown = () => flag(ANNOTATIONS_KEY, true);
+
 /** 上の帯の「日本語訳 オン／オフ」: すべてのファイルで、コードの右に日本語訳を出すか（はじめは出さない） */
 export const useJaAll = () => flag("icv.jaView", false);
 
