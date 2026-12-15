@@ -178,13 +178,18 @@ mark.find-hit.current { background: var(--orange); color: var(--bar); }
 .pdf-page { position: relative; margin: 0 auto 16px; background: #fff; box-shadow: 0 2px 8px #0008; }
 .pdf-page canvas { display: block; }
 /* PDF の帯。まとまり（ページ・倍率・右の道具）ごとに薄い枠で囲む */
-.pdf-wrap .code-head { gap: 10px; }
+/* 狭いときは、ファイルの名前を … で縮め、それでも足りなければ道具を次の行へ回す（はみ出さない） */
+.pdf-wrap .code-head { gap: 8px 10px; flex-wrap: wrap; }
+.pdf-wrap .code-path { flex: 1 1 120px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf-wrap .spacer { display: none; }
+.pdf-group { flex: none; }
 .pdf-group { display: inline-flex; align-items: center; height: 26px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg2); font-size: var(--fs-sm); }
 .pdf-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 24px; padding: 0 6px; border: 0; border-radius: 5px; background: none; color: var(--ink); font-size: 15px; line-height: 1; text-decoration: none; cursor: pointer; }
 .pdf-btn:hover:not(:disabled) { background: var(--line); }
 .pdf-btn:disabled { color: var(--sub); opacity: .5; cursor: default; }
 .pdf-btn.on { color: var(--cyan); }
-.pdf-num { width: 44px; height: 20px; padding: 0 4px; border: 1px solid transparent; border-radius: 4px; background: var(--bg); color: var(--ink); font: inherit; text-align: right; }
+/* 数の欄。▲▼ の分も入れて、3 桁（100・400 など）が隠れない幅 */
+.pdf-num { width: 62px; height: 20px; padding: 0 2px 0 6px; border: 1px solid transparent; border-radius: 4px; background: var(--bg); color: var(--ink); font: inherit; text-align: right; }
 .pdf-num:focus { border-color: var(--purple); outline: none; }
 .pdf-of { padding: 0 4px 0 3px; color: var(--sub); }
 .pdf-acts { gap: 0; }
