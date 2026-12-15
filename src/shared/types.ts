@@ -223,6 +223,8 @@ export type Thread = Anchored & {
   file?: string;
   /** PDF への質問で、ページを決めたときのページ（1 から） */
   pdfPage?: number;
+  /** PDF の文字を選んで聞いたときの、選んだ文（質問を押したとき、そこへ移って色を付けるため） */
+  pdfText?: string;
   id: string;
   createdAt: string;
   messages: Message[];
@@ -250,6 +252,8 @@ export type NewThreadBody = {
   endLine?: number;
   /** PDF への質問で、ページを決めたときのページ（1 から） */
   pdfPage?: number;
+  /** PDF の文字を選んで聞いたときの、選んだ文（質問を押したとき、そこへ移って色を付けるため） */
+  pdfText?: string;
   model?: string;
   length?: AnswerLength;
 };

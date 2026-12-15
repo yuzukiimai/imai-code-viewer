@@ -11,6 +11,8 @@ test("PDF を探す: 大文字・小文字は区別せず、文字のかたま�
     [10, 16],
   );
   assert.deepEqual(findInPage(1, strs, ""), []);
+  // 空白・改行は無いものとして比べる（選んだ文には改行が入り、PDF の文字の空白は見た目とずれる）。位置は元の文字の中
+  assert.deepEqual(findInPage(2, ["在庫 の", "棚卸"], "在庫の\n棚 卸"), [{ page: 2, start: 0, end: 6 }]);
   // 重ならないように数える
   assert.equal(findInPage(1, ["aaaa"], "aa").length, 2);
 });

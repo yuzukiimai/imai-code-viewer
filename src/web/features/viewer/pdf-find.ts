@@ -1,6 +1,7 @@
 // PDF の中を探す（画面の部品を使わない部分。テストできるように分けた）。
 // - ページの文字は、文字のかたまり（pdf.js の text item。文字の層の span 1 つずつ）の並び
-// - 探すときは、かたまりをつないだ 1 つの文字の中で探す（行やかたまりをまたいでも当たる）。大文字・小文字は区別しない
+// - 探すときは、かたまりをつないだ 1 つの文字の中で探す（行やかたまりをまたいでも当たる）。大文字・小文字は区別しない。
+//   空白・改行は無いものとして比べる（PDF の文字の空白は、見た目とずれていることが多く、選んだ文には改行が入るため）
 // - 色を付けるときは、当たりを、かたまりごとの切れ目に分ける
 
 /** 当たり。ページの文字をつないだものの中の位置（end は含まない） */
@@ -8,11 +9,19 @@ export type Hit = { page: number; start: number; end: number };
 
 /** 1 ページの文字のかたまり（strs）の中から q を探す */
 export function findInPage(page: number, strs: string[], q: string): Hit[] {
-  const needle = q.toLowerCase();
+  const needle = q.toLowerCase().replace(/\s+/g, "");
   if (!needle) return [];
-  const text = strs.join("").toLowerCase();
+  // 空白を抜いた文字と、その 1 字ずつが元のどこだったか
+  const full = strs.join("").toLowerCase();
+  let text = "";
+  const at: number[] = [];
+  for (let i = 0; i < full.length; i++) {
+    if (/\s/.test(full[i]!)) continue;
+    text += full[i];
+    at.push(i);
+  }
   const out: Hit[] = [];
-  for (let k = text.indexOf(needle); k >= 0; k = text.indexOf(needle, k + needle.length)) out.push({ page, start: k, end: k + needle.length });
+  for (let k = text.indexOf(needle); k >= 0; k = text.indexOf(needle, k + needle.length)) out.push({ page, start: at[k]!, end: at[k + needle.length - 1]! + 1 });
   return out;
 }
 

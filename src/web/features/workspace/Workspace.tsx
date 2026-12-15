@@ -34,7 +34,7 @@ import { NoteList } from "../notes/NoteList.tsx";
 import { ThreadList } from "../threads/ThreadList.tsx";
 import { CodeView } from "../viewer/CodeView.tsx";
 import { IMAGE_RE, ImageView } from "../viewer/ImageView.tsx";
-import { PDF_RE, PdfView } from "../viewer/PdfView.tsx";
+import { gotoPdfThread, PDF_RE, PdfView } from "../viewer/PdfView.tsx";
 import { WorkspaceContext, type TourPlay, type WorkspaceCtx } from "./context.ts";
 import { ProjectHome } from "./ProjectHome.tsx";
 import { ConvertView } from "../convert/ConvertView.tsx";
@@ -453,7 +453,11 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             <div class="side-pane" hidden={tab !== "threads"}>
               <ThreadList
                 onPick={(t) => {
-                  if (t.path) ctx.openFile(t.path, t.startLine ? { start: t.startLine, end: t.endLine ?? t.startLine } : null);
+                  if (t.path) {
+                    ctx.openFile(t.path, t.startLine ? { start: t.startLine, end: t.endLine ?? t.startLine } : null);
+                    // PDF は、質問のページ（選んで聞いたなら、その文）へ移る
+                    if (PDF_RE.test(t.path)) gotoPdfThread(t.path, t.id);
+                  }
                   else if (t.page === "changes") ctx.openMap("changes");
                   else if (t.page === "map") navigate({ page: "project", id: route.id, file: null, lines: null, map: t.ref || "overview" });
                   else {

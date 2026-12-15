@@ -46,9 +46,10 @@ type Props = {
   /** ⌘（Ctrl）＋ホイール・トラックパッドのピンチで、倍率をこの値にしたい */
   onZoom: (scale: number) => void;
   /** 探す言葉と、いま選んでいる当たりの番号（0 から。全体の数で回す）。n が変わるたびに、その当たりへ移る */
-  find: { q: string; i: number; n: number } | null;
-  /** 当たりの数と、まだ探している途中か */
-  onFound: (total: number, busy: boolean) => void;
+  /** from: このページから先の、いちばん初めの当たりを 0 番にする（質問を押して、その場所へ移るとき） */
+  find: { q: string; i: number; n: number; from?: number } | null;
+  /** 当たりの数・まだ探している途中か・いま選んでいる当たり（0 から。無ければ -1） */
+  onFound: (total: number, busy: boolean, cur: number) => void;
 };
 
 const NO_HITS: Hit[] = [];
@@ -103,17 +104,24 @@ export function PdfPages({ url, zoom, onInfo, onPage, jump, onScale, onZoom, fin
   // 探す: ページごとの文字（文字の層と同じ並び）を覚えておき、つないだ中から探す
   const texts = useRef(new Map<number, string[]>());
   const [hits, setHits] = useState<Hit[]>([]);
+  const busyRef = useRef(false);
   const q = find?.q.trim().toLowerCase() ?? "";
+  const from = find?.from ?? 1;
   useEffect(() => {
     texts.current = new Map();
   }, [doc]);
   useEffect(() => {
     setHits([]);
-    if (!doc || !q) return onFound(0, false);
+    busyRef.current = !!(doc && q);
+    if (!doc || !q) return onFound(0, false, -1);
     let alive = true;
     (async () => {
       const all: Hit[] = [];
-      for (let n = 1; n <= doc.numPages; n++) {
+      // from のページから探し始める（質問の場所へ移るとき、早く見つかるように）。出すときはページの順に並べる
+      const total = doc.numPages;
+      const start = Math.min(Math.max(1, from), total);
+      for (let k = 0; k < total; k++) {
+        const n = ((start - 1 + k) % total) + 1;
         let strs = texts.current.get(n);
         if (!strs) {
           const tc = await (await doc.getPage(n)).getTextContent();
@@ -123,23 +131,28 @@ export function PdfPages({ url, zoom, onInfo, onPage, jump, onScale, onZoom, fin
         if (!alive) return;
         all.push(...findInPage(n, strs, q));
         // 探している途中も、見つけた分を少しずつ出す
-        if (n % 10 === 0 || n === doc.numPages) {
-          setHits([...all]);
-          onFound(all.length, n < doc.numPages);
+        if (k % 10 === 0 || k === total - 1) {
+          busyRef.current = k < total - 1;
+          setHits([...all].sort((a, b) => a.page - b.page || a.start - b.start));
         }
       }
     })();
     return () => {
       alive = false;
     };
-  }, [doc, q]);
+  }, [doc, q, from]);
   // ページごとの当たり（描き直しのたびに配列が変わらないよう、当たりが変わったときだけ作る）
   const byPage = useMemo(() => {
     const m = new Map<number, Hit[]>();
     for (const h of hits) m.set(h.page, [...(m.get(h.page) ?? []), h]);
     return m;
   }, [hits]);
-  const curIndex = hits.length && find ? ((find.i % hits.length) + hits.length) % hits.length : -1;
+  // from があれば、そのページから先の初めの当たりを 0 番に数える
+  //（その先に無ければ、全部探し終えてから初めの当たりへ）
+  const after = find?.from ? hits.findIndex((h) => h.page >= find.from!) : 0;
+  const base = after >= 0 ? after : busyRef.current ? -1 : 0;
+  const curIndex = hits.length && find && base >= 0 ? (((base + find.i) % hits.length) + hits.length) % hits.length : -1;
+  useEffect(() => onFound(hits.length, busyRef.current, curIndex), [hits, curIndex]);
   const curHit = curIndex >= 0 ? hits[curIndex] : undefined;
   // いま選んでいる当たりのページへ移る（まだ描いていないページなら、先にそこまで動かして描かせる。描いたら、当たりの所まで動く）
   useEffect(() => {

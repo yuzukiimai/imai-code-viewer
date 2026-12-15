@@ -69,6 +69,15 @@ function NumBox({ value, min, max, step, title, cls, onCommit }: { value: number
 export const PDF_RE = /\.pdf$/i;
 /** 「選んだところに質問」から、PDF の質問の欄に文とページを入れる知らせ（detail: { path, page, text }） */
 export const PDF_ASK_EVENT = "icv-pdf-ask";
+/** PDF の質問の場所へ移る（detail: { path, id }。左の質問の一覧から押したとき） */
+export const PDF_GOTO_EVENT = "icv-pdf-goto";
+/** 移る先を覚えておく（PDF をこれから開くときは、開いた画面が受け取る） */
+let pendingGoto: { path: string; id: string } | null = null;
+/** PDF の質問の場所へ移る。開いている PDF ならすぐ、これから開くなら開いたときに移る */
+export function gotoPdfThread(path: string, id: string) {
+  pendingGoto = { path, id };
+  dispatchEvent(new CustomEvent(PDF_GOTO_EVENT, { detail: { path, id } }));
+}
 
 type PagesProps = Parameters<typeof import("./PdfPages.tsx").PdfPages>[0];
 let pagesMod: Promise<{ PdfPages: (p: PagesProps) => ComponentChildren }> | null = null;
@@ -93,8 +102,9 @@ export function PdfView({ path }: { path: string }) {
   // 探す。q は打った文字（少し待ってから探す）、i は選んでいる当たり、n は選び直した回数
   const [findOpen, setFindOpen] = useState(false);
   const [findText, setFindText] = useState("");
-  const [find, setFind] = useState<{ q: string; i: number; n: number }>({ q: "", i: 0, n: 0 });
-  const [found, setFound] = useState<{ total: number; busy: boolean }>({ total: 0, busy: false });
+  // from: そのページから先の初めの当たりを 1 番目にする（質問を押して、その場所へ移るとき）
+  const [find, setFind] = useState<{ q: string; i: number; n: number; from?: number }>({ q: "", i: 0, n: 0 });
+  const [found, setFound] = useState<{ total: number; busy: boolean; cur: number }>({ total: 0, busy: false, cur: -1 });
   const findBox = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const t = setTimeout(() => setFind((f) => (f.q === findText ? f : { q: findText, i: 0, n: f.n + 1 })), 250);
@@ -145,7 +155,8 @@ export function PdfView({ path }: { path: string }) {
   const [scale, setScale] = useState(1);
 
   /** 選んだところから質問するときの、はじめの文（n が変わると質問の欄を作り直して入れる） */
-  const [seed, setSeed] = useState<{ text: string; n: number }>({ text: "", n: 0 });
+  // spot は選んだ文そのもの（質問に覚えさせ、あとで押したとき、そこへ移って色を付ける）
+  const [seed, setSeed] = useState<{ text: string; n: number; spot?: string; page?: number }>({ text: "", n: 0 });
   const threads = ws.threads.filter((t) => t.path === path && !t.page);
   const pageNum = Math.trunc(Number(page));
   const hasPage = page.trim() !== "" && Number.isFinite(pageNum) && pageNum >= 1;
@@ -156,13 +167,42 @@ export function PdfView({ path }: { path: string }) {
       if (d.path !== path) return;
       setSide(true);
       setPage(String(d.page));
-      setSeed((s) => ({ text: d.text, n: s.n + 1 }));
+      // 質問の文は「選んだ文」の形（SelectionAsk の quote）。かぎかっこと、長いときの … を外して、選んだ文に戻す
+      const spot = d.text.trim().replace(/^「/, "").replace(/」$/, "").replace(/…$/, "").slice(0, 300);
+      setSeed((s) => ({ text: d.text, n: s.n + 1, spot, page: d.page }));
     };
     addEventListener(PDF_ASK_EVENT, on);
     return () => removeEventListener(PDF_ASK_EVENT, on);
   }, [path]);
 
-  const goPage = (n: number) => pages && setJump((j) => ({ page: Math.max(1, Math.min(pages, n)), n: (j?.n ?? 0) + 1 }));
+  // 質問の場所へ移る（ページへ。選んで聞いた質問なら、その文に色を付ける）。左の一覧から押したときも、欄の札を押したときも
+  const gotoRef = useRef<(t: { pdfPage?: number; pdfText?: string }) => void>(() => {});
+  gotoRef.current = (t) => {
+    if (!t.pdfPage) return;
+    if (t.pdfText) {
+      setFindOpen(true);
+      setFindText(t.pdfText);
+      setFind((f) => ({ q: t.pdfText!, i: 0, n: f.n + 1, from: t.pdfPage }));
+    } else goPage(t.pdfPage);
+  };
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ path: string; id: string }>).detail;
+      if (d.path !== path) return;
+      const t = ws.threads.find((x) => x.id === d.id);
+      if (!t) return;
+      pendingGoto = null;
+      setSide(true);
+      gotoRef.current(t);
+    };
+    // 開く前に頼まれていたら、ここで移る（質問の一覧がまだ読めていなければ、読めたときに）
+    if (pendingGoto?.path === path) on(new CustomEvent(PDF_GOTO_EVENT, { detail: pendingGoto }));
+    addEventListener(PDF_GOTO_EVENT, on);
+    return () => removeEventListener(PDF_GOTO_EVENT, on);
+  }, [path, ws.threads]);
+
+  // 読み込む前でも覚えておく（読み終えたら移る）
+  const goPage = (n: number) => setJump((j) => ({ page: Math.max(1, pages ? Math.min(pages, n) : n), n: (j?.n ?? 0) + 1 }));
   const clampZoom = (z: number) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(z * 100) / 100));
   // 10% ずつ。きりのよい値（90%・100%・110%…）にそろえる
   const zoomBy = (dir: 1 | -1) => {
@@ -231,7 +271,7 @@ export function PdfView({ path }: { path: string }) {
               }}
             />
             <span class="pdf-of pdf-find-count">
-              {!find.q.trim() ? "" : found.total ? `${(((find.i % found.total) + found.total) % found.total) + 1} / ${found.total}${found.busy ? "…" : ""}` : found.busy ? "探しています…" : "なし"}
+              {!find.q.trim() ? "" : found.total && found.cur >= 0 ? `${found.cur + 1} / ${found.total}${found.busy ? "…" : ""}` : found.busy ? "探しています…" : "なし"}
             </span>
             <button class="pdf-btn" title="前へ（⇧Enter・⇧⌘G）" disabled={!found.total} onClick={() => step(-1)}>
               ↑
@@ -265,7 +305,7 @@ export function PdfView({ path }: { path: string }) {
       <div class="pdf-body">
         <LazyPdfPages url={url} zoom={zoom} onInfo={setPages} onPage={setCur} jump={jump} onScale={setScale} onZoom={(z) => setZoom(clampZoom(z))}
           find={findOpen && find.q.trim() ? find : null}
-          onFound={(total, busy) => setFound({ total, busy })}
+          onFound={(total, busy, cur) => setFound({ total, busy, cur })}
         />
         {side && (
           <aside class="pdf-ask">
@@ -286,13 +326,27 @@ export function PdfView({ path }: { path: string }) {
               autoFocus={seed.n > 0}
               placeholder={hasPage ? `例: ${pageNum} ページ目の図は何を表している？` : "例: この資料の要点を教えて"}
               onSubmit={async (q, p) => {
-                const t = await api.ask(ws.id, { question: q, path, pdfPage: hasPage ? pageNum : undefined, model: p.model, length: p.length });
+                // 選んで聞いたときは、その文も覚えさせる（同じページのままで、質問の文に選んだ文が残っているときだけ）
+                const spot = seed.spot && hasPage && seed.page === pageNum && q.replace(/\s+/g, "").includes(seed.spot.replace(/\s+/g, "").slice(0, 40)) ? seed.spot : undefined;
+                const t = await api.ask(ws.id, { question: q, path, pdfPage: hasPage ? pageNum : undefined, pdfText: spot, model: p.model, length: p.length });
                 focusCard(t.id);
               }}
             />
             <p class="sub pdf-note">Claude が PDF を読んで答えます。大きい PDF は、ページを決めると速く答えられます。</p>
+            {/* 札の見出しを押すと、その質問の場所（ページ・選んだ文）へ移る */}
             {[...threads].reverse().map((t) => (
-              <ThreadView key={t.id} thread={t} />
+              <div
+                key={t.id}
+                class={t.pdfPage ? "pdf-thread" : undefined}
+                title={t.pdfPage ? `押すと ${t.pdfPage} ページ目${t.pdfText ? "の、選んだ文" : ""}へ移る` : undefined}
+                onClick={(e) => {
+                  const el = e.target as HTMLElement;
+                  if (!el.closest(".thread-head") || el.closest("button, a, input, textarea, select")) return;
+                  gotoRef.current(t);
+                }}
+              >
+                <ThreadView thread={t} />
+              </div>
             ))}
           </aside>
         )}

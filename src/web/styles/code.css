@@ -191,6 +191,9 @@ mark.find-hit.current { background: var(--orange); color: var(--bar); }
 .pdf-num:focus { border-color: var(--purple); outline: none; }
 .pdf-of { padding: 0 4px 0 3px; color: var(--sub); }
 .pdf-acts { gap: 0; }
+/* PDF の質問の札。見出しを押すと、その場所へ移る */
+.pdf-thread .thread-head { cursor: pointer; }
+.pdf-thread .thread-head:hover { background: var(--bg); }
 /* 探す欄 */
 .pdf-find-q { width: 180px; height: 20px; margin-left: 3px; padding: 0 6px; border: 1px solid transparent; border-radius: 4px; background: var(--bg); color: var(--ink); font: inherit; }
 .pdf-find-q:focus { border-color: var(--purple); outline: none; }

@@ -125,6 +125,11 @@ for (const git of [true, false]) {
       assert.equal(whole.body.thread.pdfPage, undefined);
       const paged = await api("POST", `/api/projects/${id}/threads`, { question: "この図は？", path: "docs/spec.pdf", pdfPage: 3 });
       assert.equal(paged.body.thread.pdfPage, 3);
+      // 選んで聞いたときは、選んだ文も覚える（ページが無ければ覚えない）
+      const spot = await api("POST", `/api/projects/${id}/threads`, { question: "「売上」とは？", path: "docs/spec.pdf", pdfPage: 2, pdfText: "売上" });
+      assert.equal(spot.body.thread.pdfText, "売上");
+      const noPage = await api("POST", `/api/projects/${id}/threads`, { question: "x", path: "docs/spec.pdf", pdfText: "売上" });
+      assert.equal(noPage.body.thread.pdfText, undefined);
       const ids = [whole.body.thread.id, paged.body.thread.id];
       await waitFor(async () => (await api("GET", `/api/projects/${id}/threads`)).body.threads.filter((t: { id: string; status: string }) => ids.includes(t.id) && t.status === "done").length === 2);
       const prompts = readFileSync(env.log, "utf8").trim().split("\n").map((l) => JSON.parse(l).prompt as string);

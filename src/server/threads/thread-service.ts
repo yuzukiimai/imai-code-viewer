@@ -206,6 +206,7 @@ export function createThreadService(deps: ThreadServiceDeps) {
         t.path = String(body.path);
         const page = Math.trunc(Number(body.pdfPage));
         if (Number.isFinite(page) && page >= 1) t.pdfPage = Math.min(page, 100_000);
+        if (t.pdfPage && body.pdfText) t.pdfText = String(body.pdfText).slice(0, 300);
       } else if (body.path) {
         const r = deps.files.read(String(body.path));
         if ("error" in r) throw new HttpError(r.status, r.error);
