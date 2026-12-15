@@ -161,3 +161,9 @@ mark.find-hit.current { background: var(--orange); color: var(--bar); }
 .convert-rules { margin: 6px 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); }
 .convert-rules textarea { width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: var(--code-fs); line-height: 1.5; }
 .convert-rules-bar { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+/* 変換の差分: 印（+・−）・元の行・変換したあとの行・コード */
+.convert-view .code-body.convert-diff .line { grid-template-columns: 22px 5ch 5ch max-content; }
+.convert-view .convert-diff .dsign { text-align: center; color: var(--sub); user-select: none; }
+.convert-view .convert-diff .diff-add .dsign { color: var(--green); }
+.convert-view .convert-diff .diff-del .dsign { color: var(--red); }
+.convert-view .convert-diff .ln { cursor: default; }
