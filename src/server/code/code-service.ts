@@ -239,6 +239,13 @@ export function createCodeService({ files, profile }: { files: FileSource; profi
     },
     summary(path: string, text: string): FileSummary {
       const g = getGraph();
+      /** 道具（lib・utils など）か。ただし AWS CDK の lib/（cdk.json と並ぶ lib/）はスタックの置き場所なので、道具にしない */
+      const isToolPath = (p: string) => {
+        const m = p.match(TOOL_DIR);
+        if (!m) return false;
+        const dir = p.slice(0, m.index! + m[1]!.length);
+        return !(m[2] === "lib" && files.has(`${dir}cdk.json`));
+      };
       const by = [...(g.importers.get(path) ?? [])].sort();
       const base = {
         path,
@@ -293,7 +300,7 @@ export function createCodeService({ files, profile }: { files: FileSource; profi
         }
         e.names = [...new Set(e.names)];
         e.typeNames = [...new Set(e.typeNames)];
-        e.group = TOOL_DIR.test(e.path) ? "tool" : v ? "follow" : "type";
+        e.group = isToolPath(e.path) ? "tool" : v ? "follow" : "type";
         uses.push(e);
       }
       const groupOf = new Map(uses.map((u) => [u.path, u.group]));

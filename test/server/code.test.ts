@@ -442,3 +442,21 @@ test("たどる: 呼ぶ順（使っている行の順）に並べ、行き先の
   const web = code.walk("web/api.ts").nexts.find((n) => n.how === "URL を呼ぶ");
   assert.deepEqual(web && [web.at, web.path, web.label], [3, "api/routes/users.ts", "GET /api/users"]);
 });
+
+test("AWS CDK: cdk.json の app を入口にし、cdk.json と並ぶ lib/ は道具にせず、たどる先にする", () => {
+  const m: Record<string, string> = {
+    "infra/cdk.json": '{\n  "app": "pnpm exec tsx bin/app.ts"\n}',
+    "infra/bin/app.ts": 'import { AppStack } from "../lib/app-stack";\nnew AppStack();',
+    "infra/lib/app-stack.ts": 'import { Network } from "./network";\nexport class AppStack {\n  net = new Network();\n}',
+    "infra/lib/network.ts": "export class Network {}",
+    "api/main.ts": 'import { fmt } from "./lib/fmt";\nfmt();',
+    "api/lib/fmt.ts": "export const fmt = () => {};",
+  };
+  const code = createCodeService({ files: files(m), profile: () => ({}) });
+  const start = code.features().find((f) => f.kind === "start" && f.name === "infra/bin/app.ts");
+  assert.ok(start?.start?.hows.some((h) => h.file === "infra/cdk.json"));
+  assert.deepEqual(code.walk("infra/bin/app.ts").nexts.map((n) => [n.at, n.path]), [[2, "infra/lib/app-stack.ts"]]);
+  assert.deepEqual(code.walk("infra/lib/app-stack.ts").nexts.map((n) => n.path), ["infra/lib/network.ts"]);
+  // cdk.json の無い lib/ は、前と同じく道具
+  assert.deepEqual(code.walk("api/main.ts").more.map((n) => [n.how, n.path]), [["道具", "api/lib/fmt.ts"]]);
+});

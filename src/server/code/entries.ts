@@ -1,5 +1,5 @@
 // 入口と、入口からの道。
-// - 起動の入口は設定なしで探す: package.json の scripts と bin、Dockerfile の CMD・ENTRYPOINT、compose の command、
+// - 起動の入口は設定なしで探す: package.json の scripts と bin、Dockerfile の CMD・ENTRYPOINT、compose の command、cdk.json の app、
 //   シェルスクリプトの node・tsx、new Worker(new URL(…)) で読み込むファイル。コマンドに書いた dist/〇〇.js は src/〇〇.ts も探す
 // - profile の entries に合うファイル（URL を受けるファイル・ワーカーなど）も入口にする
 // - 入口からの道: 今のファイルから使う側へ、近い順にさかのぼる（型だけの import は 3 段分に数える。interface の実装からは interface へ上がる）
@@ -136,6 +136,13 @@ export function findStartups({ list, read }: Pick<Ctx, "list" | "read">): Map<st
       for (const m of l.matchAll(/(?:pnpm|npm run|yarn)\s+(?:run\s+)?([\w:.-]+)/g)) {
         for (const t of scripts.filter((x) => x.name === m[1])) for (const f of t.targets) add(f, { label: `compose の ${svc}（${pm} ${m[1]}）`, file: cf, line: i + 1 });
       }
+    });
+  }
+  // AWS CDK の cdk.json の "app"（cdk synth・cdk deploy で動かすファイル）
+  for (const cj of list.filter((f) => /(^|\/)cdk\.json$/.test(f))) {
+    (read(cj) ?? "").split("\n").forEach((l, i) => {
+      if (!/^\s*"app"\s*:/.test(l)) return;
+      for (const f of filesIn(dirOf(cj), l.replace(/^\s*"app"\s*:/, ""))) add(f, { label: `cdk の app（cdk synth・deploy で動く。${cj}）`, file: cj, line: i + 1 });
     });
   }
   // シェルスクリプトの node・tsx・ts-node
