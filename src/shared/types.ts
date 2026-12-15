@@ -204,7 +204,7 @@ export type Anchored = {
  * - path が無ければフォルダ全体への質問
  * - startLine が無ければファイル全体への質問
  */
-/** 画面の一部への質問。home: 全体への質問の画面（ツアー・用語集・早見表）、changes: 変更の画面、map: 地図の画面（全体の地図・機能の地図・処理の流れ） */
+/** 画面の一部への質問。home: 全体への質問の画面（ツアー・用語集・早見表）、changes: 変更の画面、map: 地図の画面（設計・機能の地図・処理の流れ） */
 export type ThreadPage = "home" | "changes" | "map";
 
 export type Thread = Anchored & {
@@ -672,9 +672,9 @@ export type SignalInfo = {
   receivers: string[];
 };
 
-/** 全体の地図の、今のコードから取ってくる抜粋（find の文字を含む最初の行から。block があれば、そのカッコの組の終わりまで、無ければ lines 行） */
+/** 設計の、今のコードから取ってくる抜粋（find の文字を含む最初の行から。block があれば、そのカッコの組の終わりまで、無ければ lines 行） */
 export type MapPiece = { path: string; find: string; block?: "{" | "(" | "["; lines?: number };
-/** 全体の地図の章（profile の map.sections）。文は Markdown */
+/** 設計の章（profile の map.sections）。文は Markdown */
 export type MapSection = {
   title: string;
   one?: string;
@@ -687,7 +687,7 @@ export type MapSection = {
   images?: { path: string; caption?: string }[];
   links?: { path: string; find?: string; label: string }[];
 };
-/** 全体の地図のページの、profile に書いたもの */
+/** 設計のページの、profile に書いたもの */
 export type MapGuide = {
   /** 説明が古くなっていないかを比べる元（ブランチなど）。無ければ既定のブランチ（origin/HEAD・develop・main・master） */
   baseRef?: string;

@@ -57,7 +57,7 @@ if (!args.includes("--include-partial-messages")) {
       tours: [{ title: "ツアーは下書きに入れない" }],
       glossary: [],
     });
-  } else if (prompt.includes("「全体の地図」")) {
+  } else if (prompt.includes("「設計」")) {
     result = JSON.stringify([
       { id: "0.body", text: "`hello` の話", reason: "goodbye が無くなった" },
       { id: "nai", text: "無い id は消える" },

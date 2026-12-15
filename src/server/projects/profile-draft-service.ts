@@ -83,7 +83,7 @@ const SPEC = `書く項目（どれも省いてよい。このリポジトリに
 - readers: URL・テーブル・画面の読み方。{ "routes": { "use": "hono" | "express", "files": 正規表現 }, "tables": { "use": "drizzle" | "prisma", "files": 正規表現 }, "screens": { "use": "tanstack" | "next-app" | "next-pages", "dir": ルートのフォルダ }, "client": 画面から API を呼ぶ Hono の RPC のクライアントの変数名 }。使っていないものは書かない
 - signals: import ではつながっていない、同じ名前で結ばれた送る側と受け取る側（DB の通知・キュー・イベント・SSE など）。[{ "kind": 英字の id, "label": 名前, "send": 正規表現（かっこの中が名前）, "receive": 正規表現, "files": 読むファイルの正規表現, "upTo": 送る・受け取るファイルから使う側へさかのぼって、送る側・受け取る側にするファイルの正規表現（service・ワーカーなど）, "stop": さかのぼるときに越えないファイルの正規表現 }]。pg_notify・LISTEN・publish/subscribe・emit/on・SSE のよくある書き方は本体が探すので、それと違う書き方だけ
 - docs: { "rules": [{ "pattern": ファイルの正規表現, "doc": 文書のパス, "why": そのファイルを読む・書くときに、その文書を読む理由 }] }。コーディング規約などの文書がある場合
-- map: { "intro": 全体の地図のページの頭の文（Markdown。初学者向けに、全体の作りを 3〜6 文で）, "dirsDoc": フォルダの役割の表（1 列目がパスの Markdown の表）がある文書のパス, "baseRef": みんなが使うブランチ（origin/develop など。remote のブランチを確かめる） }`;
+- map: { "intro": 設計のページの頭の文（Markdown。初学者向けに、全体の作りを 3〜6 文で）, "dirsDoc": フォルダの役割の表（1 列目がパスの Markdown の表）がある文書のパス, "baseRef": みんなが使うブランチ（origin/develop など。remote のブランチを確かめる） }`;
 
 export function draftPrompt(facts: string, current: Record<string, unknown>): string {
   // 大きい項目（地図の章・ツアー・前提知識）は渡さない

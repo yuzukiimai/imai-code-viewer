@@ -24,7 +24,7 @@ const LABELS: Record<string, string> = {
   readers: "URL・テーブル・画面の読み方",
   signals: "データの流れ",
   docs: "関係する文書の決まり",
-  map: "全体の地図",
+  map: "設計",
   tours: "ツアー",
   tourIdeas: "ツアーのテーマの例",
   primer: "前提知識",

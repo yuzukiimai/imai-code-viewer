@@ -71,12 +71,12 @@ export function convertSystemPrompt(profile: Profile): string {
 const PAGE_NAME = {
   home: "「全体への質問」画面（コードツアー・用語集・文法の早見表・組み込みとライブラリの関数・前提知識が載っている）",
   changes: "「変更」画面（いま見ているブランチ・PR/MR で何が変わったか。変更のまとめ・変わったファイル・レビューのコメント）",
-  map: "地図の画面（全体の地図・機能の地図・処理の流れ。コードから集めたファイルのつながりを図と表にしたもの）",
+  map: "地図の画面（設計・機能の地図・処理の流れ。コードから集めたファイルのつながりを図と表にしたもの）",
 } as const;
 
 /** 地図の画面の、どの地図か */
 function mapName(ref: string | undefined): string {
-  if (!ref || ref === "overview") return "全体の地図のページ";
+  if (!ref || ref === "overview") return "設計のページ";
   if (ref.startsWith("flow:")) return `処理の流れ（${ref.slice(5)} から、呼んでいる関数を順にたどったもの）`;
   if (ref === "all") return "全部の機能の地図";
   if (ref.startsWith("join")) return "全部の機能をつないだ地図";

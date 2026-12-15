@@ -12,7 +12,7 @@ import { ConfirmButton } from "../../components/ConfirmButton.tsx";
 import { QuestionForm } from "./QuestionForm.tsx";
 
 export function threadPlace(t: Thread): string {
-  if (t.page) return `${t.page === "home" ? "全体への質問" : t.page === "map" ? `地図（${t.ref === "overview" ? "全体の地図" : (t.ref ?? "")}）` : "変更"}${t.secLabel ? `・${t.secLabel}` : ""}`;
+  if (t.page) return `${t.page === "home" ? "全体への質問" : t.page === "map" ? `地図（${t.ref === "overview" ? "設計" : (t.ref ?? "")}）` : "変更"}${t.secLabel ? `・${t.secLabel}` : ""}`;
   if (!t.path) return "フォルダ全体";
   if (!t.startLine) return `${t.path}（ファイル全体）`;
   return `${t.path}:${t.startLine}${t.endLine !== t.startLine ? `-${t.endLine}` : ""}`;
@@ -22,7 +22,7 @@ export function threadPlace(t: Thread): string {
 export function threadHead(t: Thread): string {
   if (t.page) {
     if (t.secLabel) return `「${t.secLabel}」`;
-    if (t.page === "map") return t.ref && t.ref !== "overview" ? `地図（${t.ref}）` : "全体の地図";
+    if (t.page === "map") return t.ref && t.ref !== "overview" ? `地図（${t.ref}）` : "設計";
     return t.page === "changes" ? "このブランチ・MR の変更" : "リポジトリ全体";
   }
   if (!t.path) return "リポジトリ全体";

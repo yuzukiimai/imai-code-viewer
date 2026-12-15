@@ -82,7 +82,7 @@ export function registerRoutes(r: Router, ws: Workspace, registry: Registry, rul
     const pr = ws.get(params.id!).profile();
     return { layout: { layers: pr.layers ?? [], fileRules: pr.fileRules ?? [], packages: pr.packages ?? [] } };
   });
-  // 全体の地図のページの、profile に書いたもの（章・フォルダの役割の文書）
+  // 設計のページの、profile に書いたもの（章・フォルダの役割の文書）
   // 反映した直し（map-fix.json）を当てたもの。fixed は直しを当てた文の id
   r.get("/api/projects/:id/map-guide", ({ params }) => ws.get(params.id!).mapFix.guide());
   // 処理の流れ（start: "GET /users" か "SCREEN /users"）

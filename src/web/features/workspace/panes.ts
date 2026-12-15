@@ -83,7 +83,7 @@ export function closeTabs(l0: Layout, paneId: string, keys: string[]): Layout {
   return l;
 }
 
-/** 「ほかを閉じる」「右を閉じる」でも残すタブ（トップ・全体の地図）。「全部閉じる」では閉じる */
+/** 「ほかを閉じる」「右を閉じる」でも残すタブ（トップ・設計）。「全部閉じる」では閉じる */
 export const KEEP = new Set([HOME, "map:overview"]);
 /** .md のプレビューを横に出す・しまう（ファイルの見出しの「横にプレビュー」） */
 export const MDSIDE_EVENT = "icv-mdside";

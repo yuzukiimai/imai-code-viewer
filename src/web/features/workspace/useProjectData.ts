@@ -51,7 +51,7 @@ export function useProjectData(id: string) {
   const [filesVersion, setFilesVersion] = useState(0);
   /** まとめて日本語化の様子が変わるたびに増える（JaBatchSection が読み直す） */
   const [jaBatchVersion, setJaBatchVersion] = useState(0);
-  /** 地図の説明の直し（反映・直し案）が変わるたびに増える（全体の地図のページが読み直す） */
+  /** 地図の説明の直し（反映・直し案）が変わるたびに増える（設計のページが読み直す） */
   const [mapFixVersion, setMapFixVersion] = useState(0);
   /** profile.json の下書き（Claude）の様子が変わるたびに増える */
   const [profileDraftVersion, setProfileDraftVersion] = useState(0);

@@ -51,7 +51,7 @@ import {
 type ProjectRoute = Extract<Route, { page: "project" }>;
 type Lines = ProjectRoute["lines"];
 
-const MAP_NAMES: Record<string, string> = { changes: "変更", overview: "全体の地図", all: "機能の地図（全部）", join: "つないだ地図", "join-lite": "つないだ地図（入口の線なし）" };
+const MAP_NAMES: Record<string, string> = { changes: "変更", overview: "設計", all: "機能の地図（全部）", join: "つないだ地図", "join-lite": "つないだ地図（入口の線なし）" };
 const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 
 /** ドラッグ中のタブ（dragover では dataTransfer の中身を読めないので、ここに置く） */
@@ -382,7 +382,7 @@ function TabMenu({ menu, layout, onClose, update }: { menu: Menu; layout: Layout
       {text}
     </button>
   );
-  // 「ほか」「右」を閉じるときは、トップ・全体の地図を残す。「全部閉じる」は全部閉じる（利用者が決めた）
+  // 「ほか」「右」を閉じるときは、トップ・設計を残す。「全部閉じる」は全部閉じる（利用者が決めた）
   const others = closable(p.tabs.filter((k) => k !== menu.key));
   const right = closable(p.tabs.slice(i + 1));
   const all = p.tabs;

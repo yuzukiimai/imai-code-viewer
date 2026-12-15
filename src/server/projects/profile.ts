@@ -44,7 +44,7 @@ export type Profile = {
   entries?: { kind: string; label: string; pattern: string }[];
   /** データの流れ（送る側・受け取る側の書き方）。本体のよくある書き方に足す（kind が同じなら置き換え） */
   signals?: SignalRule[];
-  /** 全体の地図のページ（フォルダの役割の文書・章） */
+  /** 設計のページ（フォルダの役割の文書・章） */
   map?: MapGuide;
   tours?: ProfileTour[];
   /** ツアーを作る欄の下に出す、テーマの例（押すと欄に入る） */

@@ -334,7 +334,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             トップ
           </button>
           <button class="link" title="設計の考え方・フォルダの役割・URL・テーブル・画面・機能の一覧" onClick={() => openMap("overview")}>
-            全体の地図
+            設計
           </button>
           <JaBatchButton />
           {data.changes && (

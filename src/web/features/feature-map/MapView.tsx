@@ -2,7 +2,7 @@
 // - 1 つの機能の地図: 区切りの箱・つながり・HTTP・テーブル・データの流れと相手の機能。下に読む順
 // - all: 全部の機能の地図を、種類ごとに並べる（目次付き）
 // - join・join-lite: 全部の機能を 1 枚につないだ地図（join-lite は、起動の入口から出る import の線を省く）
-// - overview: 全体の地図のページ（Overview.tsx）
+// - overview: 設計のページ（Overview.tsx）
 // - flow:GET /users・flow:SCREEN /users: 処理の流れ・画面の流れ（FlowView.tsx）
 // 地図のもと（ファイルどうしのつながりなど）はサーバーから読み、mermaid の文字は shared/feature-map.ts で作る。
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
