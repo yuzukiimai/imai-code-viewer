@@ -44,7 +44,7 @@ export function primerFor(profile: Profile, files: string[]): PrimerCategory[] {
 
 /** 本体の項目を、profile の項目の書いた欄で置き換える。例（repo）と関係する項目（see）・言葉（keys）は足す */
 function overwrite(cur: PrimerItem, it: PrimerItem) {
-  for (const k of ["term", "en", "one", "body", "like"] as const) if (it[k]) cur[k] = it[k]!;
+  for (const k of ["term", "en", "one", "body", "code", "like"] as const) if (it[k]) cur[k] = it[k]!;
   if (it.repo?.length) cur.repo = [...it.repo, ...(cur.repo ?? []).filter((r) => !it.repo!.some((x) => x.path === r.path))];
   if (it.see?.length) cur.see = [...new Set([...(cur.see ?? []), ...it.see])];
   if (it.keys?.length) cur.keys = [...new Set([...(cur.keys ?? []), ...it.keys])];

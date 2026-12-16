@@ -203,9 +203,9 @@ export function parseProfile(raw: unknown): Profile {
           title: s(c.title),
           lead: s(c.lead),
           items: objs(c.items)
-            .map((it): PrimerItem => ({ id: s(it.id), term: s(it.term), en: s(it.en), one: s(it.one), body: s(it.body), like: s(it.like) || undefined, see: strs(it.see), keys: strs(it.keys), repo: ex(it.repo) }))
+            .map((it): PrimerItem => ({ id: s(it.id), term: s(it.term), en: s(it.en), one: s(it.one), body: s(it.body), code: s(it.code) || undefined, like: s(it.like) || undefined, see: strs(it.see), keys: strs(it.keys), repo: ex(it.repo) }))
             // term が無いものは、本体の同じ id の項目の書き換えに使う（primer.ts）
-            .filter((it) => it.id && (it.term || it.one || it.body || it.like || it.repo?.length)),
+            .filter((it) => it.id && (it.term || it.one || it.body || it.code || it.like || it.repo?.length)),
         }),
       )
       .filter((c) => c.id && c.items.length),

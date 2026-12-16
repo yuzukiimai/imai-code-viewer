@@ -75,7 +75,10 @@
 .pitem summary { cursor: pointer; }
 .pitem .pen { margin-left: 8px; color: var(--sub); }
 .pitem .pone { margin-left: 18px; color: var(--sub); font-size: var(--fs-sm); }
-.pitem .pbody, .pitem .plike, .pitem .prepo, .pitem .psee { margin: 6px 0 0 18px; }
+.pitem .pbody, .pitem .pcode, .pitem .plike, .pitem .prepo, .pitem .psee { margin: 6px 0 0 18px; }
+.pitem .pbody { line-height: 1.7; }
+.pitem .pcode pre { margin: 2px 0 0; padding: 6px 10px; overflow-x: auto; background: var(--bg2); border-radius: 4px; font-size: var(--fs-sm); line-height: 1.5; }
+.pitem .pcode b,
 .pitem .plike b, .pitem .prepo b, .pitem .psee b { color: var(--pink); font-size: var(--fs-sm); }
 .pitem .prepo ul { margin: 2px 0; padding-left: 18px; }
 /* 説明の中の言葉のリンク（lib/term-links.ts） */

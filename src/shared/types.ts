@@ -772,7 +772,10 @@ export type PrimerItem = {
   term: string;
   en: string;
   one: string;
+  /** くわしい説明。空行（\n\n）で段落を分ける */
   body: string;
+  /** 短いコードの例 */
+  code?: string;
   like?: string;
   see?: string[];
   /** 見出し以外の言い方（説明の中の言葉から、この項目へリンクするのに使う） */
