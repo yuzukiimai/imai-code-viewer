@@ -209,7 +209,7 @@ export function WalkPanel({ current }: { current: string | null }) {
           </span>
           {layer?.arch && (
             <span class={`flayertag tree-arch ${layer.color}`} title={`${layer.name}: ${layer.desc}`}>
-              {layer.arch.replace(/ 層$/, "")}
+              {layer.arch.replace(/ 層/, "")}
             </span>
           )}
         </button>
@@ -354,7 +354,7 @@ export function WalkPanel({ current }: { current: string | null }) {
               </button>
               {layer?.arch && (
                 <span class={`flayertag tree-arch ${layer.color}`} title={`${layer.name}: ${layer.desc}`}>
-                  {layer.arch.replace(/ 層$/, "")}
+                  {layer.arch.replace(/ 層/, "")}
                 </span>
               )}
               {rest ? <small class="walk-left" title="まだ行っていない進める先">残り {rest}</small> : null}

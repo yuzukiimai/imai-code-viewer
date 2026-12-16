@@ -58,8 +58,12 @@ after(() => {
 test("profile が無くても、レイヤードアーキテクチャのよくある名前のフォルダは層が分かる", () => {
   const l = compileLayout({});
   const arch = (p: string) => l.layerOf(p)?.arch ?? null;
-  assert.equal(arch("app/api/src/routes/users/handler.ts"), "presentation 層");
-  assert.equal(arch("src/controllers/user.ts"), "presentation 層");
+  // presentation 層は、受けるものの違いを字でも分ける（画面・API・裏の処理）
+  assert.equal(arch("app/api/src/routes/users/handler.ts"), "presentation 層（API）");
+  assert.equal(arch("src/controllers/user.ts"), "presentation 層（API）");
+  assert.equal(arch("src/middleware/auth.ts"), "presentation 層（API）");
+  assert.equal(arch("src/workers/send-mail.ts"), "presentation 層（裏の処理）");
+  assert.equal(arch("web/src/routes/index.tsx"), "presentation 層（画面）");
   assert.equal(arch("src/services/list-users.ts"), "application 層");
   assert.equal(arch("src/usecases/list-users.ts"), "application 層");
   assert.equal(arch("src/domain/user.ts"), "domain 層");
