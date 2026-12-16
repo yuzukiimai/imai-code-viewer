@@ -2,7 +2,8 @@
 // - はじめに入口（index.ts・main.tsx など）を選ぶ
 // - 今のファイルから進める先を、呼ぶ順（使っている行の順）に出す（サーバーの code/walk.ts）。
 //   「12 行目」を押すと今のファイルのその行へ。進むと行き先の定義の行を開く。型だけ・道具はたたむ
-// - たどった道は木で覚える（分かれ道で別の先へ進むと枝が増える）。段を押すとその段へ戻る
+// - たどった道は木で覚える（分かれ道で別の先へ進むと枝が増える）。段を押すとその段へ戻る。
+//   木はツリーのように線（├ └ │）でつなぐ。1 つのファイルから先へ何本も分かれても、どれがどこから来たか分かるように
 // - 「次の分かれ道へ」: 今の段から根の方へさかのぼり、まだ行っていない先のある段から、その先へ進む
 // - 先へ進むと、離れたファイルに「読んだ」の印を付ける
 // - 「Claude に道案内」: たどった道と進める先を渡し、このファイルの役目と、次に読むものを聞く（今のファイルへの質問になる）
@@ -298,12 +299,14 @@ export function WalkPanel({ current }: { current: string | null }) {
     );
 
   // 道の木（深さ優先の順に、字下げして並べる）
-  const tree: { i: number; depth: number }[] = [];
-  const visit = (i: number, depth: number) => {
-    tree.push({ i, depth });
-    for (const c of childrenOf(i)) visit(c.j, depth + 1);
+  // guides: 上の段ごとに、その段の線をこの行も下へ続けるか（その段にまだ後の兄弟があるか）。last: 兄弟の中で最後か
+  const tree: { i: number; depth: number; guides: boolean[]; last: boolean }[] = [];
+  const visit = (i: number, depth: number, guides: boolean[], last: boolean) => {
+    tree.push({ i, depth, guides, last });
+    const cs = childrenOf(i);
+    cs.forEach((c, k) => visit(c.j, depth + 1, depth > 0 ? [...guides, !last] : [], k === cs.length - 1));
   };
-  walk.nodes.forEach((n, i) => n.parent === null && visit(i, 0));
+  walk.nodes.forEach((n, i) => n.parent === null && visit(i, 0, [], true));
   const onPath = new Set<number>();
   for (let i: number | null = walk.at; i !== null; i = walk.nodes[i]!.parent) onPath.add(i);
   const left = (i: number) => {
@@ -327,12 +330,17 @@ export function WalkPanel({ current }: { current: string | null }) {
         </button>
       </div>
       <ol class="walk-trail">
-        {tree.map(({ i, depth }) => {
+        {tree.map(({ i, depth, guides, last }) => {
           const n = walk.nodes[i]!;
           const rest = left(i);
           const layer = ws.layout.layerOf(n.path);
           return (
-            <li key={i} class={`${i === walk.at ? "on" : ""} ${onPath.has(i) ? "path" : ""}`} style={{ paddingLeft: `${depth * 12}px` }}>
+            <li key={i} class={`${i === walk.at ? "on" : ""} ${onPath.has(i) ? "path" : ""}`}>
+              {/* 木の線。上の段の │ と、この行の ├（後に兄弟がある）か └（最後） */}
+              {guides.map((g, k) => (
+                <span key={k} class={`walk-guide ${g ? "line" : ""}`} aria-hidden="true" />
+              ))}
+              {depth > 0 && <span class={`walk-guide branch ${last ? "last" : ""}`} aria-hidden="true" />}
               <input
                 type="checkbox"
                 class="read-check"

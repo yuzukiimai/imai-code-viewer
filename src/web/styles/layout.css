@@ -229,6 +229,16 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 .walk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .walk-trail { list-style: none; margin: 4px 0 6px; padding: 0; }
 .walk-trail li { display: flex; align-items: center; gap: 4px; padding: 1px 0; white-space: nowrap; overflow: hidden; }
+/* 木の線（ツリーの階層の線と同じ色）。1 段 14px。│: 上の段の線が下へ続く。├: 分かれる。└: 最後の枝 */
+.walk-trail li { align-items: stretch; }
+.walk-trail li > :not(.walk-guide) { align-self: center; }
+/* 上下の余白の分まで伸ばして、上と下の行の線をつなぐ。線どうしの間はあけない（行の gap を打ち消す） */
+.walk-guide { position: relative; flex: none; width: 14px; margin: -1px -4px -1px 0; }
+.walk-guide.branch { margin-right: 0; }
+.walk-guide.line::before, .walk-guide.branch::before { content: ""; position: absolute; left: 6px; top: 0; bottom: 0; border-left: 1px solid #ffffff33; }
+.walk-guide.branch.last::before { bottom: 50%; }
+.walk-guide.branch::after { content: ""; position: absolute; left: 6px; right: 0; top: 50%; border-top: 1px solid #ffffff33; }
+.walk-trail li.path > .walk-guide.branch::before, .walk-trail li.path > .walk-guide.branch::after { border-color: var(--accent); opacity: .6; }
 .walk-trail li button { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .walk-trail li:not(.path) button { color: var(--sub); }
 .walk-trail li.on button { color: var(--accent); font-weight: 600; }
