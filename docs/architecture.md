@@ -69,7 +69,7 @@ src/
     lib/                 機能をまたいで使う、画面に依存しない道具（エスケープ、色付け、Markdown の変換）
     lib/markdown/        parse（ブロックに分け、元の行の番号を持たせる）→ render（HTML の文字にする）
     features/feature-scope/ 機能で絞る（ツリーの上のメニュー・読む順・「変更」タブの「この変更が効くところ」）。機能の一覧はサーバーの code/code-service.ts が作る
-    features/feature-map/  機能の地図（?map=。1 つ・全部・つないだ地図。拡大縮小・移動）と、設計のページ（?map=overview。Overview.tsx）。処理の流れ（?map=flow:GET /users。FlowView.tsx。主な流れは shared/flow.ts）。mermaid の文字は shared/feature-map.ts、例のコードの切り出しと文書の表の読み取りは shared/map-guide.ts
+    features/feature-map/  機能の地図（?map=。1 つ・全部・つないだ地図。拡大縮小・移動）と、設計のページ（?map=overview。Overview.tsx）。処理の流れ（?map=flow:GET /users。FlowView.tsx。主な流れは shared/flow.ts）。mermaid の文字は shared/feature-map.ts、例のコードの切り出しと文書の表の読み取りは shared/map-guide.ts、文書が無いときのフォルダの役割は shared/dir-roles.ts
     features/workspace/  プロジェクトの画面（Workspace.tsx）。右の本体のタブと分割（Panes.tsx。並びの計算は panes.ts、今のペインは pane-context.ts）
     features/viewer/     コードの表示。FileBar.tsx はコードの上の帯「このファイル」と関係図、OutlineMenu.tsx は見出しの「目次」。PdfView.tsx は PDF（PdfPages.tsx が pdf.js で描く。開いたときに初めて読み込む。探す処理は pdf-find.ts）
     lib/syntax/          文法の解説とカッコの組。tokenize → analyze（文脈を見分ける）→ resolve（辞書の項目を決める）。この 3 つは shared/syntax/ にある（サーバーも使い方を数えるため）。dictionary.ts が辞書。TS 以外のファイルは dictionary-other.ts（辞書）と other-resolve.ts（行の文字列から見分ける）で、どちらもそういうファイルや早見表を開いたときに読み込む。一番上の宣言を集めて「何が変わったか」を一言にする処理（declarations.ts・symbol-changes.ts）も shared/syntax/ にある（サーバーが「変更」タブの一言を作るため）

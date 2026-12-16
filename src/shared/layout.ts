@@ -51,7 +51,7 @@ const BUILTIN_LAYERS: LayerRule[] = [
   { pattern: "^\\.devcontainer/", name: ".devcontainer（開発コンテナ）", desc: "VS Code の開発コンテナの設定。", color: "other" },
   { pattern: "^\\.githooks/|^\\.husky/", name: "git のフック", desc: "コミットやプッシュの前に、自動でチェックを動かすスクリプト。", color: "other" },
   { pattern: "^\\.claude/", name: "Claude Code の設定", desc: "AI の開発支援ツール Claude Code の設定・スキル・エージェント。", color: "other" },
-  { pattern: "(^|/)(test|tests|__tests__|spec|e2e)/", name: "テスト", desc: "コードが期待どおりに動くかを確かめるテスト。使い方の実例としても読める。", color: "other" },
+  { pattern: "^(?!docs?/)(.*/)?(test|tests|__tests__|spec|e2e)/", name: "テスト", desc: "コードが期待どおりに動くかを確かめるテスト。使い方の実例としても読める。", color: "other" },
   { pattern: "(^|/)fixtures?/", name: "テストの材料", desc: "テストで使う、決まった入力や偽物の道具。", color: "other" },
   { pattern: "^docs?/", name: "文書", desc: "設計・使い方・決まりごとなどの文書。", color: "other" },
   { pattern: "(^|/)scripts?/", name: "スクリプト", desc: "開発や運用の手順を動かす小さなプログラム。", color: "other" },

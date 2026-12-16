@@ -5,6 +5,7 @@
 // - 機能の一覧: それぞれの地図を開く
 import { type ComponentChildren, createContext } from "preact";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { autoDirRoles, underDir } from "../../../shared/dir-roles.ts";
 import { dirsFromDoc, liveSlice } from "../../../shared/map-guide.ts";
 import type { MapCheck, MapDiagram, MapFixState, MapGuide, MapPiece, MapProblem, MapSection, RouteInfo } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
@@ -458,26 +459,23 @@ function Dirs({ doc }: { doc?: string }) {
       .catch(() => setText(""));
   }, [ws.id, doc]);
   const fromDoc = useMemo(() => (text ? dirsFromDoc(text) : null), [text]);
-  // 文書が無いときは、置き場所の説明が付くフォルダ（2 段まで）
-  const fallback = useMemo(() => {
-    const dirs = [...ws.dirSet].filter((d) => d.split("/").length <= 2 && !d.split("/").some((x) => x.startsWith(".") || x === "node_modules")).sort();
-    return dirs.flatMap((d) => {
-      const l = ws.layout.layerOf(`${d}/x`);
-      return l && l.dir !== "" ? [{ path: `${d}/`, cells: [`${l.name}。${l.desc}`] }] : [];
-    });
-  }, [ws.dirSet, ws.layout]);
+  // 文書が無いときは、コードから作る（shared/dir-roles.ts）
+  const fallback = useMemo(() => autoDirRoles(ws.files, ws.layout), [ws.files, ws.layout]);
   const rows = fromDoc?.rows.length ? fromDoc.rows : fallback;
-  const head = fromDoc?.rows.length ? fromDoc.head : ["役割（置き場所の説明から）"];
-  const under = (p: string) => ws.files.filter((f) => (p.endsWith("/") ? f.startsWith(p) : f === p || f.startsWith(`${p}/`)));
+  const head = fromDoc?.rows.length ? fromDoc.head : ["役割（フォルダの名前・中のファイルから）"];
+  const under = (p: string) => ws.files.filter((f) => underDir(p, f));
   const open = (p: string) => {
-    const dir = p.replace(/\/$/, "");
+    // * の行は、当たる最初のフォルダを見せる
+    const first = p.includes("*") ? under(p)[0] : undefined;
+    const plain = p.replace(/\/$/, "");
+    const dir = first ? first.split("/").slice(0, plain.split("/").length).join("/") : plain;
     if (ws.dirSet.has(dir)) dispatchEvent(new CustomEvent(REVEAL_DIR_EVENT, { detail: dir }));
     else if (ws.fileSet.has(p)) ws.openFile(p);
   };
   return (
     <section id="map-dirs">
       <h2>
-        フォルダの役割 <small>{fromDoc?.rows.length ? `${doc} の表から作っています` : "profile.json の map.dirsDoc に、フォルダの表がある文書を書くと、その表を出します。今は置き場所（layers）の説明から"}</small>
+        フォルダの役割 <small>{fromDoc?.rows.length ? `${doc} の表から作っています` : "フォルダの名前・中のファイルから自動で作っています（深いフォルダは役割が始まる所だけ）。profile.json の map.dirsDoc に、フォルダの表がある文書を書くと、その表を出します"}</small>
       </h2>
       {!rows.length ? (
         <p class="sub">説明の付くフォルダがありません。</p>
