@@ -253,7 +253,7 @@ export const PRIMER: BuiltinPrimerCategory[] = [
         `ログイン（ID とパスワード・外部のサービスでのログインなど）で認証し、そのあとのリクエストには Cookie やトークン（ログインした証の文字列）を付けて「誰か」を伝える。Basic 認証は、ID とパスワードを毎回ヘッダーに付けるいちばん簡単な方法。\n\nHTTP は 1 往復ごとに相手を忘れるので、毎回「誰か」を伝える仕組みが要る。認可がないと、ログインさえすれば、誰でもほかの人のデータを見たり消したりできてしまう。\n\nコードでは、認証はミドルウェアでまとめて確かめ、分かった「誰か」を c.get("user") のように後の処理へ渡すことが多い。認可は、「この注文はこの人のものか」「管理者か」を service やルートで確かめる所に出てくる。英語が authentication（認証。authn）と authorization（認可。authz）で似ているので、取り違えに注意する。失敗したときのステータスコードも、認証は 401、認可は 403 と分かれる。`,
         {
           code: `// 認証: トークンから「誰か」を調べる（だめなら 401）\nconst user = await findUserByToken(c.req.header("Authorization"));\nif (!user) return c.json({ error: "ログインが必要" }, 401);\n// 認可: その人に許されているか（だめなら 403）\nif (order.userId !== user.id) return c.json({ error: "許されていない" }, 403);`,
-          see: ["header", "middleware", "cookie-session"],
+          see: ["header", "middleware", "cookie-session", "security"],
           keys: ["認証", "認可", "Basic 認証"],
         },
       ),
@@ -279,6 +279,19 @@ export const PRIMER: BuiltinPrimerCategory[] = [
         {
           code: `// サーバー: この画面からの呼び出しだけ許す（Hono の例）\nimport { cors } from "hono/cors";\napp.use("/api/*", cors({ origin: "https://app.example.com" }));`,
           see: ["header", "domain-dns"],
+        },
+      ),
+      T(
+        "security",
+        "セキュリティの基本",
+        "security / XSS / SQL injection",
+        "悪い使い方をされても、データや利用者を守れるように作ること。",
+        `よく出てくる守りは 3 つ。(1) 秘密の値（パスワード・API のキー・トークン）をコードや git に入れない。環境変数や秘密を預かるサービスから渡す。(2) XSS（クロスサイトスクリプティング）を防ぐ。利用者が入れた文字を、そのまま HTML として画面に入れると、中に書かれたスクリプトが動いてしまう。(3) SQL インジェクションを防ぐ。利用者が入れた文字をつなげて SQL を作ると、SQL の一部として読まれて、勝手な読み書きをされる。\n\n画面やサーバーは、知らない人からも頼みを受ける。入力はいつでも悪いかもしれない、と考えて作らないと、データを盗まれたり、消されたり、ほかの利用者のふりをされたりする。一度 git に入った秘密は、あとで消しても履歴に残る。\n\nコードでは、React が {値} を自動でただの文字にしてくれるので、ふだんは XSS が起きにくい。dangerouslySetInnerHTML や innerHTML は、その守りを外すので要注意。ORM や ? ・$1 のような置き場所（プレースホルダー）を使えば、値は SQL の一部として読まれない。入力の確かめ（バリデーション）、認証・認可、CORS、.env を .gitignore に入れることも、守りの一部。`,
+        {
+          code: `// 危ない: 入力をつなげて SQL を作る（' OR 1=1 -- などを入れられる）\ndb.query("SELECT * FROM users WHERE name = '" + name + "'");\n// 安全: 値は置き場所（$1）で別に渡す\ndb.query("SELECT * FROM users WHERE name = $1", [name]);\n\n// 危ない: 入力を HTML として入れる\nel.innerHTML = comment; // ふつうは el.textContent = comment`,
+          like: "お店の入口で、持ち物を確かめる・合いかぎを人に渡さない・注文の紙に書き足されても、決まった欄しか読まない。",
+          see: ["auth", "cors", "env", "validation", "sql"],
+          keys: ["XSS", "SQL インジェクション", "セキュリティ"],
         },
       ),
       T(
@@ -343,8 +356,34 @@ export const PRIMER: BuiltinPrimerCategory[] = [
         `"山田" や 'こんにちは' のように、" か ' で囲むと文字列になる。バッククォート（キーボードの @ と同じキーにある、左上から右下に払う記号）で囲むとテンプレート文字列になり、ドル記号と { } で囲んだ所に、変数や式の値を埋め込める。テンプレート文字列は、そのまま改行も書ける。\n\nメッセージや URL を組み立てるとき、+ でつなぐと、空白の付け忘れが起きやすく、読みにくい。テンプレート文字列なら、でき上がりの形のまま書けるので、読みやすい。\n\nよく出てくるメソッド: length（文字の数）・includes（含むか）・startsWith（で始まるか）・split（区切って配列にする）・trim（前後の空白を取る）・replace（置き換える）・toUpperCase（大文字にする）。文字列は中身を書き換えられず、これらのメソッドは新しい文字列を返す。"10" のように数に見えても文字列なので、計算の前に Number(…) で数に直す。`,
         {
           code: `const name = "山田";\nconst a = "こんにちは、" + name + "さん";       // + でつなぐ\nconst b = \u0060こんにちは、\u0024{name}さん\u0060;          // テンプレート文字列（a と同じ）\n"a,b,c".split(",");  // ["a", "b", "c"]\n"  山田 ".trim();    // "山田"（前後の空白を取る）`,
-          see: ["value-type", "compare", "array"],
+          see: ["value-type", "compare", "array", "regex", "date-time"],
           keys: ["テンプレート文字列"],
+        },
+      ),
+      T(
+        "regex",
+        "正規表現",
+        "regular expression / RegExp",
+        "文字の「形」を書いて、合う文字を探したり、確かめたりする書き方。",
+        `/^\\d{3}-\\d{4}$/ のように、/ と / の間に文字の形を書く。^ は先頭、$ は終わり、\\d は数字 1 文字、{3} は 3 回、+ は 1 回以上、* は 0 回以上、? はあってもなくてもよい、. は何か 1 文字、[abc] は a・b・c のどれか、( ) はまとまり、| は「または」。後ろの i は大文字と小文字を区別しない、g は全部探す、の指定。\n\n「数字だけか」「メールアドレスの形か」「ファイルの名前が .test.ts で終わるか」のような確かめや、文字の置き換えを、短く書ける。1 文字ずつ調べる処理を自分で書くより、ずっと短い。\n\nコードでは、.test(文字)（合うかを true / false で返す）、.match(…)（合った所を取り出す）、.replace(/…/g, …)（置き換え）、zod の .regex(…) などに出てくる。. や ( のような記号そのものを探すときは、\\. のように \\ を前に付ける（エスケープ）。^ と $ を付け忘れると「どこかに含まれていれば合う」になり、確かめとして甘くなる。長い正規表現は読みにくいので、1 つずつ記号を区切って読むか、その行で質問するとよい。`,
+        {
+          code: `const zip = /^\\d{3}-\\d{4}$/; // 数字 3 つ・ハイフン・数字 4 つ（全体）\nzip.test("123-4567"); // true\nzip.test("1234567");  // false\n\n"a-b-c".replace(/-/g, "/"); // "a/b/c"（g で全部置き換え）\nconst isTest = /\\.test\\.ts$/.test("user.test.ts"); // true`,
+          like: "「3 けたの数字・ハイフン・4 けたの数字」のような、型紙。型紙に当てはまるかを見る。",
+          see: ["string", "validation"],
+          keys: ["RegExp"],
+        },
+      ),
+      T(
+        "date-time",
+        "日付と時刻・タイムゾーン",
+        "Date / timezone / ISO 8601",
+        "いつかを表すデータ。どの地域の時計で見るか（タイムゾーン）で、表し方が変わる。",
+        `同じ瞬間でも、世界の基準の時刻（UTC）と日本の時刻（JST）では 9 時間ずれる。UTC の 0 時は、日本では 9 時。データとして送ったり保存したりするときは、2026-12-16T00:00:00Z（Z は UTC）や 2026-12-16T09:00:00+09:00 のような ISO 8601 の形の文字にすることが多い。もう 1 つの形が、1970 年 1 月 1 日（UTC）からのミリ秒や秒の数（Unix 時刻・タイムスタンプ）。\n\nサーバー・DB・ブラウザが、それぞれ違うタイムゾーンで動いていることがある。どこかで UTC か日本時間かを取り違えると、表示が 9 時間ずれたり、日付が 1 日ずれたりする。そこで「保存と送受信は UTC、画面に出すときだけ日本時間」と決めることが多い。\n\nコードでは、new Date()（今）、.toISOString()（UTC の ISO の文字にする）、Date.now()（ミリ秒の数）、toLocaleString("ja-JP")（日本の形で出す）、DB の timestamp・timestamptz（タイムゾーン付き）の列などに出てくる。Date の月は 0 から数える（1 月が 0）ので注意。秒とミリ秒の取り違え（1000 倍のずれ）もよくある。タイムゾーンの無い "2026-12-16 09:00" のような文字は、どこの 9 時か分からないので、取り違えのもとになる。`,
+        {
+          code: `const now = new Date();\nnow.toISOString();              // "2026-12-16T00:00:00.000Z"（UTC）\nnow.toLocaleString("ja-JP");    // "2026/12/16 9:00:00"（日本時間で表示）\nDate.now();                     // 1797379200000（ミリ秒の数）\nnew Date(2026, 0, 1);           // 2026 年 1 月 1 日（月は 0 から）`,
+          like: "同じ瞬間でも、東京とロンドンの時計は違う時刻を指している。どちらの時計で読んだかを書いておかないと、話が食い違う。",
+          see: ["string", "json", "db-null"],
+          keys: ["タイムゾーン", "UTC", "ISO 8601", "タイムスタンプ"],
         },
       ),
       T(
@@ -868,7 +907,7 @@ export const PRIMER: BuiltinPrimerCategory[] = [
         `画面は、fetch（または型付きの API クライアント）でサーバーにデータを頼む。届くまでには時間がかかり、失敗することもある。だから「読み込み中」「エラー」「データあり（空のときも）」の場合を、状態として持って出し分ける。\n\n通信は、すぐ返ることも、何秒もかかることも、ネットが切れて失敗することもある。読み込み中を出さないと、使う人は壊れたのかと思う。エラーを出さないと、何も起きないまま止まって見える。\n\nコードでは、useEffect と useState で自分で書く形と、TanStack Query（useQuery）や SWR のようなライブラリを使う形がある。ライブラリを使うと、const { data, isLoading, error } = useQuery(…) の 1 行で 3 つの状態が手に入り、同じデータを覚えておく（キャッシュ）・読み直す、もしてくれる。fetch は 404 や 500 でも失敗にならない（ネットが切れたときだけ失敗する）ので、res.ok を確かめる。データを書き換えたあとは、一覧などを読み直さないと、画面が古いままになる。`,
         {
           code: `const { data: users, isLoading, error } = useQuery({\n  queryKey: ["users"], // 覚えておくときの名前\n  queryFn: () => fetch("/api/users").then((r) => r.json()),\n});\nif (isLoading) return <p>読み込み中…</p>;\nif (error) return <p>読み込めなかった</p>;\nreturn <ul>{users.map((u) => <li key={u.id}>{u.name}</li>)}</ul>;`,
-          see: ["request-response", "use-effect", "conditional-list", "rpc"],
+          see: ["request-response", "use-effect", "conditional-list", "rpc", "cache"],
           keys: ["fetch", "読み込み中", "useQuery", "TanStack Query"],
         },
       ),
@@ -933,7 +972,7 @@ export const PRIMER: BuiltinPrimerCategory[] = [
         `Zod などでスキーマを書き、ルートで確かめる。合わなければ 400 で返し、その先の処理は呼ばれない。\n\n外から届く入力は、何が入っているか分からない。名前が空・数のはずが文字・わざと変な値、などをそのまま先へ流すと、DB のエラーや思わぬ動きになる。入口で確かめれば、その先の処理は「正しい形だ」と信じて書ける。\n\nZod では z.infer<typeof schema> でスキーマから型も作れるので、形の決まりと型を 1 つで済ませられる。TypeScript の型は動くときには消えるので、型を書いただけでは入力は確かめられない。画面の側の入力チェックは使いやすさのためのもので、回り道もできるので、サーバーでも必ず確かめる。「スキーマ」は DB のテーブルの形を指すこともあるので、文脈で見分ける。`,
         {
           code: `import { z } from "zod";\nconst userSchema = z.object({\n  name: z.string().min(1),      // 1 文字以上の文字列\n  age: z.number().int().min(0), // 0 以上の整数\n});\nconst result = userSchema.safeParse(input);\nif (!result.success) return c.json({ error: "入力が正しくない" }, 400);`,
-          see: ["status-code", "form", "assertion"],
+          see: ["status-code", "form", "assertion", "regex", "security"],
         },
       ),
       T(
@@ -1030,7 +1069,7 @@ export const PRIMER: BuiltinPrimerCategory[] = [
         {
           code: `# 起動するときに渡す（シェル）\nPORT=9000 DATABASE_URL=postgres://db/app pnpm start\n\n// コードで読む（値は文字列か undefined）\nconst port = Number(process.env.PORT ?? "9000");\nif (!process.env.DATABASE_URL) throw new Error("DATABASE_URL が無い");`,
           auto: [["見本の値（秘密は入れない）", "(^|/)\\.env\\.(example|sample)$"]],
-          see: ["docker", "config"],
+          see: ["docker", "config", "security"],
         },
       ),
       T(
@@ -1054,6 +1093,19 @@ export const PRIMER: BuiltinPrimerCategory[] = [
           code: `app.get("/health", (c) => c.json({ status: "ok" })); // 動いていれば 200\n\n# compose.yaml: 10 秒おきに確かめる\nhealthcheck:\n  test: ["CMD", "curl", "-f", "http://localhost:8787/health"]\n  interval: 10s`,
           see: ["route", "status-code", "docker", "cloud"],
           keys: ["healthcheck"],
+        },
+      ),
+      T(
+        "cache",
+        "キャッシュ",
+        "cache",
+        "一度取ったものや作ったものを取っておき、次は取り直さずに使い回すこと。",
+        `時間のかかる処理の結果（DB の読み出し・外のサービスの答え・ファイル）を、近くの速い場所（メモリ・ブラウザ・CDN＝世界中に置いた配りの中継）に取っておく。次に同じものが要るときは、取っておいた物をすぐ返す。\n\n同じものを何度も取りに行かずに済むので、速くなり、サーバーや DB の負担も減る。そのかわり、元のデータが変わっても、取っておいた古い物が返り続けることがある。いつ捨てて取り直すか（有効期限・無効化）を決めるのが、キャッシュでいちばん難しい所。\n\nコードでは、Map に結果を入れて使い回す形、HTTP のヘッダーの Cache-Control（ブラウザにどれだけ取っておいてよいかを伝える）、画面のデータ取得の道具（TanStack Query の staleTime など）、Redis のような速い保存場所に出てくる。「直したのに画面が変わらない」「データを変えたのに古いまま」は、まずキャッシュを疑う（ブラウザの強い再読み込み・開発者ツールでキャッシュを切る）。`,
+        {
+          code: `const cache = new Map<string, User>();\nasync function getUser(id: string) {\n  const hit = cache.get(id);\n  if (hit) return hit;               // 取っておいた物を返す\n  const user = await db.findUser(id); // 無ければ取りに行く\n  cache.set(id, user);               // 次のために取っておく\n  return user;\n}`,
+          like: "よく使う道具を、倉庫に戻さず机の上に置いておく。すぐ使えるが、倉庫の道具が新しくなっても、机の上のは古いまま。",
+          see: ["data-fetch", "header", "devtools"],
+          keys: ["Cache-Control"],
         },
       ),
       T(
