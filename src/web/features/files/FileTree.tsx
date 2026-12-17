@@ -68,7 +68,7 @@ function FileMarks({ path }: { path: string }) {
     <>
       {layer?.arch && (
         <span class={`flayertag tree-arch ${layer.color}`} title={`${layer.name}: ${layer.desc}`}>
-          {layer.arch.replace(/ 層$/, "")}
+          {layer.arch.replace(/ 層/, "")}
         </span>
       )}
       {ja && (
@@ -118,7 +118,7 @@ function FolderRow({ node, depth, s }: { node: TreeNode; depth: number; s: Share
         <span class="chev">›</span>
         <FileIcon path={node.path} kind="folder" open={open} />
         <span class="name">{node.name}</span>
-        {starts && <span class={`flayertag tree-arch ${layer!.color}`}>{layer!.arch!.replace(/ 層$/, "")}</span>}
+        {starts && <span class={`flayertag tree-arch ${layer!.color}`}>{layer!.arch!.replace(/ 層/, "")}</span>}
         {s.changedDirs.has(node.path) && <span class="chg-dot" title="中のファイルが変わった" />}
       </button>
       {open && node.children!.map((ch) => <Node key={ch.path} node={ch} depth={depth + 1} s={s} />)}

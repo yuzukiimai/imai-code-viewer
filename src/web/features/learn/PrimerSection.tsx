@@ -82,7 +82,15 @@ function Item({ it, byId, onSee }: { it: PrimerItem; byId: Map<string, PrimerIte
         <div class="pone">{it.one}</div>
       </summary>
       <div ref={body}>
-        <div class="pbody pt" dangerouslySetInnerHTML={{ __html: escapeHtml(it.body) }} />
+        {it.body.split(/\n\s*\n/).map((para) => (
+          <div class="pbody pt" dangerouslySetInnerHTML={{ __html: escapeHtml(para.trim()) }} />
+        ))}
+        {it.code && (
+          <div class="pcode">
+            <b>コードでは</b>
+            <pre>{it.code}</pre>
+          </div>
+        )}
         {it.like && (
           <div class="plike">
             <b>たとえると</b> <span class="pt" dangerouslySetInnerHTML={{ __html: escapeHtml(it.like) }} />
@@ -113,7 +121,7 @@ function Item({ it, byId, onSee }: { it: PrimerItem; byId: Map<string, PrimerIte
             ))}
           </div>
         )}
-        <AskAbout page="home" label={`前提知識「${it.term}」`} text={`${it.term}${it.en ? `（${it.en}）` : ""}: ${it.one} ${it.body}`} />
+        <AskAbout page="home" label={`前提知識「${it.term}」`} text={`${it.term}${it.en ? `（${it.en}）` : ""}: ${it.one} ${it.body}${it.code ? `\n\n${it.code}` : ""}`} />
       </div>
     </details>
   );
