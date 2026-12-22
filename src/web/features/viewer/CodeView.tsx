@@ -14,7 +14,7 @@
 // - 右クリックでメニュー（定義・参照・呼び出し階層・文法の解説・質問・メモ・変更履歴）（LineMenu.tsx）
 // - 名前をふつうにクリックすると、ファイルの中の同じ名前を光らせる（Esc か、名前でない所のクリックで消える）
 // - 記号・キーワードにマウスを置くと文法の解説。カッコは深さで色分けし、置くと組を光らせる（lib/syntax/）
-// - 比べる元から変わったファイルは、足した行を緑、消した行を赤で（その場所に）出す。PR/MR のコメントも行の下に出す（features/changes/）
+// - 比べる元から変わったファイルは、足した行を緑、消した行を赤で（その場所に）出す。「分割」で左右に分ける（左が変わる前、右が今）。PR/MR のコメントも行の下に出す（features/changes/）
 // - 消したファイルは、変わる前の中身を全部赤で出す（質問・メモは付けられない）
 // - 変わった JS・TS のファイルは、上に「何が変わったか」（関数・型などの名前の単位）を出す
 import { sameRouteListeners } from "../../app/route.ts";
@@ -34,6 +34,7 @@ import { glossaryMatcher } from "../../lib/glossary-match.ts";
 import { groupByPlace } from "../annotations/group.ts";
 import { ReviewThreadView } from "../changes/ReviewThreadView.tsx";
 import { SymbolChangesBar } from "../changes/SymbolChangesBar.tsx";
+import type { OldRow } from "../changes/split-diff.ts";
 import { markAddedWords, useFileDiff, useReviewByLine } from "../changes/useFileDiff.ts";
 import { LineComposer } from "../annotations/LineComposer.tsx";
 import { LineItemsView } from "../annotations/LineItemsView.tsx";
@@ -53,7 +54,7 @@ import { FindBar } from "./FindBar.tsx";
 import { RelatedDocsMenu } from "./RelatedDocsMenu.tsx";
 import { FileBar, isTestPath, useFileSummary } from "./FileBar.tsx";
 import { OutlineMenu } from "./OutlineMenu.tsx";
-import { useAnnotationsShown, useDiffView, useFileBarShown, useHtmlPreview, useJaView, useMdPreview } from "./preferences.ts";
+import { useAnnotationsShown, useDiffSplit, useDiffView, useFileBarShown, useHtmlPreview, useJaView, useMdPreview } from "./preferences.ts";
 import { ASK_AT_EVENT, FIND_EVENT, seedText, setLastWord, takeAsk, takeFind } from "../../lib/handoff.ts";
 import { LineMenu, type LineMenuAt } from "./LineMenu.tsx";
 import { LearnMenu } from "./LearnMenu.tsx";
@@ -119,6 +120,9 @@ export function CodeView({
   const [annotationsShown] = useAnnotationsShown();
   const textLines = useMemo(() => text?.split("\n") ?? null, [text]);
   const diff = useFileDiff(path, diffView && !preview, textLines);
+  const [diffSplit, setDiffSplit] = useDiffSplit();
+  /** 左右に分けて出すときの、行の組み合わせ。新しいファイルは左が全部空くので、分けない */
+  const split = diffSplit && changed?.status !== "added" ? (diff?.split ?? null) : null;
   const { byLine: reviewByLine, byRemoved: reviewByRemoved, top: reviewTop, marked: reviewMarked } = useReviewByLine(path, diff, deleted);
   const rootRef = useRef<HTMLDivElement>(null);
   // 上の帯の高さを --head-h に入れる（狭いペインで帯が折り返して高くなっても、探す帯をその下に付けるため）
@@ -543,7 +547,7 @@ export function CodeView({
         <FileIcon path={path} />
         <code class="code-path">{path}</code>
         <span class="spacer" />
-        {/* 並び: 表示の切り替え・横にプレビュー・目次・関係する文書・テストへ・日本語・差分・読んだ・学ぶ */}
+        {/* 並び: 表示の切り替え・横にプレビュー・目次・関係する文書・テストへ・日本語・差分・分割・読んだ・学ぶ */}
         {deleted && <span class="chg-deleted">消したファイル（変わる前の中身）</span>}
         {changed?.oldPath && (
           <small class="chg-old" title="名前を変えたファイル">
@@ -583,6 +587,11 @@ export function CodeView({
         {changed && !deleted && !preview && !changed.binary && (
           <button class="toggle" aria-pressed={diffView} title="足した行を緑、消した行を赤で出す" onClick={() => setDiffView(!diffView)}>
             差分 <span class="plus">+{changed.added}</span> <span class="minus">−{changed.removed}</span>
+          </button>
+        )}
+        {changed && changed.status !== "added" && !deleted && !preview && !changed.binary && diffView && (
+          <button class="toggle" aria-pressed={diffSplit} title="差分を左右に分けて出す（左が変わる前、右が今）。もう一度押すと 1 列に戻る" onClick={() => setDiffSplit(!diffSplit)}>
+            分割
           </button>
         )}
         {!deleted && (
@@ -675,7 +684,16 @@ export function CodeView({
           onCompose={(r) => (setComposing(r), r ? pick(r) : setComposeInit(null))}
         />
       ) : (
-        <div class={`code-body ${showJa ? "with-ja" : ""}`} ref={bodyRef} onClick={onBodyClick} onContextMenu={onContextMenu}>
+        <div
+          class={`code-body ${showJa ? "with-ja" : ""} ${split ? "split" : ""}`}
+          ref={bodyRef}
+          onClick={onBodyClick}
+          onContextMenu={onContextMenu}
+          onMouseDown={(e) => {
+            // 左右に分けているとき、ドラッグで選べるのは押し始めた側だけにする（両側の文字が混ざらないように）
+            if (split && e.button === 0) e.currentTarget.dataset.side = (e.target as HTMLElement).closest(".split-old") ? "old" : "new";
+          }}
+        >
           {groups.map((g) => {
             const rows = named.slice(g.start - 1, g.end).map((h, k) => renderLine(h, g.start + k));
             return showJa ? (
@@ -716,6 +734,39 @@ export function CodeView({
     });
   }
 
+  /** 左右に分けたときの左側（変わる前の行）。near は、ここを選んで質問したときに付ける今の行 */
+  function renderOld(row: OldRow | null, n: number, near: number) {
+    const del = row && diff?.removedAfter.get(row.after)?.[row.index];
+    if (del)
+      return (
+        <div class={`split-old diff-del ${reviewByRemoved.has(`${row.after}:${row.index}`) ? "has-review" : ""}`} data-near={near} data-del="1" title="変わる前の行">
+          <span class="ln">{row.old}</span>
+          <code dangerouslySetInnerHTML={{ __html: del.html || " " }} />
+        </div>
+      );
+    const old = split?.oldOf[n];
+    if (!old || row) return <div class="split-old blank" />;
+    return (
+      <div class="split-old" data-near={near}>
+        <span class="ln">{old}</span>
+        <code dangerouslySetInnerHTML={{ __html: html[n - 1] || " " }} />
+      </div>
+    );
+  }
+
+  /** 左右に分けたときの、代わりの行の無い消した行（右は空ける） */
+  function renderExtra(after: number) {
+    return split?.extra.get(after)?.map((row) => (
+      <Fragment key={`del-${row.after}-${row.index}`}>
+        <div class="split-row">
+          {renderOld(row, 0, Math.min(after + 1, lineCount))}
+          <div class="split-blank" />
+        </div>
+        {renderReviews(reviewByRemoved.get(`${row.after}:${row.index}`))}
+      </Fragment>
+    ));
+  }
+
   function renderReviews(reviews: ReviewThread[] | undefined) {
     return reviews?.map((t) => (
       <div class="inline-block" key={t.id}>
@@ -728,9 +779,8 @@ export function CodeView({
     const items = byPlace.get(n);
     const reviews = reviewByLine.get(n);
     const diffClass = deleted ? "diff-del" : diff?.added.has(n) ? "diff-add" : "";
-    return (
-      <Fragment key={n}>
-        {renderRemoved(n - 1)}
+    const pair = split?.left.get(n) ?? null;
+    const row = (
         <div data-line={n} class={`line ${inSel(n) ? "sel" : ""} ${inTour(n) ? "tourline" : ""} ${mark && n >= mark.start && n <= mark.end ? "navmark" : ""} ${items || reviews ? "has-thread" : ""} ${reviewMarked.has(n) ? "has-review" : ""} ${diffClass} ${importGroup.has(n) ? `imp-${importGroup.get(n)}` : ""}`}>
           <button
             class="add"
@@ -751,6 +801,19 @@ export function CodeView({
           </span>
           <code dangerouslySetInnerHTML={{ __html: markAddedWords(h, diff?.addedWords.get(n)) || " " }} />
         </div>
+    );
+    return (
+      <Fragment key={n}>
+        {split ? n === 1 && renderExtra(0) : renderRemoved(n - 1)}
+        {split ? (
+          <div class="split-row">
+            {renderOld(pair, n, n)}
+            {row}
+          </div>
+        ) : (
+          row
+        )}
+        {pair && renderReviews(reviewByRemoved.get(`${pair.after}:${pair.index}`))}
         {composing && composing.start > 0 && composing.end === n && (
           <LineComposer
             key={composeInit?.n ?? 0}
@@ -763,7 +826,7 @@ export function CodeView({
         )}
         <LineItemsView items={items} />
         {renderReviews(reviews)}
-        {n === lineCount && renderRemoved(n)}
+        {split ? renderExtra(n) : n === lineCount && renderRemoved(n)}
       </Fragment>
     );
   }

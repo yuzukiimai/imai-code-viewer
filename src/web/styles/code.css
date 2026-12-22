@@ -18,10 +18,10 @@
 .line.has-thread .ln { color: var(--accent); font-weight: 700; }
 .line code { white-space: pre-wrap; word-break: break-all; tab-size: 2; }
 /* 長い行は折り返さずに横にスクロールする（日本語訳を並べるときは折り返す） */
-.code-body:not(.with-ja) { overflow-x: auto; }
-.code-body:not(.with-ja) .line { width: max-content; min-width: 100%; grid-template-columns: 22px 5ch max-content; }
-.code-body:not(.with-ja) .line code { white-space: pre; word-break: normal; }
-.code-body:not(.with-ja) > .inline-block { position: sticky; left: 0; }
+.code-body:not(.with-ja, .split) { overflow-x: auto; }
+.code-body:not(.with-ja, .split) .line { width: max-content; min-width: 100%; grid-template-columns: 22px 5ch max-content; }
+.code-body:not(.with-ja, .split) .line code { white-space: pre; word-break: normal; }
+.code-body:not(.with-ja, .split) > .inline-block { position: sticky; left: 0; }
 /* ⌘（Ctrl）を押している間は、名前が押せる（定義へ移る）ことを指の形で知らせる */
 body.mod-down .code-body .line code { cursor: pointer; }
 

@@ -69,6 +69,16 @@
 .line.diff-del .ln { color: var(--red); cursor: default; }
 .line.diff-del .add { visibility: hidden !important; }
 .line.diff-del code { opacity: .85; }
+/* 左右に分けた差分（左が変わる前、右が今）。長い行は折り返して、左右の高さをそろえる */
+.split-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.split-old { display: grid; grid-template-columns: 5ch minmax(0, 1fr); align-items: start; border-right: 1px solid var(--line); }
+.split-old .ln { color: var(--sub); text-align: right; padding-right: 12px; user-select: none; }
+.split-old code { white-space: pre-wrap; word-break: break-all; tab-size: 2; }
+.split-old.diff-del { background: #ff55551f; box-shadow: inset 3px 0 0 var(--red); }
+.split-old.diff-del .ln { color: var(--red); }
+.split-old.has-review .ln { color: var(--cyan); font-weight: 700; background: #8be9fd33; }
+.split-old.blank, .split-blank { background: repeating-linear-gradient(-45deg, #6272a41f 0 4px, transparent 4px 8px); }
+.code-body.split[data-side="new"] .split-old, .code-body.split[data-side="old"] .line { user-select: none; }
 .chg-deleted { color: var(--red); font-size: var(--fs-sm); }
 
 /* ---- PR/MR のコメント ---- */

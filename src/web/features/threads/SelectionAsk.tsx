@@ -118,6 +118,12 @@ function actionFor(ws: WorkspaceCtx, ends: (Node | null)[], q: string): Action |
   // コード: 選んだ行。消した行は、すぐ後（無ければすぐ前）の行にする
   let old = false;
   const lineOf = (n: Node | null) => {
+    // 左右に分けた差分の左側（変わる前の行）
+    const left = elOf(n)?.closest<HTMLElement>(".split-old[data-near]");
+    if (left) {
+      if (left.dataset.del) old = true;
+      return Number(left.dataset.near);
+    }
     const row = elOf(n)?.closest<HTMLElement>(".line");
     if (!row || row.closest(".inline-block")) return 0;
     if (row.dataset.line) return Number(row.dataset.line);

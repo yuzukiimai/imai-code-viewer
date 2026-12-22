@@ -66,6 +66,9 @@ export function useJaAllToggle(): [boolean, () => void] {
 /** 変わったファイルで、差分（足した行・消した行）の色を出すか（はじめは出す） */
 export const useDiffView = () => flag("icv.diffView", true);
 
+/** 差分を左右に分けて出すか（左が変わる前、右が今。はじめは 1 列） */
+export const useDiffSplit = () => flag("icv.diffSplit", false);
+
 /** 日本語訳の細かさ */
 export const GRAIN_LABEL: Record<JaGrain, string> = { fine: "細かい（1〜3行ごと）", normal: "ふつう（まとまりごと）" };
 

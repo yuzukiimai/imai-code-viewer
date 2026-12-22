@@ -7,6 +7,7 @@ import { markInHtml, type MarkRange } from "../../lib/mark.ts";
 import { wordDiff, type CharRange } from "../../lib/word-diff.ts";
 import { useWorkspace } from "../workspace/context.ts";
 import { reviewLines } from "./review-place.ts";
+import { splitDiff, type SplitDiff } from "./split-diff.ts";
 
 export type FileDiffView = {
   /** 足した・変えた行 */
@@ -15,6 +16,8 @@ export type FileDiffView = {
   removedAfter: Map<number, { text: string; html: string }[]>;
   /** 足した行の中で、変わった所（単語の単位）。印（wd-add）は画面の側で付ける */
   addedWords: Map<number, CharRange[]>;
+  /** 左右に分けて出すときの、行の組み合わせ */
+  split: SplitDiff;
 };
 
 const wordMarks = (rs: CharRange[], cls: string): MarkRange[] => rs.map((r) => ({ ...r, tag: { name: "span", attrs: `class="${cls}"` } }));
@@ -63,7 +66,7 @@ export function useFileDiff(path: string, enabled: boolean, lines: string[] | nu
       });
       removedAfter.set(r.after, [...(removedAfter.get(r.after) ?? []), ...rows]);
     }
-    return { added: new Set(diff.added), removedAfter, addedWords };
+    return { added: new Set(diff.added), removedAfter, addedWords, split: splitDiff(diff, lines?.length ?? 0) };
   }, [diff, path, lines]);
 }
 
