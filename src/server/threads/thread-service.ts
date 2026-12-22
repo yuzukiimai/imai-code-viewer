@@ -200,6 +200,7 @@ export function createThreadService(deps: ThreadServiceDeps) {
         if (body.secLabel) t.secLabel = String(body.secLabel).slice(0, 300);
         if (body.secText) t.snippet = String(body.secText).slice(0, 8000);
         if (body.file) t.file = String(body.file).slice(0, 500);
+        if (body.review && t.page === "changes") t.review = String(body.review).slice(0, 300);
       } else if (body.path && PDF_PATH.test(String(body.path))) {
         // PDF: 中身は Claude が Read で読む（Claude Code の Read は PDF を読める）。行は無いので、ページだけ覚える
         if (!deps.files.has(String(body.path))) throw new HttpError(404, "ファイルがありません");

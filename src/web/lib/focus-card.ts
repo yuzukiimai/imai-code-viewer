@@ -14,10 +14,18 @@ export function focusCard(id: string, tries = 40) {
     unfold(id);
   }
   const el = document.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`);
-  if (!el) {
-    if (tries > 0) setTimeout(() => focusCard(id, tries - 1), 100);
-    return;
-  }
+  if (el) flash(el);
+  else if (tries > 0) setTimeout(() => focusCard(id, tries - 1), 100);
+}
+
+/** PR/MR の指摘の札へ移る。コードの中の札だけを探す（「変更」タブから開くときに使うため） */
+export function focusReview(id: string, tries = 40) {
+  const el = document.querySelector<HTMLElement>(`.code [data-review="${CSS.escape(id)}"]`);
+  if (el) flash(el);
+  else if (tries > 0) setTimeout(() => focusReview(id, tries - 1), 100);
+}
+
+function flash(el: HTMLElement) {
   el.scrollIntoView({ block: "center", behavior: "smooth" });
   el.classList.remove("card-flash");
   void el.offsetWidth; // アニメーションをやり直す

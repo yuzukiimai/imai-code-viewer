@@ -10,8 +10,11 @@ import { useRichContent } from "../markdown/useRichContent.ts";
 import { useWorkspace } from "../workspace/context.ts";
 import { ConfirmButton } from "../../components/ConfirmButton.tsx";
 import { QuestionForm } from "./QuestionForm.tsx";
+import { reviewQuestionPlace } from "../changes/review-place.ts";
 
 export function threadPlace(t: Thread): string {
+  const rp = reviewQuestionPlace(t);
+  if (rp !== null) return rp;
   if (t.page) return `${t.page === "home" ? "全体への質問" : t.page === "map" ? `地図（${t.ref === "overview" ? "設計" : (t.ref ?? "")}）` : "変更"}${t.secLabel ? `・${t.secLabel}` : ""}`;
   if (!t.path) return "フォルダ全体";
   if (t.pdfPage) return `${t.path}（p.${t.pdfPage}）`;
@@ -32,7 +35,9 @@ export function threadHead(t: Thread): string {
   return t.endLine && t.endLine !== t.startLine ? `${t.startLine}〜${t.endLine}行目` : `${t.startLine}行目`;
 }
 
-export function ThreadView({ thread: t, showPlace }: { thread: Thread; showPlace?: boolean }) {
+/** head: 見出しの文を変えるとき（指摘の下など、置いた所で場所が分かるとき） */
+export function ThreadView({ thread: t, showPlace, head: headText }: { thread: Thread; showPlace?: boolean; head?: string }) {
+  const place = headText ?? (showPlace ? threadPlace(t) : threadHead(t));
   const ws = useWorkspace();
   const [open, setOpen] = useState(false);
   // 解決済みにしないで畳む（解決済みの札は、今まで通り open で開く）
@@ -52,7 +57,7 @@ export function ThreadView({ thread: t, showPlace }: { thread: Thread; showPlace
     const head = (
       <div class="thread-head">
         <button type="button" class="rstoggle" onClick={() => setOpen(!open)} title={open ? "たたむ" : "開いて中身を見る"}>
-          {open ? "▾" : "▸"} <b class="ok">✓ 解決済み</b> <span>{showPlace ? threadPlace(t) : threadHead(t)}</span>
+          {open ? "▾" : "▸"} <b class="ok">✓ 解決済み</b> <span>{place}</span>
           {!open && <span class="sub"> · {first.slice(0, 80)}</span>}
         </button>
         <span class="spacer" />
@@ -88,7 +93,7 @@ export function ThreadView({ thread: t, showPlace }: { thread: Thread; showPlace
       <div class="thread collapsed" data-card={t.id}>
         <div class="thread-head">
           <button type="button" class="rstoggle" onClick={() => setFolded(false)} title="開いて中身を見る">
-            ▸ <span>{showPlace ? threadPlace(t) : threadHead(t)}</span>
+            ▸ <span>{place}</span>
             {t.status === "pending" && <span class="sub">（回答を待っています）</span>}
             <span class="sub"> · {first.slice(0, 80)}</span>
           </button>
@@ -117,7 +122,7 @@ export function ThreadView({ thread: t, showPlace }: { thread: Thread; showPlace
             <code>{threadPlace(t)}</code>
           </a>
         ) : (
-          <span class="thead-label">{threadHead(t)}</span>
+          <span class="thead-label">{place}</span>
         )}
         <span class="spacer" />
         {resolveBtn}

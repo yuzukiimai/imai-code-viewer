@@ -138,8 +138,16 @@ export type ReviewThread = {
   side?: "new" | "old";
   /** 書いたあとにコードが変わり、今の行が分からないもの */
   outdated?: boolean;
+  /** 何行かへの指摘なら、はじめの行（line と同じ数え方） */
+  startLine?: number;
+  /** 今の行が分からない指摘（outdated・消した行）を、コードの中で出す場所のめやす（今の行） */
+  near?: number;
+  /** 消した行への指摘の、差分の中での場所。after の行の後ろに出る消した行の、index 番目（0 から） */
+  removed?: { after: number; index: number };
   /** 指摘した時点の、その行のコード（分かるときだけ） */
   snippet?: string;
+  /** 前後の行も入れたコード。今の行が分かれば今のコード、分からなければ（outdated・消した行）指摘した時点のコード。start は lines の最初の行番号、from〜to が指摘の付いた行 */
+  excerpt?: { start: number; lines: string[]; from: number; to: number };
   /** コードが動いたので付け直したとき、書いたときの行 */
   movedFrom?: number;
   url: string;
@@ -221,6 +229,8 @@ export type Thread = Anchored & {
   ref?: string;
   /** 変更の画面で、どの変わったファイルについてか */
   file?: string;
+  /** PR/MR の指摘への質問なら、その指摘（ReviewThread の id）。その指摘の下に出す */
+  review?: string;
   /** PDF への質問で、ページを決めたときのページ（1 から） */
   pdfPage?: number;
   /** PDF の文字を選んで聞いたときの、選んだ文（質問を押したとき、そこへ移って色を付けるため） */
@@ -247,6 +257,7 @@ export type NewThreadBody = {
   /** 画面に出ている、その部分の文 */
   secText?: string;
   file?: string;
+  review?: string;
   path?: string;
   startLine?: number;
   endLine?: number;

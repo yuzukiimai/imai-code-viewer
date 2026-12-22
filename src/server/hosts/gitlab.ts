@@ -74,6 +74,8 @@ export function createGitlabHost({ root, command }: HostDeps): Host {
         const path = str(p.new_path) || str(p.old_path);
         if (path) {
           t.path = path;
+          if (str(p.old_path)) t.oldPath = str(p.old_path);
+          const from = obj(obj(p.line_range).start);
           if (p.new_line) {
             t.line = Number(p.new_line);
             t.side = "new";
@@ -84,6 +86,9 @@ export function createGitlabHost({ root, command }: HostDeps): Host {
             t.side = "old";
             if (SHA_RE.test(str(p.base_sha))) t.lineSha = str(p.base_sha);
           }
+          // 何行かへの指摘。はじめの行が、終わりの行と同じ側の番号を持つときだけ使う
+          const start = Number(t.side === "old" ? from.old_line : from.new_line) || 0;
+          if (start && t.line && start < t.line) t.startLine = start;
         }
         out.push(t);
       }

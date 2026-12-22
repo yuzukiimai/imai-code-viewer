@@ -23,7 +23,7 @@ import { focusCard } from "../../lib/focus-card.ts";
 import { Fragment } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { findInText, type TextMatch } from "../../../shared/search-matcher.ts";
-import type { SearchQuery } from "../../../shared/types.ts";
+import type { ReviewThread, SearchQuery } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
 import { highlight } from "../../lib/highlight.ts";
 import { markInHtml, type MarkRange } from "../../lib/mark.ts";
@@ -119,7 +119,7 @@ export function CodeView({
   const [annotationsShown] = useAnnotationsShown();
   const textLines = useMemo(() => text?.split("\n") ?? null, [text]);
   const diff = useFileDiff(path, diffView && !preview, textLines);
-  const { byLine: reviewByLine, top: reviewTop } = useReviewByLine(path);
+  const { byLine: reviewByLine, byRemoved: reviewByRemoved, top: reviewTop, marked: reviewMarked } = useReviewByLine(path, diff, deleted);
   const rootRef = useRef<HTMLDivElement>(null);
   // 上の帯の高さを --head-h に入れる（狭いペインで帯が折り返して高くなっても、探す帯をその下に付けるため）
   useEffect(() => {
@@ -626,7 +626,7 @@ export function CodeView({
       {reviewTop.length > 0 && (
         <div class="lost-items review-top">
           <div class="lost-head">
-            このファイルへの指摘（ファイル全体・古いコード・変わる前の行）（{reviewTop.length} 件）
+            このファイルへの指摘（ファイル全体・今の行が分からないもの）（{reviewTop.length} 件）
           </div>
           {reviewTop.map((t) => (
             <div class="inline-block" key={t.id}>
@@ -701,11 +701,25 @@ export function CodeView({
   function renderRemoved(after: number) {
     const rows = diff?.removedAfter.get(after);
     if (!rows) return null;
-    return rows.map((r, i) => (
-      <div key={`del-${after}-${i}`} class="line diff-del" title="消した行">
-        <span />
-        <span class="ln">−</span>
-        <code dangerouslySetInnerHTML={{ __html: r.html || " " }} />
+    return rows.map((r, i) => {
+      const reviews = reviewByRemoved.get(`${after}:${i}`);
+      return (
+        <Fragment key={`del-${after}-${i}`}>
+          <div class={`line diff-del ${reviews ? "has-review" : ""}`} title="消した行">
+            <span />
+            <span class="ln">−</span>
+            <code dangerouslySetInnerHTML={{ __html: r.html || " " }} />
+          </div>
+          {renderReviews(reviews)}
+        </Fragment>
+      );
+    });
+  }
+
+  function renderReviews(reviews: ReviewThread[] | undefined) {
+    return reviews?.map((t) => (
+      <div class="inline-block" key={t.id}>
+        <ReviewThreadView thread={t} />
       </div>
     ));
   }
@@ -717,7 +731,7 @@ export function CodeView({
     return (
       <Fragment key={n}>
         {renderRemoved(n - 1)}
-        <div data-line={n} class={`line ${inSel(n) ? "sel" : ""} ${inTour(n) ? "tourline" : ""} ${mark && n >= mark.start && n <= mark.end ? "navmark" : ""} ${items || reviews ? "has-thread" : ""} ${diffClass} ${importGroup.has(n) ? `imp-${importGroup.get(n)}` : ""}`}>
+        <div data-line={n} class={`line ${inSel(n) ? "sel" : ""} ${inTour(n) ? "tourline" : ""} ${mark && n >= mark.start && n <= mark.end ? "navmark" : ""} ${items || reviews ? "has-thread" : ""} ${reviewMarked.has(n) ? "has-review" : ""} ${diffClass} ${importGroup.has(n) ? `imp-${importGroup.get(n)}` : ""}`}>
           <button
             class="add"
             disabled={deleted}
@@ -748,11 +762,7 @@ export function CodeView({
           />
         )}
         <LineItemsView items={items} />
-        {reviews?.map((t) => (
-          <div class="inline-block" key={t.id}>
-            <ReviewThreadView thread={t} />
-          </div>
-        ))}
+        {renderReviews(reviews)}
         {n === lineCount && renderRemoved(n)}
       </Fragment>
     );

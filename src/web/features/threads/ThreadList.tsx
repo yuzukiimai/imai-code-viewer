@@ -5,9 +5,10 @@ import { api } from "../../api/client.ts";
 import { ConfirmButton } from "../../components/ConfirmButton.tsx";
 import { matchResolved, ResolvedFilter, useResolvedFilter } from "../../components/ResolvedFilter.tsx";
 import { useWorkspace } from "../workspace/context.ts";
+import { reviewQuestionPlace } from "../changes/review-place.ts";
 import { threadPlace } from "./ThreadView.tsx";
 
-const scopeOf = (t: Thread) => (t.page === "changes" ? "変更" : t.page === "map" ? "地図" : !t.path ? "全体" : t.pdfPage ? "ページ" : !t.startLine ? "ファイル" : "行");
+const scopeOf = (t: Thread) => (reviewQuestionPlace(t) !== null ? "指摘" : t.page === "changes" ? "変更" : t.page === "map" ? "地図" : !t.path ? "全体" : t.pdfPage ? "ページ" : !t.startLine ? "ファイル" : "行");
 
 export function ThreadList({ onPick }: { onPick: (t: Thread) => void }) {
   const ws = useWorkspace();

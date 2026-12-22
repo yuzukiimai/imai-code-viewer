@@ -19,6 +19,7 @@ import type {
   Tour,
 } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
+import { questionsByReview } from "../changes/review-place.ts";
 import { openWhileVisible } from "../../lib/visible-sse.ts";
 
 export type Live = { text: string; activity: string };
@@ -44,6 +45,8 @@ export function useProjectData(id: string) {
   const [changes, setChanges] = useState<ChangesResult | null>(null);
   /** PR/MR のコメント。PR/MR を取り出したものでなければ null */
   const [review, setReview] = useState<ReviewComments | null>(null);
+  /** 指摘ごとの、Claude への質問（指摘の id → 質問） */
+  const reviewQuestions = useMemo(() => questionsByReview(threads, review?.threads ?? []), [threads, review]);
   const [reviewBusy, setReviewBusy] = useState(false);
   /** Claude が作った変更のまとめ */
   const [changeSummary, setChangeSummary] = useState<ChangeSummary>({ status: "none" });
@@ -88,13 +91,15 @@ export function useProjectData(id: string) {
   );
 
   useEffect(() => {
+    let isRequest = false;
     // 全部を読む（はじめと、裏に回っていたタブが見えたとき。裏の間は知らせを受けていないため）
     const loadAll = () => {
       api
         .project(id)
         .then((p) => {
           setProject(p);
-          if (p.checkout?.kind === "request") reloadReview(false);
+          isRequest = p.checkout?.kind === "request";
+          if (isRequest) reloadReview(false);
         })
         .catch((e) => setError(e.message));
       reloadFiles();
@@ -145,6 +150,8 @@ export function useProjectData(id: string) {
         // 行の付け直しがあるかもしれない
         reloadThreads();
         reloadNotes();
+        // 指摘の行も付け直す（ホストには聞かない）。読めなければ、今のものを出したままにする
+        if (isRequest) api.review(id, false).then(setReview).catch(() => {});
         setFilesVersion((v) => v + 1);
         reloadLayout();
         // 中身が変わると、訳が古くなるかもしれない
@@ -187,6 +194,7 @@ export function useProjectData(id: string) {
     changes,
     reloadChanges,
     review,
+    reviewQuestions,
     reviewBusy,
     changeSummary,
     reloadReview,

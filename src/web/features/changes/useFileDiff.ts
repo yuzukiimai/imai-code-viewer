@@ -6,6 +6,7 @@ import { highlight } from "../../lib/highlight.ts";
 import { markInHtml, type MarkRange } from "../../lib/mark.ts";
 import { wordDiff, type CharRange } from "../../lib/word-diff.ts";
 import { useWorkspace } from "../workspace/context.ts";
+import { reviewLines } from "./review-place.ts";
 
 export type FileDiffView = {
   /** 足した・変えた行 */
@@ -66,18 +67,36 @@ export function useFileDiff(path: string, enabled: boolean, lines: string[] | nu
   }, [diff, path, lines]);
 }
 
-/** そのファイルの、今の行に付いた PR/MR のコメント（行 → スレッド）。古いもの・消した行へのものは左の「変更」タブで見る */
-/** このファイルへの指摘。byLine は今の行に付くもの、top はファイルの上に出すもの（ファイル全体・古いコード・変わる前の行への指摘） */
-export function useReviewByLine(path: string): { byLine: Map<number, ReviewThread[]>; top: ReviewThread[] } {
+const NO_REVIEWS: ReviewThread[] = [];
+
+/**
+ * このファイルへの指摘。
+ * - byLine: 行の下に出すもの（古い指摘も、だいたいの行が分かればそこに出す）
+ * - byRemoved: 差分の消した行（"after:index"）の下に出すもの。差分を出していなければ byLine に入れる
+ * - top: ファイルの上に出すもの（ファイル全体への指摘・行が分からない指摘）
+ * - marked: 指摘の付いている行（何行かへの指摘なら、その全部）
+ */
+export function useReviewByLine(path: string, diff: FileDiffView | null = null, deleted = false) {
   const ws = useWorkspace();
+  const threads = ws.review?.threads ?? NO_REVIEWS;
   return useMemo(() => {
     const byLine = new Map<number, ReviewThread[]>();
+    const byRemoved = new Map<string, ReviewThread[]>();
     const top: ReviewThread[] = [];
-    for (const t of ws.review?.threads ?? []) {
+    const marked = new Set<number>();
+    const push = <K,>(m: Map<K, ReviewThread[]>, k: K, t: ReviewThread) => m.set(k, [...(m.get(k) ?? []), t]);
+    for (const t of threads) {
       if (t.path !== path) continue;
-      if (!t.line || t.outdated || t.side === "old") top.push(t);
-      else byLine.set(t.line, [...(byLine.get(t.line) ?? []), t]);
+      const at = reviewLines(t, deleted);
+      const rm = deleted ? undefined : t.removed;
+      // 比べる元が指摘のときと違うと、消した行の場所がずれるので、文字も確かめる
+      const row = rm && diff?.removedAfter.get(rm.after)?.[rm.index];
+      if (rm && row && row.text === t.snippet?.split("\n").at(-1)) push(byRemoved, `${rm.after}:${rm.index}`, t);
+      else if (at) {
+        push(byLine, at.end, t);
+        if (!t.outdated && (deleted || t.side !== "old")) for (let n = at.start; n <= at.end; n++) marked.add(n);
+      } else top.push(t);
     }
-    return { byLine, top };
-  }, [ws.review, path]);
+    return { byLine, byRemoved, top, marked };
+  }, [threads, path, diff, deleted]);
 }

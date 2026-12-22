@@ -5,6 +5,7 @@ import { CHANGE_KIND_ORDER, fileKind, type FileKind } from "../../../shared/file
 import type { ChangedFile } from "../../../shared/types.ts";
 import { useWorkspace } from "../workspace/context.ts";
 import { STATUS_TAG } from "./ChangesPage.tsx";
+import { ReviewPlaces } from "./ReviewThreadView.tsx";
 
 /** 変わったファイルの一覧。コードを先に、設定・テスト・文書・自動で作られるファイルは種類ごとに畳んで後ろに（並びは「変更」タブと同じ） */
 function FileList({ files, current }: { files: ChangedFile[]; current: string | null }) {
@@ -75,6 +76,7 @@ function FileRows({ files, current, comments }: { files: ChangedFile[]; current:
                 </small>
               )}
             </button>
+            <ReviewPlaces path={f.path} />
           </li>
         );
       })}

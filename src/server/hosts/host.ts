@@ -23,7 +23,11 @@ export type HostThread = {
   notes: ReviewNote[];
   url: string;
   path?: string;
+  /** 変わる前のファイルの名前（分かるときだけ） */
+  oldPath?: string;
   line?: number;
+  /** 何行かへの指摘なら、はじめの行 */
+  startLine?: number;
   side?: "new" | "old";
   /** line がどのコミットの行か。"base" は比べる元（変わる前の行への指摘）。分からなければ無し */
   lineSha?: string;

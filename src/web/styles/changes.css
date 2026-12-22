@@ -75,6 +75,25 @@
 .thread.review { border-left-color: var(--cyan); }
 .thread.review.resolved { border-left-color: var(--green); }
 .review-snippet { margin: 4px 0; padding: 4px 8px; background: var(--bg); border-radius: 4px; font-family: var(--mono); font-size: var(--fs-sm); white-space: pre-wrap; color: var(--sub); }
+/* 指摘した所のコード（前後の行と行番号）。指摘の付いた行に色を付ける */
+.review-snippet.code-lines { padding: 4px 0; overflow-x: auto; white-space: pre; color: var(--ink); }
+.review-snippet.code-lines > div { display: flex; width: max-content; min-width: 100%; padding-right: 8px; box-sizing: border-box; }
+.review-snippet.code-lines .ln { flex: none; width: 5ch; padding-right: 1ch; text-align: right; color: var(--sub); user-select: none; }
+.review-snippet.code-lines .hit { background: #8be9fd26; box-shadow: inset 3px 0 0 var(--cyan); }
+.review-snippet.code-lines .hit.old { background: #ff55551f; box-shadow: inset 3px 0 0 var(--red); }
+.review-path { word-break: break-all; }
+.review-label { color: var(--cyan); font-size: var(--fs-sm); font-weight: 600; }
+/* 指摘への質問は、指摘の下に一段下げて並べる */
+.review-box { margin: 8px 0; }
+.review-box > .thread.review { margin: 0; }
+.review-questions { margin: 4px 0 0 16px; padding-left: 10px; border-left: 2px solid var(--line); }
+/* コードの中で、指摘の付いている行 */
+.line.has-review .ln { color: var(--cyan); font-weight: 700; background: #8be9fd33; }
+/* ファイルの下に並べる、未解決の指摘（押すとコードのその所へ） */
+.review-places { list-style: none; margin: 0 0 4px; padding: 0 0 0 20px; }
+.review-places button { display: block; width: 100%; border: 0; background: none; padding: 1px 4px; text-align: left; color: var(--sub); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.review-places button:hover { background: var(--bg2); color: var(--ink); }
+.review-places b { color: var(--cyan); font-weight: 600; }
 .line.sel.diff-add, .line.sel.diff-del { background: #bd93f926; }
 
 /* タブが 6 つ（「変更」が増える）でも折り返さないように */

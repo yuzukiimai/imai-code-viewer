@@ -197,7 +197,10 @@
 - 比べる元: profile.json の `map.baseRef`、無ければ origin の HEAD → develop・main・master。差分を出さないのは、比べる元のブランチと develop・main・master に居るときだけ。ブランチの外（detached）でも出す
 - gh: `gh pr list/view --json …`、`git fetch origin +refs/pull/N/head:refs/icv/pr-N`、コメントは `gh api graphql` の reviewThreads（100 件より多いものも読む。ページ送りは 10 回まで）
 - glab: `glab mr list/view -F json`、`+refs/merge-requests/N/head:refs/icv/mr-N`、コメントは `glab api --paginate "projects/:fullpath/merge_requests/N/discussions"`（system のものは除く）
-- 行への指摘は、書いた時点の行の文字を今のファイルから探して付け直す。見つからなければ outdated。GitHub のファイル全体への指摘は古いにしない
+- 行への指摘は、書いた時点のコミットから今の作業フォルダまでの git diff で、行のずれを数えて付け直す（`mapLine`）。前は行の文字を今のファイルから探していたが、`}` や `return null;` のような行で別の所に付いていた。名前の変わったファイルも追う。行が変わっていれば outdated にし、だいたいの場所（`near`）に出す。ただし同じ文字の行が 1 つだけあれば、動いただけとみなしてそこに付ける。GitHub のファイル全体への指摘は古いにしない
+- 消した行への指摘は、差分の赤い行の下に出す（前はファイルの上にまとめていて、どこへの指摘か分からなかった）
+- 指摘への質問は、指摘の id を覚えて（`Thread.review`）、その指摘の下に出す（利用者の指摘。前は「変更」タブのいちばん下にまとまり、どの指摘への質問か分からず、コードの側にも出なかった）。前に付けた質問は、渡した文に入っている最初のコメントで見分ける。結びつかない質問は、今まで通り「変更への質問」に出す
+- フォルダの中のファイルが変わったら、指摘の行も付け直す（ホストには聞かない）
 - 差分: `git diff --name-status -M -z` と `--numstat -z`、ファイルごとは `git diff -U0`。行の中で変わった所に濃い色（`web/lib/word-diff.ts`。字句の LCS。似ていない行・長い行には付けない）
 - 上の帯のボタン: はじめから今のブランチの名前（軽い `GET /api/projects/:id/branch`。一覧は gh・glab に聞くので重い）。差分を見ている間は橙の線と枠。番号を入れると一覧に無い PR/MR も開ける。片付けはまとめて選んで消す
 - 選ぶと別のタブで開く。先に空のタブを開き、あとで URL を入れる（取り出しを待ってから開くとポップアップを止められるため）。同じ PR は同じタブ

@@ -6,6 +6,8 @@
 // ⌥H / ⌥L（とマウスの戻る・進むのボタン）で、前に見ていた所へ戻る・進む。
 // 右の本体はタブと分割（Panes.tsx）。⇧← / ⇧→ でとなりのタブへ。
 // 左のタブは切り替えても消さずに隠すだけにする（ツリーの開き具合・検索の結果を残す）。
+import { showReviewSection } from "../changes/ChangesPage.tsx";
+import { canOpenReview, openReview } from "../changes/ReviewThreadView.tsx";
 import { ChangesPage } from "../changes/ChangesPage.tsx";
 import { UsageMeter } from "../learn/UsageMeter.tsx";
 import { WalkPanel } from "../walk/WalkPanel.tsx";
@@ -451,6 +453,14 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             <div class="side-pane" hidden={tab !== "threads"}>
               <ThreadList
                 onPick={(t) => {
+                  // PR/MR の指摘への質問は、コードの、その指摘の付いている所へ。開けないもの（全体へのコメントなど）は「変更」タブへ
+                  const rv = data.review?.threads.find((r) => data.reviewQuestions.get(r.id)?.includes(t));
+                  if (rv && canOpenReview(ctx, rv) && !/\.html?$/i.test(rv.path!)) {
+                    openReview(ctx, rv);
+                    focusCard(t.id);
+                    return;
+                  }
+                  if (rv) showReviewSection(rv);
                   if (t.path) {
                     ctx.openFile(t.path, t.startLine ? { start: t.startLine, end: t.endLine ?? t.startLine } : null);
                     // PDF は、質問のページ（選んで聞いたなら、その文）へ移る
