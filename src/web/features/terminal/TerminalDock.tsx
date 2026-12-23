@@ -17,6 +17,7 @@ import { api } from "../../api/client.ts";
 import { openWhileVisible } from "../../lib/visible-sse.ts";
 import { MOD } from "../../lib/platform.ts";
 import { useStored } from "../../lib/stored.ts";
+import { replayGuard, termKey } from "./term-keys.ts";
 import { useWorkspace } from "../workspace/context.ts";
 import type { TermPlace } from "../workspace/Workspace.tsx";
 
@@ -233,10 +234,15 @@ function TermView({ t, shown, at, focused, split, after, place, subscribe, onFoc
         brightBlack: v("--sub", "#6272a4"),
       },
     });
-    // アプリのキー（⌘J・⌃`）は、ターミナルに文字として渡さない（念のため。ふつうは Workspace.tsx が先に受けて止める）
-    term.attachCustomKeyEventHandler(
-      (e) => !((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === "KeyJ" && !(e.ctrlKey && MOD === "⌘")) && !(e.ctrlKey && e.code === "Backquote"),
-    );
+    const guard = replayGuard(term);
+    // アプリのキーや、シェルが知らない記号になるキーを、文字として渡さない（term-keys.ts）
+    term.attachCustomKeyEventHandler((e) => {
+      const k = termKey(e, { mac: MOD === "⌘", full: term.buffer.active.type === "alternate" });
+      if (k === null) return true;
+      e.preventDefault();
+      if (k) term.input(k);
+      return false;
+    });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(box.current!);
@@ -255,14 +261,15 @@ function TermView({ t, shown, at, focused, split, after, place, subscribe, onFoc
       sending = false;
     };
     const onData = term.onData((d) => {
+      if (guard.active) return;
       pending += d;
       if (!sending) flush();
     });
 
     // 出力: 1 本の SSE から、このターミナルの分を受ける。つなぎ直すと全部送り直してくる（reset）ので、先に画面を消す
     const unsub = subscribe(t.id, (m) => {
-      if (m.reset) term.reset();
-      if (m.d) term.write(m.d);
+      if (m.reset) guard.replay(m.d ?? "");
+      else if (m.d) term.write(m.d);
       if (m.exit !== undefined) setEnded(m.exit);
     });
 
