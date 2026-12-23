@@ -278,7 +278,7 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 .term-tab { display: flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: 4px; color: var(--sub); cursor: pointer; white-space: nowrap; font-size: 12px; }
 .term-tab[aria-selected="true"] { background: var(--bg); color: var(--ink); }
 /* 低い欄へ移すと、xterm の見えない入力欄が前の位置（下）に残り、画面全体にスクロールバーが出るので、はみ出しを切る */
-.term-body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.term-body { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #282a36; }
 /* 1 つのターミナル。分けたときは、左端と幅（style）で横に並べる */
 .term-view { position: absolute; top: 0; bottom: 0; min-width: 0; display: flex; flex-direction: column; padding: 4px 0 0 8px; box-sizing: border-box; border-top: 2px solid transparent; }
 .term-view[hidden] { display: none; }

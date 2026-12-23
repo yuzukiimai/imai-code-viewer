@@ -26,6 +26,31 @@ const H_MIN = 100;
 /** ターミナルの字。Nerd Font の記号も 1 文字分の幅に収まる Mono を先に */
 const TERM_FONT = '"Hack Nerd Font Mono", "Hack Nerd Font", ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 
+/** 色は Dracula の決まった 16 色（https://draculatheme.com/spec）。背景は layout.css の .term-body とそろえる */
+const DRACULA = {
+  background: "#282a36",
+  foreground: "#f8f8f2",
+  cursor: "#f8f8f2",
+  cursorAccent: "#282a36",
+  selectionBackground: "#44475a",
+  black: "#21222c",
+  red: "#ff5555",
+  green: "#50fa7b",
+  yellow: "#f1fa8c",
+  blue: "#bd93f9",
+  magenta: "#ff79c6",
+  cyan: "#8be9fd",
+  white: "#f8f8f2",
+  brightBlack: "#6272a4",
+  brightRed: "#ff6e6e",
+  brightGreen: "#69ff94",
+  brightYellow: "#ffffa5",
+  brightBlue: "#d6acff",
+  brightMagenta: "#ff92df",
+  brightCyan: "#a4ffff",
+  brightWhite: "#ffffff",
+};
+
 /** 出力の知らせ（サーバーの terminal-service.ts の OutMsg） */
 type OutMsg = { id: string; d?: string; exit?: number; reset?: boolean; closed?: boolean };
 type Sink = (m: OutMsg) => void;
@@ -211,28 +236,12 @@ function TermView({ t, shown, at, focused, split, after, place, subscribe, onFoc
   const [ended, setEnded] = useState<number | undefined>(t.exited);
 
   useEffect(() => {
-    const css = getComputedStyle(document.documentElement);
-    const v = (n: string, d: string) => css.getPropertyValue(n).trim() || d;
     const term = new Terminal({
       fontFamily: TERM_FONT,
       fontSize: 13,
       cursorBlink: true,
       scrollback: 5000,
-      theme: {
-        background: v("--bar", "#191a21"),
-        foreground: v("--ink", "#f8f8f2"),
-        cursor: v("--ink", "#f8f8f2"),
-        selectionBackground: "#44475a",
-        black: "#21222c",
-        red: v("--red", "#ff5555"),
-        green: v("--green", "#50fa7b"),
-        yellow: v("--yellow", "#f1fa8c"),
-        blue: v("--purple", "#bd93f9"),
-        magenta: v("--pink", "#ff79c6"),
-        cyan: v("--cyan", "#8be9fd"),
-        white: v("--ink", "#f8f8f2"),
-        brightBlack: v("--sub", "#6272a4"),
-      },
+      theme: DRACULA,
     });
     const guard = replayGuard(term);
     // アプリのキーや、シェルが知らない記号になるキーを、文字として渡さない（term-keys.ts）
