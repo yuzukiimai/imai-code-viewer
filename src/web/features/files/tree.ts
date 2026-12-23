@@ -13,17 +13,20 @@ export function buildTree(paths: string[], order?: string[]): TreeNode[] {
     }
   });
   const rankOf = (n: TreeNode) => rank.get(n.path) ?? Number.MAX_SAFE_INTEGER;
+  // フォルダは覚えておいて引く（1 つのフォルダにファイルが多くても遅くならないように）
+  const dirs = new Map<string, TreeNode>();
   const root: TreeNode = { name: "", path: "", children: [] };
-  for (const p of paths) {
+  for (const p of new Set(paths)) {
     const parts = p.split("/");
     let node = root;
     parts.forEach((name, i) => {
       const isFile = i === parts.length - 1;
       const path = parts.slice(0, i + 1).join("/");
-      let child = node.children!.find((c) => c.name === name && !!c.children === !isFile);
+      let child = isFile ? undefined : dirs.get(path);
       if (!child) {
         child = isFile ? { name, path } : { name, path, children: [] };
         node.children!.push(child);
+        if (!isFile) dirs.set(path, child);
       }
       node = child;
     });

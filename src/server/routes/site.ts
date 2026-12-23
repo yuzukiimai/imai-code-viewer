@@ -60,7 +60,10 @@ export function registerSiteRoutes(r: Router, ws: Workspace) {
     let path = params.rest ?? "";
     // フォルダを指したら、その中の index.html
     if (path === "" || path.endsWith("/")) path += "index.html";
-    const at = ws.get(params.id!).files.locate(path);
+    const files = ws.get(params.id!).files;
+    // .gitignore で外したファイルは返さない（HTML の中のスクリプトに、手元だけのファイルを読ませない）
+    if (!files.listed(path)) throw new HttpError(404, "このフォルダのファイルではありません");
+    const at = files.locate(path);
     if ("error" in at) throw new HttpError(at.status, at.error);
     const ext = path.split(".").at(-1)?.toLowerCase() ?? "";
     res.writeHead(200, {

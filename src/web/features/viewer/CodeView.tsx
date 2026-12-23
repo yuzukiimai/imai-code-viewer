@@ -99,7 +99,8 @@ export function CodeView({
   const changed = ws.changedFiles.get(path);
   /** 消したファイル（今のフォルダには無い）。変わる前の中身を、コードの表示だけで見せる */
   const deleted = changed?.status === "deleted" && !ws.fileSet.has(path);
-  const isHtml = /\.html?$/i.test(path);
+  // .gitignore で外した HTML は、プレビューを出さない（サーバーが返さない。server/routes/site.ts）
+  const isHtml = useMemo(() => /\.html?$/i.test(path) && ws.files.includes(path), [path, ws.files]);
   const [htmlPreview, setHtmlPreview] = useHtmlPreview();
   const preview = ((isMd && (forcePreview || (mdPreview && !forceCode))) || (isHtml && htmlPreview)) && !deleted;
   const read = !!ws.reads[path];

@@ -103,6 +103,7 @@ export const api = {
   models: () => request<{ models: ModelOption[] }>("GET", "/api/models").then((r) => r.models),
 
   files: (id: string) => request<{ files: string[] }>("GET", `/api/projects/${q(id)}/files`).then((r) => r.files),
+  ignoredFiles: (id: string) => request<{ files: string[]; capped: boolean }>("GET", `/api/projects/${q(id)}/ignored-files`),
   file: (id: string, path: string) => request<FileText>("GET", `/api/projects/${q(id)}/file?path=${q(path)}`),
   blame: (id: string, path: string, line: number) => request<BlameInfo>("GET", `/api/projects/${q(id)}/blame?path=${q(path)}&line=${line}`),
   rawUrl: (id: string, path: string) => `/api/projects/${q(id)}/raw?path=${q(path)}`,

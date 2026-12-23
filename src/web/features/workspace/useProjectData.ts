@@ -19,8 +19,13 @@ import type {
   Tour,
 } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
+import { useShowIgnored } from "../viewer/preferences.ts";
 import { questionsByReview } from "../changes/review-place.ts";
 import { openWhileVisible } from "../../lib/visible-sse.ts";
+
+/** .gitignore で外したファイル。set は files と同じもの */
+export type Ignored = { files: string[]; set: Set<string>; capped: boolean; busy: boolean; error: string };
+const NO_IGNORED: Ignored = { files: [], set: new Set(), capped: false, busy: false, error: "" };
 
 export type Live = { text: string; activity: string };
 
@@ -161,6 +166,29 @@ export function useProjectData(id: string) {
     return openWhileVisible(api.eventsUrl(id), onEvent, loadAll);
   }, [id, reloadFiles, reloadChanges, reloadReview, reloadThreads, reloadNotes, reloadReads, reloadTours, reloadGlossary, reloadJaPaths]);
 
+  // .gitignore で外したファイル。切り替えがオンのときだけ読む。
+  // dist などの中の変化はサーバーが見張らないので、タブが見えたときにも読み直す
+  const [showIgnored] = useShowIgnored();
+  const [ignored, setIgnored] = useState<Ignored>(NO_IGNORED);
+  const [seen, setSeen] = useState(0);
+  useEffect(() => {
+    const on = () => document.visibilityState === "visible" && setSeen((v) => v + 1);
+    document.addEventListener("visibilitychange", on);
+    return () => document.removeEventListener("visibilitychange", on);
+  }, []);
+  useEffect(() => {
+    if (!showIgnored) return setIgnored(NO_IGNORED);
+    let alive = true;
+    setIgnored((v) => ({ ...v, busy: true }));
+    api
+      .ignoredFiles(id)
+      .then((r) => alive && setIgnored({ ...r, set: new Set(r.files), busy: false, error: "" }))
+      .catch((e) => alive && setIgnored({ ...NO_IGNORED, error: e.message }));
+    return () => {
+      alive = false;
+    };
+  }, [id, showIgnored, filesVersion, seen]);
+
   // 回答が終わった質問の途中経過は捨てる
   useEffect(() => {
     setLive((l) => {
@@ -173,6 +201,7 @@ export function useProjectData(id: string) {
   return {
     project,
     files,
+    ignored,
     threads,
     notes,
     reads,

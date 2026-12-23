@@ -95,7 +95,7 @@ export function createWorkspace(config: Config, registry: Registry) {
     const profileDir = info.parentId ? registry.dataDirOf(info.parentId) : dataDir;
     const profile = () => loadProfile(profileDir);
     const events = createEventHub();
-    const files = createFileSource(info.root, { isGit: info.isGit, maxFileBytes: config.maxFileBytes });
+    const files = createFileSource(info.root, { isGit: info.isGit, maxFileBytes: config.maxFileBytes, dataHome: config.dataHome });
     const changes = createChangeService({ root: info.root, isGit: info.isGit, checkout: info.checkout, baseRef: () => profile().map?.baseRef });
     const threads = createThreadService({
       config,

@@ -195,6 +195,8 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 /* ツリーの検索の結果: 見出し（ファイル・名前）と、↑↓ で選んでいる行 */
 .tree-sec { display: flex; align-items: center; gap: 6px; margin: 8px 10px 2px; color: var(--cyan); font-size: var(--fs-sm); }
 .tree-row.kb { box-shadow: inset 2px 0 var(--accent); background: var(--bg); }
+.tree-row.ignored:not(.current) .name { opacity: .6; }
+.tree-row.ignored .name { font-style: italic; }
 .tree-row .name b { color: var(--accent); }
 .tree-row .badge { margin-left: 2px; }
 

@@ -28,7 +28,9 @@ export type TreeSearch = {
 export function useTreeSearch(query: string): TreeSearch {
   const ws = useWorkspace();
   const q = query.trim();
-  const files = useMemo(() => (q ? fuzzySearch(q, ws.files, FILE_LIMIT) : []), [q, ws.files]);
+  // ツリーに出していれば、外したファイルも探す
+  const all = useMemo(() => (ws.ignored.files.length ? [...ws.files, ...ws.ignored.files] : ws.files), [ws.files, ws.ignored.files]);
+  const files = useMemo(() => (q ? fuzzySearch(q, all, FILE_LIMIT) : []), [q, all]);
   const [res, setRes] = useState<(SymbolResult & { q: string }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

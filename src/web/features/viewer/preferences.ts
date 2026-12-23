@@ -10,6 +10,9 @@ const flag = (key: string, initial: boolean) =>
     (v) => (v ? "1" : "0"),
   );
 
+/** ツリーに、.gitignore で外したファイルも出すか（はじめは出さない） */
+export const useShowIgnored = () => flag("icv.treeIgnored", false);
+
 /** .md をプレビューで出すか（はじめはプレビュー） */
 export const useMdPreview = () => flag("icv.mdPreview", true);
 

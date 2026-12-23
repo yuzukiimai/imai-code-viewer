@@ -143,8 +143,9 @@ function LazyTerminalDock(props: DockProps) {
 export function Workspace({ route }: { route: ProjectRoute }) {
   const data = useProjectData(route.id);
   const [tab, setTab] = useState<Tab>("files");
-  const fileSet = useMemo(() => new Set(data.files), [data.files]);
-  const dirSet = useMemo(() => new Set(data.files.flatMap((f) => f.split("/").slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join("/")))), [data.files]);
+  // 開けるファイル。外したファイルは、ツリーに出しているときだけ入る
+  const fileSet = useMemo(() => new Set([...data.files, ...data.ignored.files]), [data.files, data.ignored.files]);
+  const dirSet = useMemo(() => new Set([...fileSet].flatMap((f) => f.split("/").slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join("/")))), [fileSet]);
   const changedFiles = useMemo(() => new Map((data.changes?.files ?? []).map((f) => [f.path, f])), [data.changes]);
   // タブの題: 取り出したものなら「#12 題」・ブランチ名、そうでなければフォルダの名前
   const co = data.project?.checkout;
