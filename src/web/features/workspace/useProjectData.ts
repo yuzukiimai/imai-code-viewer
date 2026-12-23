@@ -61,6 +61,8 @@ export function useProjectData(id: string) {
   const [error, setError] = useState("");
   /** ファイルが変わるたびに増やす。開いているファイルの読み直しに使う */
   const [filesVersion, setFilesVersion] = useState(0);
+  /** 最後に変わったファイル。null は、どれか分からない */
+  const [lastChanged, setLastChanged] = useState<{ paths: string[] | null }>({ paths: [] });
   /** まとめて日本語化の様子が変わるたびに増える（JaBatchSection が読み直す） */
   const [jaBatchVersion, setJaBatchVersion] = useState(0);
   /** 地図の説明の直し（反映・直し案）が変わるたびに増える（設計のページが読み直す） */
@@ -158,6 +160,7 @@ export function useProjectData(id: string) {
         reloadGit();
         reloadChanges();
       } else if (e.type === "files-changed") {
+        setLastChanged({ paths: e.paths ?? null });
         reloadFiles();
         reloadChanges();
         reloadGit();
@@ -224,6 +227,7 @@ export function useProjectData(id: string) {
     models,
     error,
     filesVersion,
+    lastChanged,
     jaBatchVersion,
     mapFixVersion,
     profileDraftVersion,

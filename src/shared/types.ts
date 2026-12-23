@@ -457,7 +457,8 @@ export type ServerEvent =
   | { type: "summary-changed" }
   | { type: "ja-batch-changed" }
   | { type: "live"; id: string; text: string; activity: string }
-  | { type: "files-changed" }
+  /** paths: 変わったファイル。多すぎるときは無い（どれが変わったか分からない） */
+  | { type: "files-changed"; paths?: string[] }
   /** ステージ・コミット・ブランチが変わった */
   | { type: "git-changed" };
 

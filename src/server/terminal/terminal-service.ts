@@ -3,8 +3,7 @@
 // - 画面への出力は SSE、キーの入力・大きさの変更は POST で受ける（WebSocket の部品を足さないため）。
 //   SSE はプロジェクトごとに 1 本で、全部のターミナルの出力を id 付きで流す（ターミナルごとに 1 本だと、
 //   ブラウザの「同じ相手へのつなぎは 6 本まで」を使い切り、閉じるなどの呼び出しが待たされたままになる）
-// - 出力は最後の BUF_MAX 字を覚えておき、つなぎ直したとき（再読み込み・起動し直した画面）に、まとめて送り直す
-//   出力は、そのときの大きさと組で覚える（zsh は幅いっぱいの空白で「%」を消すので、違う幅で描き直すと「%」が残る）
+// - 今の画面（さかのぼれる行も）をサーバーでも持ち（screen.ts）、つなぎ直したとき（再読み込み・出し直し）に、それを送る
 // - 端末はサーバーが止まるまで残る（画面を閉じても消えない）。「×」か exit で閉じる
 // - ほかのサイトからは使えない: 呼び出しの守り（http/security.ts の Host・Origin・JSON の確かめ）と、推測できない端末の id
 import { randomUUID } from "node:crypto";
@@ -15,17 +14,14 @@ import type { ServerResponse } from "node:http";
 import type { IPty } from "node-pty";
 import type { TerminalInfo } from "../../shared/types.ts";
 import { createReplyFilter } from "./replies.ts";
+import { createScreen, type Snapshot } from "./screen.ts";
 
 const require = createRequire(import.meta.url);
-/** 覚えておく出力の長さ（字） */
-const BUF_MAX = 200_000;
 const PING_MS = 25_000;
 
-/** ある大きさのときに出た出力 */
-type Part = { cols: number; rows: number; d: string };
-type Session = TerminalInfo & { pty: IPty; parts: Part[]; replies: ReturnType<typeof createReplyFilter> };
-/** 出力の知らせ。reset: ここまでの出力（parts）を全部送り直すので、先に画面を消す。size: 大きさが変わった（この後の出力は、この大きさのもの）。closed: 閉じた */
-type OutMsg = { id: string; d?: string; size?: { cols: number; rows: number }; exit?: number; reset?: boolean; parts?: Part[]; closed?: boolean };
+type Session = TerminalInfo & { pty: IPty; cols: number; rows: number; screen: ReturnType<typeof createScreen>; replies: ReturnType<typeof createReplyFilter> };
+/** 出力の知らせ。reset: 今の画面（parts。1 つだけ）を送り直すので、先に画面を消す。size: 大きさが変わった（この後の出力は、この大きさのもの）。closed: 閉じた */
+type OutMsg = { id: string; d?: string; size?: { cols: number; rows: number }; exit?: number; reset?: boolean; parts?: Snapshot[]; closed?: boolean };
 
 /**
  * pnpm で入れると、node-pty の作り置き（macOS）の spawn-helper に実行の許可が付かず、
@@ -45,19 +41,8 @@ function fixSpawnHelper() {
   }
 }
 
-/** 覚えた出力を BUF_MAX までに縮める。古いほうから、記号の途中で切れないよう行の切れ目で捨てる */
-function trim(parts: Part[]) {
-  let over = parts.reduce((a, p) => a + p.d.length, 0) - BUF_MAX;
-  while (over > 0 && parts.length) {
-    const p = parts[0]!;
-    const nl = p.d.indexOf("\n", over);
-    const cut = over >= p.d.length || nl < 0 ? p.d.length : nl + 1;
-    over -= cut;
-    if (cut >= p.d.length && parts.length > 1) parts.shift();
-    else if (cut >= p.d.length) return void (p.d = p.d.slice(-BUF_MAX));
-    else p.d = p.d.slice(cut);
-  }
-}
+/** つないでいる画面。waiting: 今の画面をまだ送っていないターミナルと、その間に来た知らせ（後から順に送る） */
+type Client = { res: ServerResponse; waiting: Map<string, OutMsg[]> };
 
 /** shell・args: 動かすシェル（テストで差し替える）。無ければ $SHELL のログインシェル */
 export function createTerminalService(opts: { shell?: string; args?: string[] } = {}) {
@@ -70,10 +55,14 @@ export function createTerminalService(opts: { shell?: string; args?: string[] } 
     return pty;
   };
   /** プロジェクトごとの、つないでいる画面 */
-  const hubs = new Map<string, Set<ServerResponse>>();
+  const hubs = new Map<string, Set<Client>>();
   const send = (res: ServerResponse, msg: OutMsg) => res.write(`data: ${JSON.stringify(msg)}\n\n`);
   const broadcast = (project: string, msg: OutMsg) => {
-    for (const c of hubs.get(project) ?? []) send(c, msg);
+    for (const c of hubs.get(project) ?? []) {
+      const q = c.waiting.get(msg.id);
+      if (q) q.push(msg);
+      else send(c.res, msg);
+    }
   };
   const info = (s: Session): TerminalInfo => ({ id: s.id, project: s.project, cwd: s.cwd, title: s.title, exited: s.exited });
 
@@ -93,13 +82,13 @@ export function createTerminalService(opts: { shell?: string; args?: string[] } 
       });
       // 名前はシェルの名前（zsh など。番号は付けない）
       const name = shell.split(/[\\/]/).at(-1)!.replace(/\.exe$/i, "");
-      const s: Session = { id: randomUUID(), project, cwd, title: name, pty: p, parts: [{ cols, rows, d: "" }], replies: createReplyFilter() };
+      const s: Session = { id: randomUUID(), project, cwd, title: name, pty: p, cols, rows, screen: createScreen(cols, rows), replies: createReplyFilter() };
       p.onData((d) => {
         s.replies.output(d);
-        s.parts.at(-1)!.d += d;
-        trim(s.parts);
         // 閉じた後に届いた出力は流さない
-        if (sessions.has(s.id)) broadcast(project, { id: s.id, d });
+        if (!sessions.has(s.id)) return;
+        s.screen.write(d);
+        broadcast(project, { id: s.id, d });
       });
       p.onExit(({ exitCode }) => {
         s.exited = exitCode;
@@ -108,21 +97,28 @@ export function createTerminalService(opts: { shell?: string; args?: string[] } 
       sessions.set(s.id, s);
       return info(s);
     },
-    /** そのプロジェクトの全部のターミナルの出力をつなぐ（SSE。1 本）。覚えている出力を先に送る */
+    /** そのプロジェクトの全部のターミナルの出力をつなぐ（SSE。1 本）。今の画面を先に送る */
     attach(project: string, res: ServerResponse) {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
       res.write("retry: 1000\n\n");
+      const client: Client = { res, waiting: new Map() };
+      const set = hubs.get(project) ?? hubs.set(project, new Set()).get(project)!;
+      set.add(client);
       for (const s of sessions.values()) {
         if (s.project !== project) continue;
-        send(res, { id: s.id, reset: true, parts: s.parts });
-        if (s.exited !== undefined) send(res, { id: s.id, exit: s.exited });
+        client.waiting.set(s.id, s.exited === undefined ? [] : [{ id: s.id, exit: s.exited }]);
+        s.screen.snapshot((p) => {
+          const rest = client.waiting.get(s.id) ?? [];
+          client.waiting.delete(s.id);
+          if (!set.has(client) || !sessions.has(s.id)) return;
+          send(res, { id: s.id, reset: true, parts: [p] });
+          for (const m of rest) send(res, m);
+        });
       }
-      const set = hubs.get(project) ?? hubs.set(project, new Set()).get(project)!;
-      set.add(res);
       const ping = setInterval(() => res.write(": ping\n\n"), PING_MS);
       res.on("close", () => {
         clearInterval(ping);
-        set.delete(res);
+        set.delete(client);
       });
     },
     input(id: string, data: string) {
@@ -141,12 +137,12 @@ export function createTerminalService(opts: { shell?: string; args?: string[] } 
       if (!s || s.exited !== undefined) return false;
       const c = clamp(cols, 20, 500, 80);
       const r = clamp(rows, 5, 200, 24);
-      const last = s.parts.at(-1)!;
       // 同じ大きさなら伝えない（シェルが入力の行を描き直してしまうため）
-      if (last.cols === c && last.rows === r) return true;
+      if (s.cols === c && s.rows === r) return true;
       s.pty.resize(c, r);
-      if (last.d) s.parts.push({ cols: c, rows: r, d: "" });
-      else (last.cols = c), (last.rows = r);
+      s.screen.resize(c, r);
+      s.cols = c;
+      s.rows = r;
       // 同じターミナルを出している、ほかの画面もこの大きさで描く（違う幅で描くと崩れる）
       broadcast(s.project, { id, size: { cols: c, rows: r } });
       return true;
@@ -156,12 +152,15 @@ export function createTerminalService(opts: { shell?: string; args?: string[] } 
       if (!s) return false;
       if (s.exited === undefined) s.pty.kill();
       sessions.delete(id);
+      s.screen.dispose();
+      // 今の画面を待っている間に閉じたら、待たずに知らせる
+      for (const c of hubs.get(s.project) ?? []) c.waiting.delete(id);
       broadcast(s.project, { id, closed: true });
       return true;
     },
     closeAll() {
       for (const id of [...sessions.keys()]) this.close(id);
-      for (const set of hubs.values()) for (const c of set) c.end();
+      for (const set of hubs.values()) for (const c of set) c.res.end();
     },
   };
 }

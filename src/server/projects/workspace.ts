@@ -172,7 +172,7 @@ export function createWorkspace(config: Config, registry: Registry) {
       flow.invalidate();
       usage.invalidate();
       changes.invalidate();
-      events.emit({ type: "files-changed" });
+      events.emit({ type: "files-changed", ...(names.length <= 500 ? { paths: names } : {}) });
     }, () => {
       changes.invalidate();
       events.emit({ type: "git-changed" });

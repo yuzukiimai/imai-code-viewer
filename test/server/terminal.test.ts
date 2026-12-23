@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import type { ServerResponse } from "node:http";
 import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
 import { test } from "node:test";
+import { createScreen } from "../../src/server/terminal/screen.ts";
 import { createTerminalService } from "../../src/server/terminal/terminal-service.ts";
 
 /** SSE の書き込みを集める、にせの応答 */
@@ -62,7 +64,8 @@ test("ターミナル: 開いて、入力を渡し、出力を受け、終わり
   // あとからつないでも、覚えた出力と終わりが届く
   const b = fakeRes();
   terms.attach("p1", b.res);
-  assert.match(b.text(), /^<80>ready[^<]*<100>[^<]*got-hello[\s\S]*\[exit 0\]/);
+  await waitFor(() => b.text().includes("[exit 0]"));
+  assert.match(b.text(), /^<100>ready[^<]*got-hello[\s\S]*\[exit 0\]$/);
   // 2 つ目も同じ 1 本に流れる。閉じると知らせる
   const t2 = terms.open("p1", process.cwd(), { cols: 80, rows: 24 });
   terms.input(t2.id, "two\r");
@@ -104,4 +107,26 @@ test("Shift+Enter（ESC と Enter）は、zsh のキー設定が emacs 風でも
   } finally {
     terms.closeAll();
   }
+});
+
+test("今の画面を送り直す: 長い出力のあとも、初めに一度だけ描いたもの・全画面・カーソル・マウスの設定が残る", async () => {
+  const { Terminal } = createRequire(import.meta.url)("@xterm/xterm") as typeof import("@xterm/xterm");
+  const src = createScreen(40, 10);
+  src.write("before\r\n\x1b[?1049h\x1b[?25l\x1b[?1003;1006h\x1b[?2004h\x1b[2J\x1b[8;1H\x1b[31m╭─日本語─╮\x1b[0m");
+  for (let i = 0; i < 30_000; i++) src.write(`\x1b[1;1H* working ${i}\x1b[K`);
+  src.resize(50, 12);
+  const s = await new Promise<{ cols: number; rows: number; d: string }>((r) => src.snapshot(r));
+  assert.deepEqual([s.cols, s.rows], [50, 12]);
+  assert.ok(s.d.endsWith("\x1b[?25l\x1b[?1006h"));
+  const term = new Terminal({ cols: s.cols, rows: s.rows, allowProposedApi: true });
+  await new Promise<void>((r) => term.write(s.d, r));
+  const line = (i: number) => term.buffer.active.getLine(i)?.translateToString(true);
+  assert.equal(term.buffer.active.type, "alternate");
+  assert.equal(line(0), "* working 29999");
+  assert.equal(line(7), "╭─日本語─╮");
+  assert.equal(term.modes.bracketedPasteMode, true);
+  assert.equal(term.modes.mouseTrackingMode, "any");
+  assert.equal(term.buffer.normal.getLine(0)?.translateToString(true), "before");
+  term.dispose();
+  src.dispose();
 });
