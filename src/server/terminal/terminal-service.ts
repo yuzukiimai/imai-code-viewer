@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import type { ServerResponse } from "node:http";
 import type { IPty } from "node-pty";
 import type { TerminalInfo } from "../../shared/types.ts";
+import { createReplyFilter } from "./replies.ts";
 
 const require = createRequire(import.meta.url);
 /** 覚えておく出力の長さ（字） */
@@ -22,7 +23,7 @@ const PING_MS = 25_000;
 
 /** ある大きさのときに出た出力 */
 type Part = { cols: number; rows: number; d: string };
-type Session = TerminalInfo & { pty: IPty; parts: Part[] };
+type Session = TerminalInfo & { pty: IPty; parts: Part[]; replies: ReturnType<typeof createReplyFilter> };
 /** 出力の知らせ。reset: ここまでの出力（parts）を全部送り直すので、先に画面を消す。closed: 閉じた */
 type OutMsg = { id: string; d?: string; exit?: number; reset?: boolean; parts?: Part[]; closed?: boolean };
 
@@ -92,8 +93,9 @@ export function createTerminalService(opts: { shell?: string; args?: string[] } 
       });
       // 名前はシェルの名前（zsh など。番号は付けない）
       const name = shell.split(/[\\/]/).at(-1)!.replace(/\.exe$/i, "");
-      const s: Session = { id: randomUUID(), project, cwd, title: name, pty: p, parts: [{ cols, rows, d: "" }] };
+      const s: Session = { id: randomUUID(), project, cwd, title: name, pty: p, parts: [{ cols, rows, d: "" }], replies: createReplyFilter() };
       p.onData((d) => {
+        s.replies.output(d);
         s.parts.at(-1)!.d += d;
         trim(s.parts);
         // 閉じた後に届いた出力は流さない
@@ -126,7 +128,9 @@ export function createTerminalService(opts: { shell?: string; args?: string[] } 
     input(id: string, data: string) {
       const s = sessions.get(id);
       if (!s || s.exited !== undefined) return false;
-      s.pty.write(data);
+      // 余分な「端末の返事」は、シェルに文字として入るので捨てる（replies.ts）
+      const d = s.replies.input(data);
+      if (d) s.pty.write(d);
       return true;
     },
     resize(id: string, cols: number, rows: number) {
