@@ -519,7 +519,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
               />
             </div>
           </div>
-          <div class="side-resize" onPointerDown={startResize} onDblClick={() => setSideWidth(SIDE_DEFAULT)} title="ドラッグで幅を変える（ダブルクリックで元の幅）" />
+          <div class="side-resize" onMouseDown={(e) => e.preventDefault()} onPointerDown={startResize} onDblClick={() => setSideWidth(SIDE_DEFAULT)} title="ドラッグで幅を変える（ダブルクリックで元の幅）" />
         </aside>
         <div class="main-col">
         <Panes

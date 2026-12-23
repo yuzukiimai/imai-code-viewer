@@ -15,6 +15,8 @@ export const MDPREV = "mdprev";
 export const TERM = "term";
 /** ターミナルのタブを出す・しまう（detail は "show"・"beside"（必ず横に）・"hide"） */
 export const TERM_EVENT = "icv-term";
+/** ターミナルに入力できるようにする（タブをドラッグで移したあと） */
+export const TERM_FOCUS_EVENT = "icv-term-focus";
 /** このファイルのタブを残す（detail はパス）。ツリーで同じファイルをもう一度押したとき */
 export const PIN_EVENT = "icv-pin";
 

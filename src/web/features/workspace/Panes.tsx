@@ -50,6 +50,7 @@ import {
   split,
   TERM,
   TERM_EVENT,
+  TERM_FOCUS_EVENT,
   unsplit,
   type Layout,
   type Pane,
@@ -252,6 +253,9 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     return conv ? `${conv.path} を${CONVERT_LABEL[conv.kind]}にしたもの` : label(k);
   };
 
+  /** ターミナルのタブを移したら、続けて打てるようにする（つかんだときに、入力の行き先が外れるため） */
+  const moved = (key: string) => key === TERM && window.dispatchEvent(new Event(TERM_FOCUS_EVENT));
+
   /** タブに落としたとき（その前に入れる）・タブの帯に落としたとき（最後に入れる） */
   const dropOn = (pane: string, index?: number) => (e: DragEvent) => {
     if (!dragging) return;
@@ -261,6 +265,7 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     dragging = null;
     setDrag(false);
     update((x) => (paneOf(x, d.pane)?.tabs.includes(d.key) ? moveTab(x, d.pane, d.key, pane, index) : x), true);
+    moved(d.key);
   };
   /** ペインの右端・下端に落としたら、分けて開く */
   const dropSplit = (pane: string, dir: "left" | "right" | "up" | "down") => (e: DragEvent) => {
@@ -276,9 +281,10 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
       const y = split(x, pane, dir, d.key);
       return y === x ? x : { ...closeTabs(y, d.pane, [d.key]), focus: y.focus };
     }, true);
+    moved(d.key);
   };
 
-  /** 境目のドラッグ */
+  /** 境目のドラッグ。mousedown も止め、入力中の欄（ターミナルなど）から入力の行き先を外さない */
   const startResize = (e: PointerEvent, apply: (frac: number) => (l: Layout) => Layout, axis: "x" | "y") => {
     e.preventDefault();
     const bar = e.currentTarget as HTMLElement;
@@ -384,10 +390,10 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
   return (
     <div class="panes">
       {l.cols.map((c, ci) => [
-        ci > 0 && <div key={`cr${ci}`} class="pane-resize-x" title="ドラッグで幅を変える（ダブルクリックで半分ずつ）" onPointerDown={(e) => startResize(e, (f) => (x) => resizeCols(x, ci, f), "x")} onDblClick={() => update((x) => resizeCols(x, ci, 0.5))} />,
+        ci > 0 && <div key={`cr${ci}`} class="pane-resize-x" title="ドラッグで幅を変える（ダブルクリックで半分ずつ）" onMouseDown={(e) => e.preventDefault()} onPointerDown={(e) => startResize(e, (f) => (x) => resizeCols(x, ci, f), "x")} onDblClick={() => update((x) => resizeCols(x, ci, 0.5))} />,
         <div key={`c${ci}`} class="pane-col" style={{ flex: `${c.w} 1 0` }}>
           {c.panes.map((p, pi) => [
-            pi > 0 && <div key={`rr${p.id}`} class="pane-resize-y" title="ドラッグで高さを変える（ダブルクリックで半分ずつ）" onPointerDown={(e) => startResize(e, (f) => (x) => resizeRows(x, ci, pi, f), "y")} onDblClick={() => update((x) => resizeRows(x, ci, pi, 0.5))} />,
+            pi > 0 && <div key={`rr${p.id}`} class="pane-resize-y" title="ドラッグで高さを変える（ダブルクリックで半分ずつ）" onMouseDown={(e) => e.preventDefault()} onPointerDown={(e) => startResize(e, (f) => (x) => resizeRows(x, ci, pi, f), "y")} onDblClick={() => update((x) => resizeRows(x, ci, pi, 0.5))} />,
             paneView(p),
           ])}
         </div>,

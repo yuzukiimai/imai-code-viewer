@@ -19,6 +19,7 @@ import { MOD } from "../../lib/platform.ts";
 import { useStored } from "../../lib/stored.ts";
 import { outputPlayer, type Part, termKey } from "./term-keys.ts";
 import { useWorkspace } from "../workspace/context.ts";
+import { TERM_FOCUS_EVENT } from "../workspace/panes.ts";
 import type { TermPlace } from "../workspace/Workspace.tsx";
 
 const H_DEFAULT = 260;
@@ -178,7 +179,7 @@ export function TerminalDock({ place, onHide, onMove }: { place: TermPlace | nul
 
   return (
     <section class={`term-dock ${inPane ? "in-pane" : ""}`} style={{ height: inPane ? "100%" : `${height}px` }}>
-      {!inPane && <div class="term-resize" onPointerDown={startResize} onDblClick={() => setHeight(H_DEFAULT)} title="ドラッグで高さを変える（ダブルクリックで元の高さ）" />}
+      {!inPane && <div class="term-resize" onMouseDown={(e) => e.preventDefault()} onPointerDown={startResize} onDblClick={() => setHeight(H_DEFAULT)} title="ドラッグで高さを変える（ダブルクリックで元の高さ）" />}
       <div class="term-bar">
         <div class="term-tabs" role="tablist">
           {groups.map((g, i) => (
@@ -344,6 +345,13 @@ function TermView({ t, shown, at, focused, split, after, place, subscribe, onFoc
       if (focused) r.term.focus();
     });
   }, [shown, focused, at]);
+  // タブのドラッグで移したあと（置き直してドラッグが終わるのを待ってから）
+  useEffect(() => {
+    if (!shown || !focused) return;
+    const on = () => setTimeout(() => termRef.current?.term.focus(), 50);
+    addEventListener(TERM_FOCUS_EVENT, on);
+    return () => removeEventListener(TERM_FOCUS_EVENT, on);
+  }, [shown, focused]);
 
   return (
     <div class={`term-view ${split && focused ? "focused" : ""} ${after ? "after" : ""}`} hidden={!shown} style={place} onPointerDown={onFocus}>
