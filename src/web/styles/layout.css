@@ -264,11 +264,9 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 .walk-side { display: inline-flex; gap: 2px; }
 
 /* ターミナル（下の欄か、ペインのタブ） */
-.term-slot { flex: none; min-width: 0; }
-.term-slot.in-pane { position: absolute; inset: 0; }
-.term-slot.in-pane > .term-host { height: 100%; }
+.term-slot { position: absolute; inset: 0; }
+.term-host { height: 100%; }
 .main.has-term { overflow: hidden; scrollbar-gutter: auto; }
-.term-dock.in-pane { border-top: 0; }
 .term-move { padding: 1px 8px; font-size: 12px; white-space: nowrap; }
 .term-dock { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); background: var(--bg); }
 .term-resize { position: absolute; top: -3px; left: 0; right: 0; height: 6px; cursor: row-resize; z-index: 5; }
@@ -280,12 +278,13 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 /* 低い欄へ移すと、xterm の見えない入力欄が前の位置（下）に残り、画面全体にスクロールバーが出るので、はみ出しを切る */
 .term-body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 /* 1 つのターミナル。分けたときは、場所と大きさ（style）で横か下に並べる */
-.term-view { position: absolute; min-width: 0; display: flex; flex-direction: column; padding: 4px 0 0 8px; box-sizing: border-box; border-top: 2px solid transparent; }
-.term-view[hidden] { display: none; }
-.term-view.after { border-left: 1px solid var(--line); }
-.term-view.after-y { box-shadow: 0 -1px 0 var(--line); }
+.term-cell { position: absolute; box-sizing: border-box; border-top: 2px solid transparent; }
+.term-cell[hidden] { display: none; }
+.term-view { position: relative; height: 100%; min-width: 0; display: flex; flex-direction: column; padding: 4px 0 0 8px; box-sizing: border-box; overflow: hidden; background: var(--bg); }
+.term-cell.after { border-left: 1px solid var(--line); }
+.term-cell.after-y { box-shadow: 0 -1px 0 var(--line); }
 /* 分けているとき、選んでいる欄の上に細い線 */
-.term-view.focused { border-top-color: var(--accent); }
+.term-cell.focused { border-top-color: var(--accent); }
 /* 欄（ペイン）を閉じる ×。右上に重ね、ふだんは薄く */
 .term-close { position: absolute; top: 2px; right: 14px; z-index: 3; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: var(--bg2); color: var(--sub); font-size: 15px; line-height: 1; opacity: .45; }
 .term-view:hover .term-close, .term-close:focus-visible { opacity: 1; }
