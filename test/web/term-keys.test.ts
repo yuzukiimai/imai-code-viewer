@@ -26,6 +26,15 @@ test("⌥ と英字は、˙ などの字にしない。⌥H・⌥L はアプリ�
   assert.equal(termKey(key("\\", "a", "IntlYen"), shell), null);
 });
 
+test("Shift+Enter は改行。vim の中や変換中は任せる", () => {
+  assert.equal(termKey(key("Enter", "s"), shell), "\x1b\r");
+  assert.equal(termKey(key("Enter", "s"), { mac: true, full: true }), null);
+  assert.equal(termKey({ ...key("Enter", "s"), keyCode: 229 }, shell), null);
+  assert.equal(termKey(key("Home", "s"), shell), "\x1b[H");
+  assert.equal(termKey(key("Tab", "s"), shell), null);
+  assert.equal(termKey(key("A", "s", "KeyA"), shell), null);
+});
+
 test("ふつうのキー・vim の中・日本語の変換中は、xterm に任せる", () => {
   for (const k of [key("a"), key("ArrowLeft"), key("j", "c", "KeyJ"), key("c", "m", "KeyC"), key("Enter")]) assert.equal(termKey(k, shell), null);
   assert.equal(termKey(key("ArrowLeft", "s"), { mac: true, full: true }), null);

@@ -31,6 +31,14 @@ export function termKey(e: Key, o: { mac: boolean; full: boolean }): string | fa
     // F1・Home・Delete など、名前のあるキーは記号になるので送らない（⌘C・⌘V などの文字のキーと、Enter は任せる）
     return e.key.length > 1 && e.key !== "Enter" && e.key !== "Meta" ? false : null;
   }
+  if (e.shiftKey && !e.altKey && !e.ctrlKey && !o.full) {
+    // Shift+Enter は改行（ESC と Enter を送る。claude でも zsh でも、送らずに行を足す）。xterm のままだと、ただの Enter になる
+    if (e.key === "Enter") return "\x1b\r";
+    // Shift の無いときと同じにする（付けたまま送ると「;2H」などの文字が入る）
+    if (e.key === "Home") return "\x1b[H";
+    if (e.key === "End") return "\x1b[F";
+    if (e.key === "Delete") return "\x1b[3~";
+  }
   const arrow = ARROWS[e.key];
   if (!arrow || o.full || !(e.shiftKey || e.altKey || e.ctrlKey)) return null;
   // ⌥←・⌥→（⌃ でも）は単語ごとに動く。ほかは、ただの矢印にする
