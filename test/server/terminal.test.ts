@@ -1,6 +1,7 @@
 // ターミナル: 開く・出力をつなぐ・入力・閉じる。本物のログインシェルではなく、決まった動きの sh で確かめる
 import assert from "node:assert/strict";
 import type { ServerResponse } from "node:http";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { createTerminalService } from "../../src/server/terminal/terminal-service.ts";
 
@@ -72,4 +73,35 @@ test("ターミナル: 開いて、入力を渡し、出力を受け、終わり
   assert.deepEqual(terms.list("p1"), []);
   assert.equal(other.text(), "");
   terms.closeAll();
+});
+
+test("Shift+Enter（ESC と Enter）は、zsh のキー設定が emacs 風でも vi 風でも、実行せずに改行する。ほかのプログラムにはそのまま渡す", { skip: !existsSync("/bin/zsh") }, async () => {
+  // -f: 利用者の設定を読まない
+  const terms = createTerminalService({ shell: "/bin/zsh", args: ["-f"] });
+  try {
+    const t = terms.open("p1", process.cwd(), { cols: 80, rows: 24 });
+    const a = fakeRes();
+    terms.attach("p1", a.res);
+    await waitFor(() => a.text().includes("% "));
+    for (const mode of ["-e", "-v"]) {
+      terms.input(t.id, `bindkey ${mode}; echo set$((1+1))${mode}\r`);
+      await waitFor(() => a.text().includes(`set2${mode}`));
+      await new Promise((r) => setTimeout(r, 100));
+      const from = a.text().length;
+      terms.input(t.id, "echo A$((1+1))");
+      terms.input(t.id, "\x1b\r");
+      terms.input(t.id, "echo B$((1+1))");
+      await waitFor(() => a.text().slice(from).includes("B$((1+1))"));
+      assert.ok(!a.text().slice(from).includes("A2"), `${mode}: まだ実行しない`);
+      terms.input(t.id, "\r");
+      await waitFor(() => /A2\s+B2/.test(a.text().slice(from)));
+    }
+    terms.input(t.id, "stty raw -echo; echo go$((1+1)); head -c 2 | od -An -tx1; stty sane\r");
+    await waitFor(() => a.text().includes("go2"));
+    await new Promise((r) => setTimeout(r, 100));
+    terms.input(t.id, "\x1b\r");
+    await waitFor(() => /1b\s+0d/.test(a.text()));
+  } finally {
+    terms.closeAll();
+  }
 });

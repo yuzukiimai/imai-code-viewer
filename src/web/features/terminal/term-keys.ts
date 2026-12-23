@@ -31,9 +31,10 @@ export function termKey(e: Key, o: { mac: boolean; full: boolean }): string | fa
     // F1・Home・Delete など、名前のあるキーは記号になるので送らない（⌘C・⌘V などの文字のキーと、Enter は任せる）
     return e.key.length > 1 && e.key !== "Enter" && e.key !== "Meta" ? false : null;
   }
+  // Shift+Enter は、送らずに改行する。xterm のままだと、ただの Enter になる。ふつうは ESC と Enter（zsh の分は、サーバーが
+  // terminal-service.ts で直す）。画面全体を使う中では、vim で ESC が効いてしまうので、⌃J（claude では改行、vim では Enter とほぼ同じ）
+  if (e.key === "Enter" && e.shiftKey && !e.altKey && !e.ctrlKey) return o.full ? "\n" : "\x1b\r";
   if (e.shiftKey && !e.altKey && !e.ctrlKey && !o.full) {
-    // Shift+Enter は改行（ESC と Enter を送る。claude でも zsh でも、送らずに行を足す）。xterm のままだと、ただの Enter になる
-    if (e.key === "Enter") return "\x1b\r";
     // Shift の無いときと同じにする（付けたまま送ると「;2H」などの文字が入る）
     if (e.key === "Home") return "\x1b[H";
     if (e.key === "End") return "\x1b[F";

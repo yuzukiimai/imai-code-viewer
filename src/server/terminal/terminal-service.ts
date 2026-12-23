@@ -129,7 +129,10 @@ export function createTerminalService(opts: { shell?: string; args?: string[] } 
       const s = sessions.get(id);
       if (!s || s.exited !== undefined) return false;
       // 余分な「端末の返事」は、シェルに文字として入るので捨てる（replies.ts）
-      const d = s.replies.input(data);
+      let d = s.replies.input(data);
+      // Shift+Enter（ESC と Enter）は、zsh が vi 風のキー設定だと改行にならず実行される。zsh が入力を待っているときは、
+      // どの設定でも改行が入るよう、改行の貼り付けとして渡す
+      if (d.includes("\x1b\r") && /(^|[/-])zsh$/.test(s.pty.process)) d = d.replaceAll("\x1b\r", "\x1b[200~\n\x1b[201~");
       if (d) s.pty.write(d);
       return true;
     },

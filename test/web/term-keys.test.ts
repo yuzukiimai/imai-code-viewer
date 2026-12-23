@@ -26,9 +26,9 @@ test("⌥ と英字は、˙ などの字にしない。⌥H・⌥L はアプリ�
   assert.equal(termKey(key("\\", "a", "IntlYen"), shell), null);
 });
 
-test("Shift+Enter は改行。vim の中や変換中は任せる", () => {
+test("Shift+Enter は改行。画面全体を使う中では ⌃J。変換中は任せる", () => {
   assert.equal(termKey(key("Enter", "s"), shell), "\x1b\r");
-  assert.equal(termKey(key("Enter", "s"), { mac: true, full: true }), null);
+  assert.equal(termKey(key("Enter", "s"), { mac: true, full: true }), "\n");
   assert.equal(termKey({ ...key("Enter", "s"), keyCode: 229 }, shell), null);
   assert.equal(termKey(key("Home", "s"), shell), "\x1b[H");
   assert.equal(termKey(key("Tab", "s"), shell), null);
