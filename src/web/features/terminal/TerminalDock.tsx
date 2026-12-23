@@ -323,8 +323,6 @@ function ShellView({ t, shown, at, focused, subscribe, focusers, onFocus, onClos
   const box = useRef<HTMLDivElement>(null);
   const termRef = useRef<{ term: Terminal; fit: () => void } | null>(null);
   const [ended, setEnded] = useState<number | undefined>(t.exited);
-  /** ほかの画面の大きさで描いている */
-  const [other, setOther] = useState(false);
 
   useEffect(() => {
     const term = new Terminal({
@@ -370,13 +368,12 @@ function ShellView({ t, shown, at, focused, subscribe, focusers, onFocus, onClos
     const player = outputPlayer(term, () => {
       // つなぎ直しただけの、触っていない画面では、大きさを取らない
       if (first || document.hasFocus()) claim();
-      else compare();
       first = false;
     });
     // 出力: 1 本の SSE から、このターミナルの分を受ける。つなぎ直すと全部送り直してくる（reset）ので、先に画面を消す
     const unsub = subscribe(t.id, (m) => {
       if (m.reset) player.replay(m.parts ?? [{ cols: term.cols, rows: term.rows, d: m.d ?? "" }]);
-      else if (m.size) player.resize(m.size.cols, m.size.rows, compare);
+      else if (m.size) player.resize(m.size.cols, m.size.rows);
       else if (m.d) player.write(m.d);
       if (m.exit !== undefined) {
         over = true;
@@ -395,10 +392,6 @@ function ShellView({ t, shown, at, focused, subscribe, focusers, onFocus, onClos
       // サーバーの決まり（terminal-service.ts の clamp）と同じ範囲に
       return { cols: Math.min(500, Math.max(20, d.cols)), rows: Math.min(200, Math.max(5, d.rows)) };
     };
-    const compare = () => {
-      const d = want();
-      if (d) setOther(!over && (d.cols !== term.cols || d.rows !== term.rows));
-    };
     /** この画面の大きさにする（触った・出したとき） */
     const claim = () => {
       const d = want();
@@ -406,7 +399,7 @@ function ShellView({ t, shown, at, focused, subscribe, focusers, onFocus, onClos
       asked = `${d.cols}x${d.rows}`;
       // シェルが終わっていれば、サーバーは何もしないので、ここで変える
       if (over) return term.resize(d.cols, d.rows);
-      if (d.cols === term.cols && d.rows === term.rows) return setOther(false);
+      if (d.cols === term.cols && d.rows === term.rows) return;
       localStorage.setItem(SIZE_KEY, asked);
       api.terminalResize(t.id, d.cols, d.rows).catch(() => {});
     };
@@ -470,7 +463,6 @@ function ShellView({ t, shown, at, focused, subscribe, focusers, onFocus, onClos
         </button>
       )}
       <div class="term-xterm" ref={box} />
-      {other && <p class="term-other sub">ほかの画面の大きさで表示中。クリックでこの画面に合わせる</p>}
       {ended !== undefined && <p class="term-ended sub">シェルが終わりました（終了コード {ended}）。× で閉じるか、＋ で新しく開いてください。</p>}
     </div>
   );

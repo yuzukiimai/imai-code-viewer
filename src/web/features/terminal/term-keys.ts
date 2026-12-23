@@ -85,13 +85,11 @@ export function outputPlayer(term: Term, onReplayed: () => void) {
       else term.write(d);
     },
     /** 大きさを変える。前に届いた出力を、前の大きさで描き終えてから */
-    resize(cols: number, rows: number, done?: () => void) {
+    resize(cols: number, rows: number) {
       const f = () => {
         const me = run;
         term.write("", () => {
-          if (me !== run) return;
-          term.resize(cols, rows);
-          done?.();
+          if (me === run) term.resize(cols, rows);
         });
       };
       if (replaying) waiting.push(f);
