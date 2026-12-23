@@ -270,15 +270,15 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 .main.has-term { overflow: hidden; scrollbar-gutter: auto; }
 .term-dock.in-pane { border-top: 0; }
 .term-move { padding: 1px 8px; font-size: 12px; white-space: nowrap; }
-.term-dock { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); background: var(--bar); }
+.term-dock { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); background: var(--bg); }
 .term-resize { position: absolute; top: -3px; left: 0; right: 0; height: 6px; cursor: row-resize; z-index: 5; }
 .term-resize:hover, body.resizing-y .term-resize { background: var(--accent); opacity: .5; }
-.term-bar { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-bottom: 1px solid var(--bg2); }
+.term-bar { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-bottom: 1px solid var(--line); }
 .term-tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; }
 .term-tab { display: flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: 4px; color: var(--sub); cursor: pointer; white-space: nowrap; font-size: 12px; }
-.term-tab[aria-selected="true"] { background: var(--bg); color: var(--ink); }
+.term-tab[aria-selected="true"] { background: var(--line); color: var(--ink); }
 /* 低い欄へ移すと、xterm の見えない入力欄が前の位置（下）に残り、画面全体にスクロールバーが出るので、はみ出しを切る */
-.term-body { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #282a36; }
+.term-body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 /* 1 つのターミナル。分けたときは、左端と幅（style）で横に並べる */
 .term-view { position: absolute; top: 0; bottom: 0; min-width: 0; display: flex; flex-direction: column; padding: 4px 0 0 8px; box-sizing: border-box; border-top: 2px solid transparent; }
 .term-view[hidden] { display: none; }

@@ -17,7 +17,7 @@ import { api } from "../../api/client.ts";
 import { openWhileVisible } from "../../lib/visible-sse.ts";
 import { MOD } from "../../lib/platform.ts";
 import { useStored } from "../../lib/stored.ts";
-import { replayGuard, termKey } from "./term-keys.ts";
+import { outputPlayer, type Part, termKey } from "./term-keys.ts";
 import { useWorkspace } from "../workspace/context.ts";
 import type { TermPlace } from "../workspace/Workspace.tsx";
 
@@ -26,7 +26,7 @@ const H_MIN = 100;
 /** ターミナルの字。Nerd Font の記号も 1 文字分の幅に収まる Mono を先に */
 const TERM_FONT = '"Hack Nerd Font Mono", "Hack Nerd Font", ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 
-/** 色は Dracula の決まった 16 色（https://draculatheme.com/spec）。背景は layout.css の .term-body とそろえる */
+/** 色は Dracula の決まった 16 色（https://draculatheme.com/spec）。背景は、まわり（layout.css の .term-dock の --bg）と同じ */
 const DRACULA = {
   background: "#282a36",
   foreground: "#f8f8f2",
@@ -51,8 +51,15 @@ const DRACULA = {
   brightWhite: "#ffffff",
 };
 
+/** 前の大きさ（桁 x 行）。初めから近い大きさで開く（開いてすぐ大きさが変わると、シェルの初めの表示が乱れる） */
+const SIZE_KEY = "icv.termSize";
+const lastSize = (): [number, number] => {
+  const [c, r] = (localStorage.getItem(SIZE_KEY) ?? "").split("x").map(Number);
+  return c && r ? [c, r] : [80, 24];
+};
+
 /** 出力の知らせ（サーバーの terminal-service.ts の OutMsg） */
-type OutMsg = { id: string; d?: string; exit?: number; reset?: boolean; closed?: boolean };
+type OutMsg = { id: string; d?: string; exit?: number; reset?: boolean; parts?: Part[]; closed?: boolean };
 type Sink = (m: OutMsg) => void;
 type Subscribe = (id: string, sink: Sink) => () => void;
 
@@ -118,7 +125,7 @@ export function TerminalDock({ place, onHide, onMove }: { place: TermPlace | nul
   const openNew = async (split: boolean) => {
     setErr("");
     try {
-      const t = await api.openTerminal(ws.id, 80, 24);
+      const t = await api.openTerminal(ws.id, ...lastSize());
       setList((l) => [...(l ?? []), t]);
       const gi = split ? activeGroup : -1;
       setGroups(gi >= 0 ? groups.map((g, i) => (i === gi ? [...g, t.id] : g)) : [...groups, [t.id]]);
@@ -232,7 +239,7 @@ type ViewProps = { t: TerminalInfo; shown: boolean; /** 出している場所。
 /** 1 つのターミナル。切り替えても消さずに隠す（出力と状態を残す） */
 function TermView({ t, shown, at, focused, split, after, place, subscribe, onFocus, onClose }: ViewProps) {
   const box = useRef<HTMLDivElement>(null);
-  const termRef = useRef<{ term: Terminal; fit: FitAddon } | null>(null);
+  const termRef = useRef<{ term: Terminal; fit: () => void } | null>(null);
   const [ended, setEnded] = useState<number | undefined>(t.exited);
 
   useEffect(() => {
@@ -243,7 +250,6 @@ function TermView({ t, shown, at, focused, split, after, place, subscribe, onFoc
       scrollback: 5000,
       theme: DRACULA,
     });
-    const guard = replayGuard(term);
     // アプリのキーや、シェルが知らない記号になるキーを、文字として渡さない（term-keys.ts）
     term.attachCustomKeyEventHandler((e) => {
       const k = termKey(e, { mac: MOD === "⌘", full: term.buffer.active.type === "alternate" });
@@ -255,7 +261,7 @@ function TermView({ t, shown, at, focused, split, after, place, subscribe, onFoc
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(box.current!);
-    termRef.current = { term, fit };
+    termRef.current = { term, fit: () => doFit() };
 
     // キーの入力: 順番が入れ替わらないよう、送り終わるまで次をためておく
     let pending = "";
@@ -270,22 +276,24 @@ function TermView({ t, shown, at, focused, split, after, place, subscribe, onFoc
       sending = false;
     };
     const onData = term.onData((d) => {
-      if (guard.active) return;
+      if (player.replaying) return;
       pending += d;
       if (!sending) flush();
     });
 
+    const player = outputPlayer(term, () => doFit());
     // 出力: 1 本の SSE から、このターミナルの分を受ける。つなぎ直すと全部送り直してくる（reset）ので、先に画面を消す
     const unsub = subscribe(t.id, (m) => {
-      if (m.reset) guard.replay(m.d ?? "");
-      else if (m.d) term.write(m.d);
+      if (m.reset) player.replay(m.parts ?? [{ cols: term.cols, rows: term.rows, d: m.d ?? "" }]);
+      else if (m.d) player.write(m.d);
       if (m.exit !== undefined) setEnded(m.exit);
     });
 
     // 大きさ: 欄に合わせ、変わったらサーバーにも伝える
     let last = "";
     const doFit = () => {
-      if (!box.current || box.current.offsetParent === null) return;
+      // 流し直しの間は大きさを変えない（終わったら合わせる）
+      if (player.replaying || !box.current || box.current.offsetParent === null) return;
       try {
         fit.fit();
       } catch {
@@ -294,9 +302,16 @@ function TermView({ t, shown, at, focused, split, after, place, subscribe, onFoc
       const k = `${term.cols}x${term.rows}`;
       if (k === last) return;
       last = k;
+      localStorage.setItem(SIZE_KEY, k);
       api.terminalResize(t.id, term.cols, term.rows).catch(() => {});
     };
-    const ro = new ResizeObserver(() => requestAnimationFrame(doFit));
+    // 境目のドラッグの間、動くたびにシェルに伝えると、入力の行を何度も描き直して乱れる。止まってから 1 回だけ合わせる
+    let timer = 0;
+    const fitSoon = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(doFit, 60);
+    };
+    const ro = new ResizeObserver(fitSoon);
     ro.observe(box.current!);
     requestAnimationFrame(doFit);
     // 字（Hack Nerd Font）を読み終えたら、字の幅を測り直す（読み終える前に測ると、ずれる）
@@ -309,6 +324,8 @@ function TermView({ t, shown, at, focused, split, after, place, subscribe, onFoc
       .catch(() => {});
 
     return () => {
+      clearTimeout(timer);
+      player.stop();
       ro.disconnect();
       onData.dispose();
       unsub();
@@ -323,11 +340,7 @@ function TermView({ t, shown, at, focused, split, after, place, subscribe, onFoc
     requestAnimationFrame(() => {
       const r = termRef.current;
       if (!r) return;
-      try {
-        r.fit.fit();
-      } catch {
-        // 隠れているときは合わせられない
-      }
+      r.fit();
       if (focused) r.term.focus();
     });
   }, [shown, focused, at]);

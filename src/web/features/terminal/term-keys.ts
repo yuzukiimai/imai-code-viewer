@@ -9,10 +9,17 @@ const ARROWS: Record<string, string> = { ArrowUp: "A", ArrowDown: "B", ArrowRigh
  * full: vim など、画面全体を使うプログラムの中か（そこでは修飾キー付きの矢印に意味があるので、任せる）
  */
 export function termKey(e: Key, o: { mac: boolean; full: boolean }): string | false | null {
-  if (e.isComposing || e.keyCode === 229) return null;
   // アプリのキー（⌘J・⌃`）。ふつうは Workspace.tsx が先に受けて止める
   if ((o.mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey && e.code === "KeyJ") return false;
   if (e.ctrlKey && e.code === "Backquote") return false;
+  if (e.altKey && !e.metaKey && !e.ctrlKey && !e.isComposing && /^Key[A-Z]$/.test(e.code)) {
+    // ⌥H・⌥L は、アプリの「戻る・進む」（Workspace.tsx）
+    if (e.code === "KeyH" || e.code === "KeyL") return false;
+    // Mac の ⌥ と英字は「˙」「∂」などの字になる。端末のふつうの ⌥（ESC と英字）にする。英字のほかは、\ などを打つのに要るので任せる
+    if (o.mac) return e.type === "keydown" ? `\x1b${e.shiftKey ? e.code[3]! : e.code[3]!.toLowerCase()}` : false;
+  }
+  // 日本語の変換中
+  if (e.isComposing || e.keyCode === 229) return null;
   if (e.type !== "keydown") return null;
   if (e.metaKey) {
     if (o.mac && !e.ctrlKey && !e.altKey) {
@@ -32,20 +39,47 @@ export function termKey(e: Key, o: { mac: boolean; full: boolean }): string | fa
   return `\x1b[${arrow}`;
 }
 
+type Term = { reset(): void; resize(cols: number, rows: number): void; write(d: string, done?: () => void): void };
+/** ある大きさのときに出た出力（サーバーの terminal-service.ts の Part） */
+export type Part = { cols: number; rows: number; d: string };
+
 /**
- * 前の出力を流し直している間は、xterm の返事をシェルに送らないための印。
- * 出力の中の問い合わせ（端末の種類・色・カーソルの場所など）に xterm がまた答え、その答えがシェルに文字として入ってしまうため
+ * 出力を描く。前の出力を流し直す（replay）ときは、出たときと同じ大きさにしてから描く
+ * （zsh は幅いっぱいの空白で「%」を消すので、違う幅で描くと「%」が残る）。
+ * replaying の間は、xterm の返事をシェルに送らない（出力の中の、端末の種類・色などの問い合わせにまた答え、文字として入ってしまうため）。
+ * その間に届いた新しい出力は、流し直しの後に描く
  */
-export function replayGuard(term: { reset(): void; write(d: string, done?: () => void): void }) {
-  let n = 0;
+export function outputPlayer(term: Term, onReplayed: () => void) {
+  let run = 0;
+  let replaying = false;
+  let waiting: string[] = [];
   return {
-    replay(d: string) {
-      n++;
+    async replay(parts: Part[]) {
+      const me = ++run;
+      replaying = true;
+      waiting = [];
+      // 前に頼んだ書き込みが残っていれば、終わってから消す
+      await new Promise<void>((r) => term.write("", r));
+      if (me !== run) return;
       term.reset();
-      term.write(d, () => void n--);
+      for (const p of parts) {
+        term.resize(p.cols, p.rows);
+        await new Promise<void>((r) => term.write(p.d, r));
+        if (me !== run) return;
+      }
+      replaying = false;
+      for (const d of waiting) term.write(d);
+      waiting = [];
+      onReplayed();
     },
-    get active() {
-      return n > 0;
+    write(d: string) {
+      if (replaying) waiting.push(d);
+      else term.write(d);
+    },
+    /** 片付けたあとに、続きを描かない */
+    stop: () => void run++,
+    get replaying() {
+      return replaying;
     },
   };
 }

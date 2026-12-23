@@ -4,6 +4,7 @@
 //   SSE はプロジェクトごとに 1 本で、全部のターミナルの出力を id 付きで流す（ターミナルごとに 1 本だと、
 //   ブラウザの「同じ相手へのつなぎは 6 本まで」を使い切り、閉じるなどの呼び出しが待たされたままになる）
 // - 出力は最後の BUF_MAX 字を覚えておき、つなぎ直したとき（再読み込み・起動し直した画面）に、まとめて送り直す
+//   出力は、そのときの大きさと組で覚える（zsh は幅いっぱいの空白で「%」を消すので、違う幅で描き直すと「%」が残る）
 // - 端末はサーバーが止まるまで残る（画面を閉じても消えない）。「×」か exit で閉じる
 // - ほかのサイトからは使えない: 呼び出しの守り（http/security.ts の Host・Origin・JSON の確かめ）と、推測できない端末の id
 import { randomUUID } from "node:crypto";
@@ -19,9 +20,11 @@ const require = createRequire(import.meta.url);
 const BUF_MAX = 200_000;
 const PING_MS = 25_000;
 
-type Session = TerminalInfo & { pty: IPty; buf: string };
-/** 出力の知らせ。reset: ここまでの出力を全部送り直すので、先に画面を消す。closed: 閉じた */
-type OutMsg = { id: string; d?: string; exit?: number; reset?: boolean; closed?: boolean };
+/** ある大きさのときに出た出力 */
+type Part = { cols: number; rows: number; d: string };
+type Session = TerminalInfo & { pty: IPty; parts: Part[] };
+/** 出力の知らせ。reset: ここまでの出力（parts）を全部送り直すので、先に画面を消す。closed: 閉じた */
+type OutMsg = { id: string; d?: string; exit?: number; reset?: boolean; parts?: Part[]; closed?: boolean };
 
 /**
  * pnpm で入れると、node-pty の作り置き（macOS）の spawn-helper に実行の許可が付かず、
@@ -38,6 +41,20 @@ function fixSpawnHelper() {
     }
   } catch {
     // 作り置きが無い（組み立てた）ときは何もしない
+  }
+}
+
+/** 覚えた出力を BUF_MAX までに縮める。古いほうから、記号の途中で切れないよう行の切れ目で捨てる */
+function trim(parts: Part[]) {
+  let over = parts.reduce((a, p) => a + p.d.length, 0) - BUF_MAX;
+  while (over > 0 && parts.length) {
+    const p = parts[0]!;
+    const nl = p.d.indexOf("\n", over);
+    const cut = over >= p.d.length || nl < 0 ? p.d.length : nl + 1;
+    over -= cut;
+    if (cut >= p.d.length && parts.length > 1) parts.shift();
+    else if (cut >= p.d.length) return void (p.d = p.d.slice(-BUF_MAX));
+    else p.d = p.d.slice(cut);
   }
 }
 
@@ -64,18 +81,21 @@ export function createTerminalService(opts: { shell?: string; args?: string[] } 
     /** 端末を開く（そのプロジェクトのフォルダで、ふだんのログインシェル） */
     open(project: string, cwd: string, size: { cols: number; rows: number }): TerminalInfo {
       const shell = opts.shell ?? (process.env.SHELL || (process.platform === "win32" ? "powershell.exe" : "/bin/zsh"));
+      const cols = clamp(size.cols, 20, 500, 80);
+      const rows = clamp(size.rows, 5, 200, 24);
       const p = load().spawn(shell, opts.args ?? (process.platform === "win32" ? [] : ["-l"]), {
         name: "xterm-256color",
-        cols: clamp(size.cols, 20, 500, 80),
-        rows: clamp(size.rows, 5, 200, 24),
+        cols,
+        rows,
         cwd,
         env: { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor" } as Record<string, string>,
       });
       // 名前はシェルの名前（zsh など。番号は付けない）
       const name = shell.split(/[\\/]/).at(-1)!.replace(/\.exe$/i, "");
-      const s: Session = { id: randomUUID(), project, cwd, title: name, pty: p, buf: "" };
+      const s: Session = { id: randomUUID(), project, cwd, title: name, pty: p, parts: [{ cols, rows, d: "" }] };
       p.onData((d) => {
-        s.buf = (s.buf + d).slice(-BUF_MAX);
+        s.parts.at(-1)!.d += d;
+        trim(s.parts);
         // 閉じた後に届いた出力は流さない
         if (sessions.has(s.id)) broadcast(project, { id: s.id, d });
       });
@@ -92,7 +112,7 @@ export function createTerminalService(opts: { shell?: string; args?: string[] } 
       res.write("retry: 1000\n\n");
       for (const s of sessions.values()) {
         if (s.project !== project) continue;
-        send(res, { id: s.id, reset: true, d: s.buf });
+        send(res, { id: s.id, reset: true, parts: s.parts });
         if (s.exited !== undefined) send(res, { id: s.id, exit: s.exited });
       }
       const set = hubs.get(project) ?? hubs.set(project, new Set()).get(project)!;
@@ -112,7 +132,14 @@ export function createTerminalService(opts: { shell?: string; args?: string[] } 
     resize(id: string, cols: number, rows: number) {
       const s = sessions.get(id);
       if (!s || s.exited !== undefined) return false;
-      s.pty.resize(clamp(cols, 20, 500, 80), clamp(rows, 5, 200, 24));
+      const c = clamp(cols, 20, 500, 80);
+      const r = clamp(rows, 5, 200, 24);
+      const last = s.parts.at(-1)!;
+      // 同じ大きさなら伝えない（シェルが入力の行を描き直してしまうため）
+      if (last.cols === c && last.rows === r) return true;
+      s.pty.resize(c, r);
+      if (last.d) s.parts.push({ cols: c, rows: r, d: "" });
+      else (last.cols = c), (last.rows = r);
       return true;
     },
     close(id: string) {

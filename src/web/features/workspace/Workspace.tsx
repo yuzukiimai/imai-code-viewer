@@ -219,7 +219,8 @@ export function Workspace({ route }: { route: ProjectRoute }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = (e.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]");
-      if (e.altKey && !e.metaKey && !e.ctrlKey && !typing && (e.code === "KeyH" || e.code === "KeyL")) {
+      // ターミナルの中では、⌥H・⌥L は文字として渡していない（term-keys.ts）ので、ここで受ける
+      if (e.altKey && !e.metaKey && !e.ctrlKey && (!typing || typing.closest(".term-dock")) && (e.code === "KeyH" || e.code === "KeyL")) {
         e.preventDefault();
         if (e.code === "KeyH") goBack();
         else goForward();

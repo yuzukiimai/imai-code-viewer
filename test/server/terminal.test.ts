@@ -24,8 +24,8 @@ function fakeRes() {
   const text = () =>
     out
       .filter((s) => s.startsWith("data: "))
-      .map((s) => JSON.parse(s.slice(6)) as { id: string; d?: string; exit?: number; closed?: boolean })
-      .map((m) => (m.closed ? `[closed ${m.id.slice(0, 4)}]` : (m.d ?? `[exit ${m.exit}]`)))
+      .map((s) => JSON.parse(s.slice(6)) as { id: string; d?: string; parts?: { cols: number; rows: number; d: string }[]; exit?: number; closed?: boolean })
+      .map((m) => (m.closed ? `[closed ${m.id.slice(0, 4)}]` : (m.parts?.map((p) => `<${p.cols}>${p.d}`).join("") ?? m.d ?? `[exit ${m.exit}]`)))
       .join("");
   return { res, text };
 }
@@ -49,6 +49,8 @@ test("ターミナル: 開いて、入力を渡し、出力を受け、終わり
   const other = fakeRes();
   terms.attach("p2", other.res);
   await waitFor(() => a.text().includes("ready"));
+  terms.resize(t.id, 80, 24); // 同じ大きさなら何もしない
+  terms.resize(t.id, 100, 30);
   assert.ok(terms.input(t.id, "hello\r"));
   await waitFor(() => a.text().includes("got-hello") && a.text().includes("[exit 0]"));
   // 終わったら入力は断る
@@ -56,7 +58,7 @@ test("ターミナル: 開いて、入力を渡し、出力を受け、終わり
   // あとからつないでも、覚えた出力と終わりが届く
   const b = fakeRes();
   terms.attach("p1", b.res);
-  assert.match(b.text(), /ready[\s\S]*got-hello[\s\S]*\[exit 0\]/);
+  assert.match(b.text(), /^<80>ready[^<]*<100>[^<]*got-hello[\s\S]*\[exit 0\]/);
   // 2 つ目も同じ 1 本に流れる。閉じると知らせる
   const t2 = terms.open("p1", process.cwd(), { cols: 80, rows: 24 });
   terms.input(t2.id, "two\r");
