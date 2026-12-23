@@ -17,6 +17,8 @@ export const TERM = "term";
 export const TERM_NAME_KEY = "icv.termName";
 /** ターミナルのタブを出す・しまう（detail は "show"・"beside"（必ず横に）・"hide"） */
 export const TERM_EVENT = "icv-term";
+/** ターミナルを横（detail は "right"）・下（"down"）に分けて、もう 1 つ開く。ターミナルを出しているペインの ◫・⊟ */
+export const TERM_SPLIT_EVENT = "icv-term-split";
 /** ターミナルに入力できるようにする（タブをドラッグで移したあと） */
 export const TERM_FOCUS_EVENT = "icv-term-focus";
 /** このファイルのタブを残す（detail はパス）。ツリーで同じファイルをもう一度押したとき */

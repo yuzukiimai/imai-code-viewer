@@ -52,6 +52,7 @@ import {
   TERM_EVENT,
   TERM_FOCUS_EVENT,
   TERM_NAME_KEY,
+  TERM_SPLIT_EVENT,
   unsplit,
   type Layout,
   type Pane,
@@ -310,6 +311,10 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
   const paneView = (p: Pane) => {
     const isFocus = p.id === l.focus;
     const active = p.active;
+    // ターミナルを出しているペインの ◫・⊟ は、ファイルと同じく「同じもの」を隣に出す: ターミナルの中を分けて、もう 1 つ開く
+    const isTerm = active === TERM;
+    const full = !isTerm && allPanes(l).length >= MAX_PANES;
+    const splitTo = (dir: "right" | "down") => (isTerm ? window.dispatchEvent(new CustomEvent(TERM_SPLIT_EVENT, { detail: dir })) : update((x) => split(x, p.id, dir)));
     const activeMd = active?.startsWith("file:") && /\.(md|markdown)$/i.test(active);
     return (
       <div key={p.id} class={`pane ${isFocus && multi ? "focused" : ""}`} style={{ flex: `${p.h} 1 0` }} onPointerDownCapture={() => !(multi && active === TERM) && update((x) => focusPane(x, p.id))}>
@@ -356,10 +361,10 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
                 MD
               </button>
             )}
-            <button class="icon-btn" title="右に分ける" aria-label="右に分ける" disabled={allPanes(l).length >= MAX_PANES} onClick={() => update((x) => split(x, p.id, "right"))}>
+            <button class="icon-btn" title={isTerm ? `右に分けて、${termName} をもう 1 つ開く` : "右に分ける"} aria-label="右に分ける" disabled={full} onClick={() => splitTo("right")}>
               ◫
             </button>
-            <button class="icon-btn" title="下に分ける" aria-label="下に分ける" disabled={allPanes(l).length >= MAX_PANES} onClick={() => update((x) => split(x, p.id, "down"))}>
+            <button class="icon-btn" title={isTerm ? `下に分けて、${termName} をもう 1 つ開く` : "下に分ける"} aria-label="下に分ける" disabled={full} onClick={() => splitTo("down")}>
               ⊟
             </button>
             {multi && (

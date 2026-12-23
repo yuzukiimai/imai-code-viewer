@@ -1,6 +1,6 @@
 // ターミナル。画面の下の欄か、ペインのタブに出す（帯の「ペインへ」「下へ」で移す。置く場所は Workspace.tsx）（本物のシェル。サーバーの terminal/terminal-service.ts）。
 // - ⌘J（Ctrl+J）・⌃`・上の帯の「ターミナル」で出す・隠す。初めて出すと 1 つ開く。タブの名前はシェルの名前（zsh など）
-// - タブ（グループ）ごとに、横に分けて並べられる（◫ で今のタブに足す）。＋ で新しいタブ
+// - タブ（グループ）ごとに、横（◫）か下（⊟）に分けて並べられる。ペインの中では、ペインの ◫・⊟ で分ける。＋ で新しいタブ
 // - タブの名前はシェルの名前だけ（zsh。いくつ開いても番号は付けない。利用者が決めた）。分けた欄には名前を出さない
 // - 欄（ペイン）ごとの右上の × で、その欄を閉じる（シェルも終わる）。タブの × はタブの中の全部
 // - 隠しても、画面を読み込み直しても、シェルは動いたまま。出すとつなぎ直し、それまでの出力も出す
@@ -19,7 +19,7 @@ import { MOD } from "../../lib/platform.ts";
 import { setStored, useStored } from "../../lib/stored.ts";
 import { outputPlayer, type Part, termKey } from "./term-keys.ts";
 import { useWorkspace } from "../workspace/context.ts";
-import { TERM_FOCUS_EVENT, TERM_NAME_KEY } from "../workspace/panes.ts";
+import { TERM_FOCUS_EVENT, TERM_NAME_KEY, TERM_SPLIT_EVENT } from "../workspace/panes.ts";
 import type { TermPlace } from "../workspace/Workspace.tsx";
 
 const H_DEFAULT = 260;
@@ -80,6 +80,8 @@ export function TerminalDock({ place, onHide, onMove }: { place: TermPlace | nul
   const [active, setActive] = useStored<string>(`icv.termActive.${ws.id}`, (v) => v ?? "", String);
   /** タブ（グループ）ごとの、横に並べるターミナルの id */
   const [saved, setGroups] = useStored<string[][]>(`icv.termGroups.${ws.id}`, readGroups, (v) => JSON.stringify(v));
+  /** 下に並べるグループ（中のどれかの id が入っていれば、下に並べる） */
+  const [down, setDown] = useStored<string[]>(`icv.termDown.${ws.id}`, (raw) => readGroups(`[${raw ?? "[]"}]`)[0] ?? [], (v) => JSON.stringify(v));
   const [height, setHeight] = useStored<number>("icv.termHeight", (v) => Math.max(H_MIN, Number(v) || H_DEFAULT), String);
   const [err, setErr] = useState("");
 
@@ -129,24 +131,34 @@ export function TerminalDock({ place, onHide, onMove }: { place: TermPlace | nul
     if (name) setStored(TERM_NAME_KEY, name);
   }, [name]);
 
-  const openNew = async (split: boolean) => {
+  const openNew = async (split: "right" | "down" | null) => {
     setErr("");
     try {
       const t = await api.openTerminal(ws.id, ...lastSize());
       setList((l) => [...(l ?? []), t]);
       const gi = split ? activeGroup : -1;
       setGroups(gi >= 0 ? groups.map((g, i) => (i === gi ? [...g, t.id] : g)) : [...groups, [t.id]]);
+      // 1 つのグループは、横か下のどちらかに並べる（最後に選んだ向き）
+      if (gi >= 0) setDown([...down.filter((id) => byId.has(id) && !groups[gi]!.includes(id)), ...(split === "down" ? [...groups[gi]!, t.id] : [])]);
       setActive(t.id);
     } catch (e) {
       setErr(`開けませんでした: ${(e as Error).message}`);
     }
   };
+  // ペインの ◫・⊟ から
+  const splitRef = useRef(openNew);
+  splitRef.current = openNew;
+  useEffect(() => {
+    const on = (e: Event) => void splitRef.current((e as CustomEvent<"right" | "down">).detail);
+    addEventListener(TERM_SPLIT_EVENT, on);
+    return () => removeEventListener(TERM_SPLIT_EVENT, on);
+  }, []);
   // 出したとき: 開いているものを読み、無ければ 1 つ開く
   useEffect(() => {
     api.terminals(ws.id).then(
       (l) => {
         setList(l);
-        if (!l.length) openNew(false);
+        if (!l.length) openNew(null);
         else if (!l.some((t) => t.id === active)) setActive(l[0]!.id);
       },
       (e) => setErr((e as Error).message),
@@ -198,12 +210,19 @@ export function TerminalDock({ place, onHide, onMove }: { place: TermPlace | nul
             </div>
           ))}
         </div>
-        <button class="icon-btn" title="新しいタブでターミナルを開く" aria-label="ターミナルを開く" onClick={() => openNew(false)}>
+        <button class="icon-btn" title="新しいタブでターミナルを開く" aria-label="ターミナルを開く" onClick={() => openNew(null)}>
           ＋
         </button>
-        <button class="icon-btn" title="今のタブを横に分けて、ターミナルをもう 1 つ開く" aria-label="横に分ける" disabled={activeGroup < 0} onClick={() => openNew(true)}>
-          ◫
-        </button>
+        {!inPane && (
+          <>
+            <button class="icon-btn" title="今のタブを右に分けて、ターミナルをもう 1 つ開く" aria-label="ターミナルを右に分ける" disabled={activeGroup < 0} onClick={() => openNew("right")}>
+              ◫
+            </button>
+            <button class="icon-btn" title="今のタブを下に分けて、ターミナルをもう 1 つ開く" aria-label="ターミナルを下に分ける" disabled={activeGroup < 0} onClick={() => openNew("down")}>
+              ⊟
+            </button>
+          </>
+        )}
         <span class="spacer" />
         {err && <small class="error">{err}</small>}
         <button class="term-move" title={inPane ? "ターミナルを、画面の下の欄に移す" : "ターミナルを、右の本体のペインに移す（タブのドラッグで、置く場所を変えられる）"} onClick={() => onMove(inPane ? "bottom" : "pane")}>
@@ -221,6 +240,9 @@ export function TerminalDock({ place, onHide, onMove }: { place: TermPlace | nul
           const gi = groups.findIndex((g) => g.includes(t.id));
           const g = groups[gi] ?? [t.id];
           const k = g.indexOf(t.id);
+          const at = `${(k * 100) / g.length}%`;
+          const size = `${100 / g.length}%`;
+          const isDown = g.some((id) => down.includes(id));
           return (
             <TermView
               key={t.id}
@@ -229,8 +251,8 @@ export function TerminalDock({ place, onHide, onMove }: { place: TermPlace | nul
               at={place}
               focused={t.id === active}
               split={g.length > 1}
-              after={k > 0}
-              place={{ left: `${(k * 100) / g.length}%`, width: `${100 / g.length}%` }}
+              after={k > 0 ? (isDown ? "after-y" : "after") : ""}
+              place={isDown ? { left: "0", width: "100%", top: at, height: size } : { left: at, width: size, top: "0", height: "100%" }}
               subscribe={subscribe}
               onFocus={() => setActive(t.id)}
               onClose={() => close([t.id])}
@@ -242,7 +264,7 @@ export function TerminalDock({ place, onHide, onMove }: { place: TermPlace | nul
   );
 }
 
-type ViewProps = { t: TerminalInfo; shown: boolean; /** 出している場所。移したら大きさを合わせ直す */ at: TermPlace | null; focused: boolean; split: boolean; after: boolean; place: { left: string; width: string }; subscribe: Subscribe; onFocus: () => void; onClose: () => void };
+type ViewProps = { t: TerminalInfo; shown: boolean; /** 出している場所。移したら大きさを合わせ直す */ at: TermPlace | null; focused: boolean; split: boolean; after: "" | "after" | "after-y"; place: { left: string; width: string; top: string; height: string }; subscribe: Subscribe; onFocus: () => void; onClose: () => void };
 
 /** 1 つのターミナル。切り替えても消さずに隠す（出力と状態を残す） */
 function TermView({ t, shown, at, focused, split, after, place, subscribe, onFocus, onClose }: ViewProps) {
@@ -361,7 +383,7 @@ function TermView({ t, shown, at, focused, split, after, place, subscribe, onFoc
   }, [shown, focused]);
 
   return (
-    <div class={`term-view ${split && focused ? "focused" : ""} ${after ? "after" : ""}`} hidden={!shown} style={place} onPointerDown={onFocus}>
+    <div class={`term-view ${split && focused ? "focused" : ""} ${after}`} hidden={!shown} style={place} onPointerDown={onFocus}>
       <button class="term-close" aria-label="閉じる" title="このターミナルを閉じる（シェルも終わる）" onPointerDown={(e) => e.stopPropagation()} onClick={onClose}>
         ×
       </button>

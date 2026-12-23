@@ -279,10 +279,11 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 .term-tab[aria-selected="true"] { background: var(--line); color: var(--ink); }
 /* 低い欄へ移すと、xterm の見えない入力欄が前の位置（下）に残り、画面全体にスクロールバーが出るので、はみ出しを切る */
 .term-body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-/* 1 つのターミナル。分けたときは、左端と幅（style）で横に並べる */
-.term-view { position: absolute; top: 0; bottom: 0; min-width: 0; display: flex; flex-direction: column; padding: 4px 0 0 8px; box-sizing: border-box; border-top: 2px solid transparent; }
+/* 1 つのターミナル。分けたときは、場所と大きさ（style）で横か下に並べる */
+.term-view { position: absolute; min-width: 0; display: flex; flex-direction: column; padding: 4px 0 0 8px; box-sizing: border-box; border-top: 2px solid transparent; }
 .term-view[hidden] { display: none; }
 .term-view.after { border-left: 1px solid var(--line); }
+.term-view.after-y { box-shadow: 0 -1px 0 var(--line); }
 /* 分けているとき、選んでいる欄の上に細い線 */
 .term-view.focused { border-top-color: var(--accent); }
 /* 欄（ペイン）を閉じる ×。右上に重ね、ふだんは薄く */
