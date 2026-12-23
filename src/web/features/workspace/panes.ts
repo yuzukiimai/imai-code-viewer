@@ -13,6 +13,8 @@ export const MAX_PANES = 6;
 export const HOME = "home";
 export const MDPREV = "mdprev";
 export const TERM = "term";
+/** ターミナルのタブの名前（選んでいるターミナルのシェルの名前）を覚える所 */
+export const TERM_NAME_KEY = "icv.termName";
 /** ターミナルのタブを出す・しまう（detail は "show"・"beside"（必ず横に）・"hide"） */
 export const TERM_EVENT = "icv-term";
 /** ターミナルに入力できるようにする（タブをドラッグで移したあと） */
@@ -131,8 +133,14 @@ export function split(l0: Layout, paneId: string, dir: "left" | "right" | "up" |
   const col = l.cols[ci]!;
   const pi = col.panes.findIndex((p) => p.id === paneId);
   const from = col.panes[pi]!;
-  // ターミナルは 1 つだけ。ペインを分けるだけなら空のペインに、ターミナルのタブを分けるなら移す
-  const k = key ?? (from.active === TERM ? null : from.active);
+  // ターミナルは 1 つだけ。タブを選んで分けるなら移す。ペインを分けるだけなら、新しいペインにはターミナルの代わりに、
+  // 同じペインの近くのタブ（無ければ、選んでいるペインのタブ・トップ）を開く。空のペインにしない
+  const near = () => {
+    const i = from.tabs.indexOf(TERM);
+    const other = [focused(l), ...allPanes(l)].map((p) => p.active).find((a) => a && a !== TERM);
+    return from.tabs[i - 1] ?? from.tabs[i + 1] ?? other ?? HOME;
+  };
+  const k = key ?? (from.active === TERM ? near() : from.active);
   const np: Pane = { id: newId(), tabs: k ? [k] : [], active: k ?? null, preview: null, h: 1 };
   if (dir === "right" || dir === "left") l.cols.splice(dir === "right" ? ci + 1 : ci, 0, { w: col.w, panes: [np] });
   else {

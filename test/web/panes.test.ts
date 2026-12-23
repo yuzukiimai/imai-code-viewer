@@ -229,12 +229,18 @@ test("ターミナル: ほかのタブと同じペインにあったら、その
   assert.deepEqual(l.cols.map((c) => c.panes[0]!.active), ["file:a.ts", TERM]);
 });
 
-test("ターミナル: いつも 1 つだけ。分けるだけのときは空のペインを作る", () => {
+test("ターミナル: いつも 1 つだけ。分けるだけのときは、新しいペインに近くのタブを開く", () => {
   let l = openTab(emptyLayout(), "file:a.ts", { pin: true });
   l = change(l, (x) => showTerm(x));
   l = change(l, (x) => split(x, termPanes(x)[0]!.id, "down"));
   assert.equal(termPanes(l).length, 1);
-  assert.equal(focused(l).active, null);
+  assert.equal(focused(l).active, "file:a.ts");
+  // 1 つのペインにまとめてから分ける
+  let u = change(change(openTab(emptyLayout(), "file:a.ts", { pin: true }), (x) => showTerm(x)), unsplit);
+  u = change(u, (x) => showTerm(x));
+  u = change(u, (x) => split(x, x.focus, "right"));
+  assert.deepEqual(u.cols.map((c) => c.panes[0]!.active), [TERM, "file:a.ts"]);
+  assert.equal(focused(u).active, "file:a.ts");
   l = change(l, (x) => split(x, termPanes(x)[0]!.id, "right", TERM));
   assert.equal(termPanes(l).length, 1);
   // ペインがいっぱいなら、最後のペインのタブに

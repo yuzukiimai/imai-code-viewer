@@ -16,10 +16,10 @@ import type { TerminalInfo } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
 import { openWhileVisible } from "../../lib/visible-sse.ts";
 import { MOD } from "../../lib/platform.ts";
-import { useStored } from "../../lib/stored.ts";
+import { setStored, useStored } from "../../lib/stored.ts";
 import { outputPlayer, type Part, termKey } from "./term-keys.ts";
 import { useWorkspace } from "../workspace/context.ts";
-import { TERM_FOCUS_EVENT } from "../workspace/panes.ts";
+import { TERM_FOCUS_EVENT, TERM_NAME_KEY } from "../workspace/panes.ts";
 import type { TermPlace } from "../workspace/Workspace.tsx";
 
 const H_DEFAULT = 260;
@@ -123,6 +123,12 @@ export function TerminalDock({ place, onHide, onMove }: { place: TermPlace | nul
   if (list) for (const t of list) if (!groups.some((g) => g.includes(t.id))) groups.push([t.id]);
   const activeGroup = groups.findIndex((g) => g.includes(active));
 
+  // ペインのタブの名前にする
+  const name = byId.get(active)?.title;
+  useEffect(() => {
+    if (name) setStored(TERM_NAME_KEY, name);
+  }, [name]);
+
   const openNew = async (split: boolean) => {
     setErr("");
     try {
@@ -182,7 +188,8 @@ export function TerminalDock({ place, onHide, onMove }: { place: TermPlace | nul
       {!inPane && <div class="term-resize" onMouseDown={(e) => e.preventDefault()} onPointerDown={startResize} onDblClick={() => setHeight(H_DEFAULT)} title="ドラッグで高さを変える（ダブルクリックで元の高さ）" />}
       <div class="term-bar">
         <div class="term-tabs" role="tablist">
-          {groups.map((g, i) => (
+          {/* ペインに 1 つだけのときは、ペインのタブと同じ名前が並ぶので出さない */}
+          {(!inPane || groups.length > 1) && groups.map((g, i) => (
             <div key={g[0]} role="tab" aria-selected={i === activeGroup} class="term-tab" title={byId.get(g[0]!)?.cwd} onClick={() => setActive(g.at(-1)!)}>
               <span>{byId.get(g[0]!)?.title ?? "…"}</span>
               <button class="ptab-x" aria-label="閉じる" title={g.length > 1 ? "このタブのターミナルを全部閉じる（シェルも終わる）" : "閉じる（シェルも終わる）"} onClick={(e) => (e.stopPropagation(), close(g))}>

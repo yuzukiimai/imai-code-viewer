@@ -51,6 +51,7 @@ import {
   TERM,
   TERM_EVENT,
   TERM_FOCUS_EVENT,
+  TERM_NAME_KEY,
   unsplit,
   type Layout,
   type Pane,
@@ -82,6 +83,8 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
   const routeKey = keyOfRoute(route);
   const routeRef = useRef(routeKey);
   routeRef.current = routeKey;
+  /** ターミナルのタブの名前（シェルの名前。TerminalDock.tsx が覚えさせる） */
+  const [termName] = useStored(TERM_NAME_KEY, (raw) => raw || "zsh");
   const [menu, setMenu] = useState<Menu | null>(null);
   const [drag, setDrag] = useState(false);
 
@@ -235,7 +238,7 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     // 名前（トップ・流れ: GET /x・画面の流れ: /x・地図: ワーカー X）
     if (k === HOME) return "トップ";
     if (k === MDPREV) return l.mdFollow ? `プレビュー: ${base(l.mdFollow)}` : "プレビュー";
-    if (k === TERM) return "ターミナル";
+    if (k === TERM) return termName;
     const { file, map } = routeOfKey(k);
     if (file) return base(file);
     const conv = parseConvertKey(map!);
