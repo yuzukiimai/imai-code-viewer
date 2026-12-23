@@ -17,6 +17,10 @@
 /* 質問・メモのある行の番号は目立たせる */
 .line.has-thread .ln { color: var(--accent); font-weight: 700; }
 .line code { white-space: pre-wrap; word-break: break-all; tab-size: 2; }
+/* 短いファイルでも、コードの欄をペインの下まで伸ばす（横のスクロールバーが、途中に浮かないように） */
+.code:has(> .code-body) { display: flex; flex-direction: column; min-height: 100%; }
+.code:has(> .code-body) > * { flex: none; }
+.code:has(> .code-body) > .code-body { flex: 1 0 auto; }
 /* 長い行は折り返さずに横にスクロールする（日本語訳を並べるときは折り返す） */
 .code-body:not(.with-ja, .split) { overflow-x: auto; }
 .code-body:not(.with-ja, .split) .line { width: max-content; min-width: 100%; grid-template-columns: 22px 5ch max-content; }
