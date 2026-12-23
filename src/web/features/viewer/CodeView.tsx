@@ -25,6 +25,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { findInText, type TextMatch } from "../../../shared/search-matcher.ts";
 import type { ReviewThread, SearchQuery } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
+import { blankReason } from "../../lib/html-blank.ts";
 import { highlight } from "../../lib/highlight.ts";
 import { markInHtml, type MarkRange } from "../../lib/mark.ts";
 import { renderInline } from "../../lib/markdown/render.ts";
@@ -674,7 +675,7 @@ export function CodeView({
         </div>
       )}
       {preview && isHtml ? (
-        <HtmlPreview path={path} site={site} />
+        <HtmlPreview path={path} site={site} text={text} />
       ) : preview ? (
         <MarkdownPreview
           path={path}
@@ -859,16 +860,28 @@ function useSiteUrl(path: string, on: boolean): { url: string; error: string } {
  * 枠には sandbox を付ける（サーバーも付ける）。スクリプトは動くが、このアプリには触れない。
  * ファイルが変わったら読み直す
  */
-function HtmlPreview({ path, site }: { path: string; site: { url: string; error: string } }) {
+function HtmlPreview({ path, site, text }: { path: string; site: { url: string; error: string }; text: string | null }) {
   const ws = useWorkspace();
+  const blank = useMemo(() => (text === null ? null : blankReason(text)), [text]);
   if (!site.url) return <p class={`empty ${site.error ? "error" : ""}`}>{site.error || "読み込んでいます…"}</p>;
   return (
-    <iframe
-      class="html-preview"
-      title={`${path} のプレビュー`}
-      src={`${site.url}?v=${ws.filesVersion}`}
-      sandbox="allow-scripts"
-      referrerpolicy="no-referrer"
-    />
+    <>
+      {blank && (
+        <div class="html-blank" role="note">
+          <b>この HTML は、プレビューでは真っ白になりそうです。</b>
+          <p>
+            中身が空で、スクリプト（<code>{blank.src}</code>）が後から画面を描く作りですが、そのスクリプトを読めません。{blank.why}。
+          </p>
+          <p>画面を見るには、この HTML のプロジェクトを動かして（<code>pnpm dev</code> など）、ブラウザで開いてください。</p>
+        </div>
+      )}
+      <iframe
+        class="html-preview"
+        title={`${path} のプレビュー`}
+        src={`${site.url}?v=${ws.filesVersion}`}
+        sandbox="allow-scripts"
+        referrerpolicy="no-referrer"
+      />
+    </>
   );
 }

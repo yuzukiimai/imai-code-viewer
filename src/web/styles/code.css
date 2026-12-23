@@ -176,6 +176,8 @@ mark.find-hit.current { background: var(--orange); color: var(--bar); }
 .pdf-wrap { display: flex; flex-direction: column; height: 100%; }
 /* HTML のプレビュー。欄の残りいっぱいに枠を出す。背景はブラウザで開いたときと同じ白 */
 .html-wrap { display: flex; flex-direction: column; height: 100%; }
+.html-blank { flex: none; padding: 10px 14px; border-left: 3px solid var(--orange); background: var(--bg); font-size: var(--fs-sm); }
+.html-blank p { margin: 4px 0 0; }
 .html-preview { flex: 1; min-height: 70vh; width: 100%; border: 0; background: #fff; }
 .pdf-body { flex: 1; min-height: 70vh; display: flex; }
 /* PDF のページ。灰色の地に、白いページを縦に並べる */
