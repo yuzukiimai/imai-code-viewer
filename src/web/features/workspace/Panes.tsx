@@ -4,12 +4,14 @@
 // - タブ: 開いただけのタブは仮（斜体）。ほかを開くと入れ替わる。ダブルクリックで残す。中ボタンか × で閉じる。右クリックでメニュー
 // - タブはドラッグで並べ替え・ほかのペインへ移せる。ペインの右端・下端に落とすと、分けて開く
 // - ⇧← / ⇧→ で、となりのタブへ。境目のドラッグで幅・高さを変える（ダブルクリックで半分ずつ）
+// - ターミナルもタブにできる（中身は Workspace.tsx が 1 つだけ持ち、置く場所だけ変える）。ターミナルを出しているペインは選ばない（panes.ts の settle）
 // - 並びはプロジェクトごとにブラウザに覚える（icv.layout.<id>）。スクロールの位置は scroll-memory.ts が覚える
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { CONVERT_LABEL, CONVERT_SHORT, convertedName, parseConvertKey } from "../../../shared/convert.ts";
 import { navigate, sameRouteListeners, type Route } from "../../app/route.ts";
 import { WROTE_EVENT } from "../../api/client.ts";
+import { MOD } from "../../lib/platform.ts";
 import { useStored } from "../../lib/stored.ts";
 import { FileIcon } from "../files/FileIcon.tsx";
 import { useWorkspace } from "./context.ts";
@@ -42,7 +44,12 @@ import {
   resizeCols,
   resizeRows,
   routeOfKey,
+  settle,
+  hideTerm,
+  showTerm,
   split,
+  TERM,
+  TERM_EVENT,
   unsplit,
   type Layout,
   type Pane,
@@ -78,13 +85,14 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
   const [drag, setDrag] = useState(false);
 
   const update = (fn: (l: Layout) => Layout, push = false) => {
-    const next = fn(ref.current);
-    if (next === ref.current) return;
+    const changed = fn(ref.current);
+    if (changed === ref.current) return;
+    const next = settle(ref.current, changed);
     ref.current = next;
     save.current(next);
-    // 選んでいるペインのタブを URL にする（Markdown のプレビューのタブは URL にしない）
+    // 選んでいるペインのタブを URL にする（Markdown のプレビュー・ターミナルのタブは URL にしない）
     const k = focused(next).active ?? HOME;
-    if (k === MDPREV) return;
+    if (k === MDPREV || k === TERM) return;
     synced.current = k;
     if (k !== routeRef.current) navigate({ page: "project", id: idRef.current, ...routeOfKey(k), lines: null }, { replace: !push });
   };
@@ -172,6 +180,16 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     return () => removeEventListener(OPEN_KEY_BESIDE_EVENT, on);
   }, []);
 
+  // ターミナルのタブを出す・しまう（⌘J・上の帯のボタン・ターミナルの帯の「ペインへ」「下へ」。Workspace.tsx）
+  useEffect(() => {
+    const on = (e: Event) => {
+      const what = (e as CustomEvent<string>).detail;
+      update((l) => (what === "hide" ? hideTerm(l) : showTerm(l, what === "beside")));
+    };
+    addEventListener(TERM_EVENT, on);
+    return () => removeEventListener(TERM_EVENT, on);
+  }, []);
+
   // ⇧← / ⇧→ で、となりのタブへ
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -216,6 +234,7 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     // 名前（トップ・流れ: GET /x・画面の流れ: /x・地図: ワーカー X）
     if (k === HOME) return "トップ";
     if (k === MDPREV) return l.mdFollow ? `プレビュー: ${base(l.mdFollow)}` : "プレビュー";
+    if (k === TERM) return "ターミナル";
     const { file, map } = routeOfKey(k);
     if (file) return base(file);
     const conv = parseConvertKey(map!);
@@ -228,6 +247,7 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
   const title = (k: string) => {
     if (k.startsWith("file:")) return k.slice(5);
     if (k === MDPREV) return "最後に開いた .md のプレビュー（開く .md を追う）";
+    if (k === TERM) return `ターミナル（閉じてもシェルは動いたまま。${MOD}J でまた出す）`;
     const conv = k.startsWith("map:") ? parseConvertKey(k.slice(4)) : null;
     return conv ? `${conv.path} を${CONVERT_LABEL[conv.kind]}にしたもの` : label(k);
   };
@@ -283,7 +303,7 @@ export function Panes({ route, render }: { route: ProjectRoute; render: (key: st
     const active = p.active;
     const activeMd = active?.startsWith("file:") && /\.(md|markdown)$/i.test(active);
     return (
-      <div key={p.id} class={`pane ${isFocus && multi ? "focused" : ""}`} style={{ flex: `${p.h} 1 0` }} onPointerDownCapture={() => update((x) => focusPane(x, p.id))}>
+      <div key={p.id} class={`pane ${isFocus && multi ? "focused" : ""}`} style={{ flex: `${p.h} 1 0` }} onPointerDownCapture={() => !(multi && active === TERM) && update((x) => focusPane(x, p.id))}>
         <div class="pane-tabs" onDragOver={(e) => dragging && e.preventDefault()} onDrop={dropOn(p.id)}>
           <div class="pane-tablist" role="tablist">
             {p.tabs.map((k, i) => (
@@ -433,7 +453,7 @@ function PaneBody({ tab, toLine, children }: { tab: string | null; toLine: boole
   const ref = useRef<HTMLElement>(null);
   useScrollMemory(() => ref.current, tab, toLine);
   return (
-    <section class="main pane-body" ref={ref}>
+    <section class={`main pane-body ${tab === TERM ? "has-term" : ""}`} ref={ref}>
       {children}
     </section>
   );

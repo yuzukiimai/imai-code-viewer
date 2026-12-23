@@ -1,10 +1,10 @@
-// 画面の下の欄のターミナル（本物のシェル。サーバーの terminal/terminal-service.ts）。
+// ターミナル。画面の下の欄か、ペインのタブに出す（帯の「ペインへ」「下へ」で移す。置く場所は Workspace.tsx）（本物のシェル。サーバーの terminal/terminal-service.ts）。
 // - ⌘J（Ctrl+J）・⌃`・上の帯の「ターミナル」で出す・隠す。初めて出すと 1 つ開く。タブの名前はシェルの名前（zsh など）
 // - タブ（グループ）ごとに、横に分けて並べられる（◫ で今のタブに足す）。＋ で新しいタブ
 // - タブの名前はシェルの名前だけ（zsh。いくつ開いても番号は付けない。利用者が決めた）。分けた欄には名前を出さない
 // - 欄（ペイン）ごとの右上の × で、その欄を閉じる（シェルも終わる）。タブの × はタブの中の全部
 // - 隠しても、画面を読み込み直しても、シェルは動いたまま。出すとつなぎ直し、それまでの出力も出す
-// - 上の縁をドラッグで高さを変える（ダブルクリックで元の高さ）
+// - 下の欄では、上の縁をドラッグで高さを変える（ダブルクリックで元の高さ）
 // - 出力は、プロジェクトごとに 1 本の SSE で全部のターミナルの分が id 付きで届く（ブラウザのつなぎの数を使い切らないため）。
 //   ここで受けて、それぞれのターミナルへ渡す
 // - 描くのは xterm.js。字は Hack Nerd Font（無ければふだんの等幅）。大きさは欄に合わせ、変わったらサーバーにも伝える
@@ -18,6 +18,7 @@ import { openWhileVisible } from "../../lib/visible-sse.ts";
 import { MOD } from "../../lib/platform.ts";
 import { useStored } from "../../lib/stored.ts";
 import { useWorkspace } from "../workspace/context.ts";
+import type { TermPlace } from "../workspace/Workspace.tsx";
 
 const H_DEFAULT = 260;
 const H_MIN = 100;
@@ -38,7 +39,8 @@ const readGroups = (raw: string | null): string[][] => {
   }
 };
 
-export function TerminalDock({ onHide }: { onHide: () => void }) {
+export function TerminalDock({ place, onHide, onMove }: { place: TermPlace | null; onHide: () => void; onMove: (to: TermPlace) => void }) {
+  const inPane = place !== "bottom";
   const ws = useWorkspace();
   const [list, setList] = useState<TerminalInfo[] | null>(null);
   const [active, setActive] = useStored<string>(`icv.termActive.${ws.id}`, (v) => v ?? "", String);
@@ -142,8 +144,8 @@ export function TerminalDock({ onHide }: { onHide: () => void }) {
 
 
   return (
-    <section class="term-dock" style={{ height: `${height}px` }}>
-      <div class="term-resize" onPointerDown={startResize} onDblClick={() => setHeight(H_DEFAULT)} title="ドラッグで高さを変える（ダブルクリックで元の高さ）" />
+    <section class={`term-dock ${inPane ? "in-pane" : ""}`} style={{ height: inPane ? "100%" : `${height}px` }}>
+      {!inPane && <div class="term-resize" onPointerDown={startResize} onDblClick={() => setHeight(H_DEFAULT)} title="ドラッグで高さを変える（ダブルクリックで元の高さ）" />}
       <div class="term-bar">
         <div class="term-tabs" role="tablist">
           {groups.map((g, i) => (
@@ -163,10 +165,14 @@ export function TerminalDock({ onHide }: { onHide: () => void }) {
         </button>
         <span class="spacer" />
         {err && <small class="error">{err}</small>}
-
-        <button class="icon-btn" title="隠す（シェルは動いたまま。⌘J）" aria-label="ターミナルを隠す" onClick={onHide}>
-          ▾
+        <button class="term-move" title={inPane ? "ターミナルを、画面の下の欄に移す" : "ターミナルを、右の本体のペインに移す（タブのドラッグで、置く場所を変えられる）"} onClick={() => onMove(inPane ? "bottom" : "pane")}>
+          {inPane ? "下へ" : "ペインへ"}
         </button>
+        {!inPane && (
+          <button class="icon-btn" title={`隠す（シェルは動いたまま。${MOD}J）`} aria-label="ターミナルを隠す" onClick={onHide}>
+            ▾
+          </button>
+        )}
       </div>
       <div class="term-body">
         {/* 全部を 1 つの入れ物に並べ、場所（左端と幅）だけ変える。タブや欄の出入りで作り直さない（出力・状態を残す） */}
@@ -179,6 +185,7 @@ export function TerminalDock({ onHide }: { onHide: () => void }) {
               key={t.id}
               t={t}
               shown={gi === activeGroup}
+              at={place}
               focused={t.id === active}
               split={g.length > 1}
               after={k > 0}
@@ -194,10 +201,10 @@ export function TerminalDock({ onHide }: { onHide: () => void }) {
   );
 }
 
-type ViewProps = { t: TerminalInfo; shown: boolean; focused: boolean; split: boolean; after: boolean; place: { left: string; width: string }; subscribe: Subscribe; onFocus: () => void; onClose: () => void };
+type ViewProps = { t: TerminalInfo; shown: boolean; /** 出している場所。移したら大きさを合わせ直す */ at: TermPlace | null; focused: boolean; split: boolean; after: boolean; place: { left: string; width: string }; subscribe: Subscribe; onFocus: () => void; onClose: () => void };
 
 /** 1 つのターミナル。切り替えても消さずに隠す（出力と状態を残す） */
-function TermView({ t, shown, focused, split, after, place, subscribe, onFocus, onClose }: ViewProps) {
+function TermView({ t, shown, at, focused, split, after, place, subscribe, onFocus, onClose }: ViewProps) {
   const box = useRef<HTMLDivElement>(null);
   const termRef = useRef<{ term: Terminal; fit: FitAddon } | null>(null);
   const [ended, setEnded] = useState<number | undefined>(t.exited);
@@ -296,7 +303,7 @@ function TermView({ t, shown, focused, split, after, place, subscribe, onFocus, 
 
   // 出したら大きさを合わせる。選んでいるものに入力できるようにする
   useEffect(() => {
-    if (!shown) return;
+    if (!shown || !at) return;
     requestAnimationFrame(() => {
       const r = termRef.current;
       if (!r) return;
@@ -307,7 +314,7 @@ function TermView({ t, shown, focused, split, after, place, subscribe, onFocus, 
       }
       if (focused) r.term.focus();
     });
-  }, [shown, focused]);
+  }, [shown, focused, at]);
 
   return (
     <div class={`term-view ${split && focused ? "focused" : ""} ${after ? "after" : ""}`} hidden={!shown} style={place} onPointerDown={onFocus}>

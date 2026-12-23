@@ -12,7 +12,8 @@ import { ChangesPage } from "../changes/ChangesPage.tsx";
 import { UsageMeter } from "../learn/UsageMeter.tsx";
 import { WalkPanel } from "../walk/WalkPanel.tsx";
 import { JaBatchButton } from "../learn/JaBatchButton.tsx";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { createPortal } from "preact/compat";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { focusCard } from "../../lib/focus-card.ts";
 import { getLastWord, openSearch, REVEAL_DIR_EVENT, seedText, selectedText } from "../../lib/handoff.ts";
@@ -42,7 +43,7 @@ import { ProjectHome } from "./ProjectHome.tsx";
 import { ConvertView } from "../convert/ConvertView.tsx";
 import { parseConvertKey } from "../../../shared/convert.ts";
 import { Panes } from "./Panes.tsx";
-import { MDPREV, routeOfKey } from "./panes.ts";
+import { allPanes, MDPREV, parseLayout, routeOfKey, TERM, TERM_EVENT } from "./panes.ts";
 import { useProjectData } from "./useProjectData.ts";
 
 type Tab = "files" | "walk" | "changes" | "search" | "refs" | "threads" | "notes";
@@ -61,7 +62,7 @@ const SIDE_DEFAULT = 320;
 
 /** ⌘B のキーの受け口から、今の値を見るため（受け口は 1 度だけ付ける） */
 const sideHiddenRef = { v: false };
-const shellOpenRef = { v: false };
+const toggleShellRef = { v: () => {} };
 
 const KEYS: [string, string][] = [
   [`${MOD}P`, "左のツリーの検索欄へ（ファイル名・関数や型の名前で探す）"],
@@ -70,7 +71,7 @@ const KEYS: [string, string][] = [
   [`${MOD}G / ⇧${MOD}G`, "ファイルの中の次・前の当たり（F3 でも）"],
   [`⇧${MOD}F`, "フォルダ全体を探す（「検索」タブ）"],
   [`${MOD}B`, "左の欄を隠す・出す"],
-  [`${MOD}J`, "下のターミナルを出す・隠す（シェルは動いたまま。⌃` でも）"],
+  [`${MOD}J`, "ターミナルを出す・隠す（シェルは動いたまま。⌃` でも）"],
   ["⌥H / ⌥L", "戻る・進む（マウスの戻る・進むのボタンでも）"],
   ["⇧← / ⇧→", "となりのタブへ"],
   [`${MOD}+クリック`, "定義へ移る"],
@@ -126,7 +127,9 @@ function LazyMapView(props: MapProps) {
 }
 
 /** ターミナル（xterm.js は大きいので、出したときに初めて読み込む） */
-type DockProps = { onHide: () => void };
+export type TermPlace = "bottom" | "pane";
+/** place: 今どこに出しているか。null は、ペインのほかのタブの裏にいるとき */
+type DockProps = { place: TermPlace | null; onHide: () => void; onMove: (to: TermPlace) => void };
 let dockMod: Promise<{ TerminalDock: (p: DockProps) => ComponentChildren }> | null = null;
 function LazyTerminalDock(props: DockProps) {
   const [Dock, setDock] = useState<((p: DockProps) => ComponentChildren) | null>(null);
@@ -140,6 +143,27 @@ function LazyTerminalDock(props: DockProps) {
   }, []);
   return Dock ? <Dock {...props} /> : <section class="term-dock term-loading sub">ターミナルを読み込んでいます…</section>;
 }
+
+/** ターミナルを置く場所。中身（host）は 1 つだけで、ここへ差し込む。場所を移しても作り直さない（画面と出力が残る） */
+function TermSlot({ host, pane }: { host: HTMLElement; pane?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    el.appendChild(host);
+    return () => {
+      if (host.parentNode === el) host.remove();
+    };
+  }, [host]);
+  return <div class={`term-slot ${pane ? "in-pane" : ""}`} ref={ref} />;
+}
+
+/** 今の並びで、ターミナルのタブがどうなっているか */
+const readTermTab = (raw: string | null): "none" | "back" | "front" => {
+  if (!raw?.includes(`"${TERM}"`)) return "none";
+  const ps = allPanes(parseLayout(raw));
+  return ps.some((p) => p.active === TERM) ? "front" : ps.some((p) => p.tabs.includes(TERM)) ? "back" : "none";
+};
+
 export function Workspace({ route }: { route: ProjectRoute }) {
   const data = useProjectData(route.id);
   const [tab, setTab] = useState<Tab>("files");
@@ -172,9 +196,22 @@ export function Workspace({ route }: { route: ProjectRoute }) {
   const [sideHidden, setSideHidden] = useStored("icv.sideHidden", (raw) => raw === "1", (v) => (v ? "1" : "0"));
   const [sideWidth, setSideWidth] = useStored("icv.sideWidth", (raw) => Math.min(800, Math.max(160, Number(raw) || SIDE_DEFAULT)));
   const [showKeys, setShowKeys] = useState(false);
-  // 下の欄のターミナル（出しているか）。⌃` でも切り替える
+  // ターミナル。下の欄（shellOpen）か、ペインのタブ（termTab。並びが持つ）に出す。最後に選んだ場所を覚える
   const [shellOpen, setShellOpen] = useStored("icv.termOpen", (raw) => raw === "1", (v) => (v ? "1" : "0"));
-  shellOpenRef.v = shellOpen;
+  const [termPlace, setTermPlace] = useStored<TermPlace>("icv.termPlace", (raw) => (raw === "pane" ? "pane" : "bottom"));
+  const [termTab] = useStored(`icv.layout.${route.id}`, readTermTab);
+  const [termHost] = useState(() => Object.assign(document.createElement("div"), { className: "term-host" }));
+  const atBottom = shellOpen && termTab === "none";
+  const termShown = atBottom || termTab === "front";
+  const sendTerm = (what: "show" | "beside" | "hide") => window.dispatchEvent(new CustomEvent(TERM_EVENT, { detail: what }));
+  const hideTermAll = () => (sendTerm("hide"), setShellOpen(false));
+  const showTermAt = (to: TermPlace, show: "show" | "beside" = "show") => {
+    sendTerm(to === "pane" ? show : "hide");
+    setShellOpen(to === "bottom");
+  };
+  // 裏のタブにいるなら、そのタブを前に出す
+  const toggleShell = () => (termShown ? hideTermAll() : showTermAt(termTab === "back" ? "pane" : termPlace));
+  toggleShellRef.v = toggleShell;
   const [jaAll, toggleJaAll] = useJaAllToggle();
   const [fileBar, setFileBar] = useFileBarShown();
   const [annotations, setAnnotations] = useAnnotationsShown();
@@ -227,7 +264,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
       if (!toggle) return;
       e.preventDefault();
       e.stopPropagation();
-      if (!e.repeat) setShellOpen(!shellOpenRef.v);
+      if (!e.repeat) toggleShellRef.v();
     };
     // ⌘（Ctrl）を押している間は、コードの上を指の形にする
     const onMod = (e: KeyboardEvent) => document.body.classList.toggle("mod-down", e.metaKey || e.ctrlKey);
@@ -410,8 +447,8 @@ export function Workspace({ route }: { route: ProjectRoute }) {
           >
             日本語訳 {jaAll ? "オン" : "オフ"}
           </button>
-          <button class="toggle" aria-pressed={shellOpen} onClick={() => setShellOpen(!shellOpen)} title={`下にターミナル（このフォルダで、ふだんのシェル）を出す・隠す（${MOD}J）。隠してもシェルは動いたまま`}>
-            ターミナル {shellOpen ? "オン" : "オフ"}
+          <button class="toggle" aria-pressed={termShown} onClick={toggleShell} title={`ターミナル（このフォルダで、ふだんのシェル）を出す・隠す（${MOD}J）。隠してもシェルは動いたまま`}>
+            ターミナル {termShown ? "オン" : "オフ"}
           </button>
           <span class="keys-wrap">
             <button class="link" aria-expanded={showKeys} onClick={() => setShowKeys(!showKeys)} title="キーボードの操作の一覧">
@@ -487,6 +524,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
         <Panes
           route={route}
           render={(key, lines, md, mdBeside) => {
+            if (key === TERM) return <TermSlot host={termHost} pane />;
             if (key === MDPREV) return md ? <CodeView key={`md:${md}`} path={md} lines={null} forcePreview /> : <p class="pane-empty">.md のファイルを開くと、ここにプレビューを出します。</p>;
             const r = routeOfKey(key);
             if (r.map === "changes") return <ChangesPage />;
@@ -498,7 +536,12 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             return <ProjectHome />;
           }}
         />
-        {shellOpen && <LazyTerminalDock onHide={() => setShellOpen(false)} />}
+        {atBottom && <TermSlot host={termHost} />}
+        {(atBottom || termTab !== "none") &&
+          createPortal(
+            <LazyTerminalDock place={atBottom ? "bottom" : termTab === "front" ? "pane" : null} onHide={hideTermAll} onMove={(to) => (setTermPlace(to), showTermAt(to, "beside"))} />,
+            termHost,
+          )}
         </div>
       </div>
       <TourPlayer />

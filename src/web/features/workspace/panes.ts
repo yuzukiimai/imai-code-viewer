@@ -1,15 +1,20 @@
 // タブと分割（ペイン）の並び。画面の部品から切り離した、ただの計算（テストしやすいように）。
 // - 並びは「列（左右）→ 列の中のペイン（上下）」の 2 段。ペインは MAX_PANES まで
-// - タブの名前（key）: "home"（フォルダのトップ）・"file:<path>"・"map:<地図>"・"mdprev"（Markdown のプレビュー。最後に開いた .md を追う）
+// - タブの名前（key）: "home"（フォルダのトップ）・"file:<path>"・"map:<地図>"・"mdprev"（Markdown のプレビュー。最後に開いた .md を追う）・"term"（ターミナル。1 つだけ）
 // - 仮のタブ（preview）: 開いただけのタブ。ほかを開くと入れ替わる。ダブルクリック（か、そのタブで何かした）で残す
 // - URL は、選んでいるペイン（focus）の、選んでいるタブを表す。戻る・進むも、そのペインで動く
 export type Pane = { id: string; tabs: string[]; active: string | null; preview: string | null; h: number };
 export type Column = { w: number; panes: Pane[] };
-export type Layout = { cols: Column[]; focus: string; /** mdprev が出す .md */ mdFollow: string | null };
+export type Layout = { cols: Column[]; focus: string; /** mdprev が出す .md */ mdFollow: string | null; /** ターミナルをしまう前にあった場所 */ termSpot?: TermSpot | null };
+/** pane: ほかのタブと同じペインにあった。それ以外: ターミナルだけの列（col）か、列の中の段。share は幅・高さの割合 */
+export type TermSpot = { pane: string } | { col: boolean; ci: number; pi: number; share: number };
 
 export const MAX_PANES = 6;
 export const HOME = "home";
 export const MDPREV = "mdprev";
+export const TERM = "term";
+/** ターミナルのタブを出す・しまう（detail は "show"・"beside"（必ず横に）・"hide"） */
+export const TERM_EVENT = "icv-term";
 /** このファイルのタブを残す（detail はパス）。ツリーで同じファイルをもう一度押したとき */
 export const PIN_EVENT = "icv-pin";
 
@@ -94,7 +99,7 @@ export const CHANGES = "map:changes";
 export function ensureTab(l0: Layout, key: string): Layout {
   if (allPanes(l0).some((p) => p.tabs.includes(key))) return l0;
   const l = clone(l0);
-  const p = l.cols[0]!.panes[0]!;
+  const p = allPanes(l).find((x) => x.active !== TERM) ?? l.cols[0]!.panes[0]!;
   p.tabs.unshift(key);
   if (!p.active) p.active = key;
   return l;
@@ -124,7 +129,8 @@ export function split(l0: Layout, paneId: string, dir: "left" | "right" | "up" |
   const col = l.cols[ci]!;
   const pi = col.panes.findIndex((p) => p.id === paneId);
   const from = col.panes[pi]!;
-  const k = key ?? from.active;
+  // ターミナルは 1 つだけ。ペインを分けるだけなら空のペインに、ターミナルのタブを分けるなら移す
+  const k = key ?? (from.active === TERM ? null : from.active);
   const np: Pane = { id: newId(), tabs: k ? [k] : [], active: k ?? null, preview: null, h: 1 };
   if (dir === "right" || dir === "left") l.cols.splice(dir === "right" ? ci + 1 : ci, 0, { w: col.w, panes: [np] });
   else {
@@ -133,7 +139,75 @@ export function split(l0: Layout, paneId: string, dir: "left" | "right" | "up" |
     col.panes.splice(dir === "down" ? pi + 1 : pi, 0, np);
   }
   l.focus = np.id;
+  if (k === TERM) {
+    const old = allPanes(l).find((p) => p !== np && p.tabs.includes(TERM));
+    if (old) return { ...closeTabs(norm(l), old.id, [TERM]), focus: np.id };
+  }
   return norm(l);
+}
+
+const termPane = (l: Layout) => allPanes(l).find((p) => p.tabs.includes(TERM));
+
+/**
+ * ターミナルのタブを出す。前にしまった場所があれば、そこへ。無ければ、選んでいるペインの右に分ける。
+ * beside: ほかのタブと同じペインには戻さない（下の欄から移すとき。コードを隠さないように）
+ */
+export function showTerm(l0: Layout, beside = false): Layout {
+  const l = clone(l0);
+  const addTo = (p: Pane) => {
+    if (!p.tabs.includes(TERM)) p.tabs.push(TERM);
+    p.active = TERM;
+    return l;
+  };
+  const now = termPane(l);
+  if (now) return addTo(now);
+  const spot = l.termSpot;
+  const same = spot && "pane" in spot && !beside ? paneOf(l, spot.pane) : null;
+  if (same) return addTo(same);
+  const f = focused(l);
+  if (!f.tabs.length) return addTo(f);
+  if (allPanes(l).length >= MAX_PANES) return addTo(allPanes(l).at(-1)!);
+  if (!spot || "pane" in spot) return { ...split(l, f.id, "right", TERM), focus: l.focus };
+  const np: Pane = { id: newId(), tabs: [TERM], active: TERM, preview: null, h: 1 };
+  // ほかの合計が n 個ぶんのとき、全体の share になる大きさ
+  const size = (n: number) => (spot.share * n) / (1 - spot.share);
+  const col = l.cols[spot.ci];
+  if (spot.col || !col) l.cols.splice(spot.ci, 0, { w: size(l.cols.reduce((a, c) => a + c.w, 0)), panes: [np] });
+  else {
+    np.h = size(col.panes.reduce((a, p) => a + p.h, 0));
+    col.panes.splice(spot.pi, 0, np);
+  }
+  return norm(l);
+}
+
+/** ターミナルのタブをしまう（シェルは動いたまま） */
+export function hideTerm(l: Layout): Layout {
+  const p = termPane(l);
+  return p ? closeTabs(l, p.id, [TERM]) : l;
+}
+
+/**
+ * 並びを変えたあとに整える。
+ * - ターミナルを出しているペインは選ばない（ツリーから開いたファイルが、ターミナルを隠さないように）。ほかにペインが無ければ選ぶ
+ * - ターミナルが無くなったら、あった場所を覚える（次に同じ場所・大きさで出す）
+ */
+export function settle(prev: Layout, next: Layout): Layout {
+  let l = next;
+  const was = termPane(prev);
+  if (was && !termPane(l)) {
+    const ci = prev.cols.findIndex((c) => c.panes.includes(was));
+    const col = prev.cols[ci]!;
+    const alone = col.panes.length === 1;
+    const sum = alone ? prev.cols.reduce((a, c) => a + c.w, 0) : col.panes.reduce((a, p) => a + p.h, 0);
+    const share = Math.max(0.1, Math.min(0.9, (alone ? col.w : was.h) / sum));
+    l = { ...l, termSpot: was.tabs.length > 1 ? { pane: was.id } : allPanes(prev).length > 1 ? { col: alone, ci, pi: col.panes.indexOf(was), share } : null };
+  }
+  if (focused(l).active === TERM) {
+    const ok = (id: string) => (paneOf(l, id)?.active ?? null) !== TERM && !!paneOf(l, id);
+    const to = ok(prev.focus) ? prev.focus : allPanes(l).find((p) => p.active !== TERM)?.id;
+    if (to) l = { ...l, focus: to };
+  }
+  return l;
 }
 
 /** 右のペインで開く（右の列が無ければ、右に分けて作る）。関係する文書を開くとき */
@@ -143,7 +217,7 @@ export const OPEN_KEY_BESIDE_EVENT = "icv-open-key-beside";
 export function openBeside(l0: Layout, key: string): Layout {
   const f = focused(l0);
   const ci = l0.cols.findIndex((c) => c.panes.some((p) => p.id === f.id));
-  const right = l0.cols[ci + 1]?.panes[0];
+  const right = l0.cols.slice(ci + 1).flatMap((c) => c.panes).find((p) => p.active !== TERM);
   if (!right) return split(l0, f.id, "right", key);
   return openTab(focusPane(l0, right.id), key, { pin: true });
 }
@@ -211,6 +285,13 @@ export function resizeRows(l0: Layout, ci: number, pi: number, frac: number): La
   return l;
 }
 
+function readSpot(s: unknown): TermSpot | null {
+  const v = s as { pane?: unknown; col?: unknown; ci?: unknown; pi?: unknown; share?: unknown } | null | undefined;
+  if (typeof v?.pane === "string") return { pane: v.pane };
+  const n = (x: unknown) => typeof x === "number" && x >= 0;
+  return v && n(v.ci) && n(v.pi) && n(v.share) && (v.share as number) < 1 ? { col: !!v.col, ci: v.ci as number, pi: v.pi as number, share: v.share as number } : null;
+}
+
 /** 保存してあった並びを読む。形が合わなければ空 */
 export function parseLayout(raw: string | null): Layout {
   try {
@@ -229,7 +310,8 @@ export function parseLayout(raw: string | null): Layout {
       .filter((c) => c.panes.length)
       .slice(0, MAX_PANES);
     if (!cols.length) return emptyLayout();
-    return norm({ cols, focus: String(v.focus ?? ""), mdFollow: typeof v.mdFollow === "string" ? v.mdFollow : null });
+    const l = norm({ cols, focus: String(v.focus ?? ""), mdFollow: typeof v.mdFollow === "string" ? v.mdFollow : null, termSpot: readSpot(v.termSpot) });
+    return settle(l, l);
   } catch {
     return emptyLayout();
   }
