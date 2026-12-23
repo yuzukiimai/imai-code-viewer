@@ -175,7 +175,12 @@ export function useProjectData(id: string) {
         reloadJaPaths();
       }
     };
-    return openWhileVisible(api.eventsUrl(id), onEvent, loadAll);
+    return openWhileVisible(api.eventsUrl(id), onEvent, () => {
+      loadAll();
+      // 裏に回っていた間に変わったファイルも、読み直す
+      setLastChanged({ paths: null });
+      setFilesVersion((v) => v + 1);
+    });
   }, [id, reloadFiles, reloadChanges, reloadGit, reloadReview, reloadThreads, reloadNotes, reloadReads, reloadTours, reloadGlossary, reloadJaPaths]);
 
   // .gitignore で外したファイル。切り替えがオンのときだけ読む。

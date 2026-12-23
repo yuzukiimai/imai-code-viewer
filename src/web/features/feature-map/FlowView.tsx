@@ -44,7 +44,8 @@ export function FlowView({ start }: { start: string }) {
   }, [tourWait, ws.tours]);
   useEffect(() => {
     let alive = true;
-    setRes(null);
+    // 同じ流れを読み直す間は、前のものを出しておく（消すと、読んでいた所から上に戻ってしまう）
+    setRes((r) => (r?.start === start ? r : null));
     api
       .flow(ws.id, start)
       .then((r) => alive && setRes(r))

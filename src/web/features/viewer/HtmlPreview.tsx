@@ -82,7 +82,8 @@ export function HtmlPreview({ path, site, text, items, composer, onAsk }: Props)
     if (seenChange.current === ws.lastChanged) return;
     seenChange.current = ws.lastChanged;
     const p = ws.lastChanged.paths;
-    if (!p || p.some((x) => refs.has(x))) setVersion((v) => v + 1);
+    // どれが変わったか分からないとき（null）は、HTML の文字が変わったかだけで決める（上の effect）
+    if (p?.some((x) => refs.has(x))) setVersion((v) => v + 1);
   }, [ws.lastChanged, refs]);
   const spotKey = `${ws.id}:${path}`;
 

@@ -13,6 +13,7 @@ import { useStored } from "../../lib/stored.ts";
 import { QuestionForm } from "../threads/QuestionForm.tsx";
 import { ThreadView } from "../threads/ThreadView.tsx";
 import { useWorkspace } from "../workspace/context.ts";
+import { useFileVersion } from "../workspace/useFileVersion.ts";
 import { usePane } from "../workspace/pane-context.ts";
 import type { Zoom } from "./PdfPages.tsx";
 
@@ -98,7 +99,7 @@ function LazyPdfPages(props: PagesProps) {
 export function PdfView({ path }: { path: string }) {
   const ws = useWorkspace();
   const pane = usePane();
-  const url = `${api.rawUrl(ws.id, path)}&v=${ws.filesVersion}`;
+  const url = `${api.rawUrl(ws.id, path)}&v=${useFileVersion(path)}`;
   // 探す。q は打った文字（少し待ってから探す）、i は選んでいる当たり、n は選び直した回数
   const [findOpen, setFindOpen] = useState(false);
   const [findText, setFindText] = useState("");
@@ -303,7 +304,7 @@ export function PdfView({ path }: { path: string }) {
         </span>
       </div>
       <div class="pdf-body">
-        <LazyPdfPages url={url} zoom={zoom} onInfo={setPages} onPage={setCur} jump={jump} onScale={setScale} onZoom={(z) => setZoom(clampZoom(z))}
+        <LazyPdfPages key={`${ws.id}:${path}`} id={`${ws.id}:${path}`} url={url} zoom={zoom} onInfo={setPages} onPage={setCur} jump={jump} onScale={setScale} onZoom={(z) => setZoom(clampZoom(z))}
           find={findOpen && find.q.trim() ? find : null}
           onFound={(total, busy, cur) => setFound({ total, busy, cur })}
         />
