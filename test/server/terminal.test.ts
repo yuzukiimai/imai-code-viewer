@@ -24,8 +24,8 @@ function fakeRes() {
   const text = () =>
     out
       .filter((s) => s.startsWith("data: "))
-      .map((s) => JSON.parse(s.slice(6)) as { id: string; d?: string; parts?: { cols: number; rows: number; d: string }[]; exit?: number; closed?: boolean })
-      .map((m) => (m.closed ? `[closed ${m.id.slice(0, 4)}]` : (m.parts?.map((p) => `<${p.cols}>${p.d}`).join("") ?? m.d ?? `[exit ${m.exit}]`)))
+      .map((s) => JSON.parse(s.slice(6)) as { id: string; d?: string; parts?: { cols: number; rows: number; d: string }[]; exit?: number; closed?: boolean; size?: { cols: number; rows: number } })
+      .map((m) => (m.closed ? `[closed ${m.id.slice(0, 4)}]` : m.size ? `[size ${m.size.cols}x${m.size.rows}]` : (m.parts?.map((p) => `<${p.cols}>${p.d}`).join("") ?? m.d ?? `[exit ${m.exit}]`)))
       .join("");
   return { res, text };
 }
@@ -51,6 +51,9 @@ test("ターミナル: 開いて、入力を渡し、出力を受け、終わり
   await waitFor(() => a.text().includes("ready"));
   terms.resize(t.id, 80, 24); // 同じ大きさなら何もしない
   terms.resize(t.id, 100, 30);
+  // 変わったときだけ、つないでいる画面に知らせる
+  assert.deepEqual(a.text().match(/\[size [^\]]*\]/g), ["[size 100x30]"]);
+  assert.equal(other.text(), "");
   assert.ok(terms.input(t.id, "hello\r"));
   await waitFor(() => a.text().includes("got-hello") && a.text().includes("[exit 0]"));
   // 終わったら入力は断る

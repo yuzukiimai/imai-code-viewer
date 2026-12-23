@@ -72,3 +72,15 @@ test("流し直すときは、出たときの幅で描く（zsh の消した % �
   assert.deepEqual(lines(), ["$ a", "$ "]);
   term.dispose();
 });
+
+test("大きさの知らせは、前に届いた出力を描いてから効かせる。流し直しの間に届いたら、その後に順に", async () => {
+  const log: string[] = [];
+  const term = { reset: () => void log.push("reset"), resize: (c: number) => void log.push(`size ${c}`), write: (d: string, done?: () => void) => (d && log.push(d), void queueMicrotask(() => done?.())) };
+  const player = outputPlayer(term, () => void log.push("終わり"));
+  const done = player.replay([{ cols: 80, rows: 24, d: "a" }]);
+  player.write("b");
+  player.resize(50, 24);
+  await done;
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(log, ["reset", "size 80", "a", "b", "終わり", "size 50"]);
+});

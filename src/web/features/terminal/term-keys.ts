@@ -55,12 +55,12 @@ export type Part = { cols: number; rows: number; d: string };
  * 出力を描く。前の出力を流し直す（replay）ときは、出たときと同じ大きさにしてから描く
  * （zsh は幅いっぱいの空白で「%」を消すので、違う幅で描くと「%」が残る）。
  * replaying の間は、xterm の返事をシェルに送らない（出力の中の、端末の種類・色などの問い合わせにまた答え、文字として入ってしまうため）。
- * その間に届いた新しい出力は、流し直しの後に描く
+ * その間に届いた新しい出力と大きさは、流し直しの後に、届いた順で描く
  */
 export function outputPlayer(term: Term, onReplayed: () => void) {
   let run = 0;
   let replaying = false;
-  let waiting: string[] = [];
+  let waiting: (() => void)[] = [];
   return {
     async replay(parts: Part[]) {
       const me = ++run;
@@ -76,13 +76,26 @@ export function outputPlayer(term: Term, onReplayed: () => void) {
         if (me !== run) return;
       }
       replaying = false;
-      for (const d of waiting) term.write(d);
+      for (const f of waiting) f();
       waiting = [];
       onReplayed();
     },
     write(d: string) {
-      if (replaying) waiting.push(d);
+      if (replaying) waiting.push(() => term.write(d));
       else term.write(d);
+    },
+    /** 大きさを変える。前に届いた出力を、前の大きさで描き終えてから */
+    resize(cols: number, rows: number, done?: () => void) {
+      const f = () => {
+        const me = run;
+        term.write("", () => {
+          if (me !== run) return;
+          term.resize(cols, rows);
+          done?.();
+        });
+      };
+      if (replaying) waiting.push(f);
+      else f();
     },
     /** 片付けたあとに、続きを描かない */
     stop: () => void run++,

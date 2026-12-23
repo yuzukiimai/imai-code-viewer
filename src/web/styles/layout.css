@@ -290,4 +290,6 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; backgro
 .term-view:hover .term-close, .term-close:focus-visible { opacity: 1; }
 .term-close:hover { color: var(--ink); background: var(--line); }
 .term-xterm { flex: 1; min-height: 0; }
+/* 重ねて出す（欄の大きさを変えないため）。クリックは下のターミナルへ通す */
+.term-other { position: absolute; right: 14px; bottom: 4px; z-index: 2; margin: 0; padding: 2px 8px; border-radius: 4px; background: var(--bg2); font-size: 12px; pointer-events: none; }
 .term-ended { margin: 2px 0 4px; font-size: 12px; }

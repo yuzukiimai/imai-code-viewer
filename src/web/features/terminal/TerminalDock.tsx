@@ -7,7 +7,9 @@
 // - 下の欄では、上の縁をドラッグで高さを変える（ダブルクリックで元の高さ）
 // - 出力は、プロジェクトごとに 1 本の SSE で全部のターミナルの分が id 付きで届く（ブラウザのつなぎの数を使い切らないため）。
 //   ここで受けて、それぞれのターミナルへ渡す
-// - 描くのは xterm.js。字は Hack Nerd Font（無ければふだんの等幅）。大きさは欄に合わせ、変わったらサーバーにも伝える
+// - 描くのは xterm.js。字は Hack Nerd Font（無ければふだんの等幅）
+// - 大きさはシェルに 1 つだけ。同じターミナルをいくつもの画面（ブラウザのタブ・ウィンドウ）で出しているときは、最後に触った
+//   画面の欄に合わせる。欄に合う大きさをサーバーに頼み、決まった大きさの知らせ（size）を受けて、どの画面も同じ大きさで描く
 import "@xterm/xterm/css/xterm.css";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
@@ -55,7 +57,7 @@ const DRACULA = {
 };
 
 /** 出力の知らせ（サーバーの terminal-service.ts の OutMsg） */
-type OutMsg = { id: string; d?: string; exit?: number; reset?: boolean; parts?: Part[]; closed?: boolean };
+type OutMsg = { id: string; d?: string; size?: { cols: number; rows: number }; exit?: number; reset?: boolean; parts?: Part[]; closed?: boolean };
 type Sink = (m: OutMsg) => void;
 type Subscribe = (id: string, sink: Sink) => () => void;
 
@@ -321,6 +323,8 @@ function ShellView({ t, shown, at, focused, subscribe, focusers, onFocus, onClos
   const box = useRef<HTMLDivElement>(null);
   const termRef = useRef<{ term: Terminal; fit: () => void } | null>(null);
   const [ended, setEnded] = useState<number | undefined>(t.exited);
+  /** ほかの画面の大きさで描いている */
+  const [other, setOther] = useState(false);
 
   useEffect(() => {
     const term = new Terminal({
@@ -341,7 +345,7 @@ function ShellView({ t, shown, at, focused, subscribe, focusers, onFocus, onClos
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(box.current!);
-    termRef.current = { term, fit: () => doFit() };
+    termRef.current = { term, fit: () => claim() };
     focusers.set(t.id, () => term.focus());
 
     // キーの入力: 順番が入れ替わらないよう、送り終わるまで次をためておく
@@ -362,30 +366,59 @@ function ShellView({ t, shown, at, focused, subscribe, focusers, onFocus, onClos
       if (!sending) flush();
     });
 
-    const player = outputPlayer(term, () => doFit());
+    let first = true;
+    const player = outputPlayer(term, () => {
+      // つなぎ直しただけの、触っていない画面では、大きさを取らない
+      if (first || document.hasFocus()) claim();
+      else compare();
+      first = false;
+    });
     // 出力: 1 本の SSE から、このターミナルの分を受ける。つなぎ直すと全部送り直してくる（reset）ので、先に画面を消す
     const unsub = subscribe(t.id, (m) => {
       if (m.reset) player.replay(m.parts ?? [{ cols: term.cols, rows: term.rows, d: m.d ?? "" }]);
+      else if (m.size) player.resize(m.size.cols, m.size.rows, compare);
       else if (m.d) player.write(m.d);
-      if (m.exit !== undefined) setEnded(m.exit);
+      if (m.exit !== undefined) {
+        over = true;
+        setEnded(m.exit);
+      }
     });
 
-    // 大きさ: 欄に合わせ、変わったらサーバーにも伝える
-    let last = "";
-    const doFit = () => {
+    // 大きさ: 欄に合う大きさをサーバーに頼む。描く大きさは、サーバーからの知らせ（size）で変える
+    let over = t.exited !== undefined;
+    let asked = "";
+    const want = () => {
       // 流し直しの間は大きさを変えない（終わったら合わせる）
-      if (player.replaying || !box.current || box.current.offsetParent === null) return;
-      try {
-        fit.fit();
-      } catch {
-        return;
-      }
-      const k = `${term.cols}x${term.rows}`;
-      if (k === last) return;
-      last = k;
-      localStorage.setItem(SIZE_KEY, k);
-      api.terminalResize(t.id, term.cols, term.rows).catch(() => {});
+      if (player.replaying || !box.current || box.current.offsetParent === null) return null;
+      const d = fit.proposeDimensions();
+      if (!d || !Number.isFinite(d.cols) || !Number.isFinite(d.rows)) return null;
+      // サーバーの決まり（terminal-service.ts の clamp）と同じ範囲に
+      return { cols: Math.min(500, Math.max(20, d.cols)), rows: Math.min(200, Math.max(5, d.rows)) };
     };
+    const compare = () => {
+      const d = want();
+      if (d) setOther(!over && (d.cols !== term.cols || d.rows !== term.rows));
+    };
+    /** この画面の大きさにする（触った・出したとき） */
+    const claim = () => {
+      const d = want();
+      if (!d) return;
+      asked = `${d.cols}x${d.rows}`;
+      // シェルが終わっていれば、サーバーは何もしないので、ここで変える
+      if (over) return term.resize(d.cols, d.rows);
+      if (d.cols === term.cols && d.rows === term.rows) return setOther(false);
+      localStorage.setItem(SIZE_KEY, asked);
+      api.terminalResize(t.id, d.cols, d.rows).catch(() => {});
+    };
+    /** 欄の大きさが変わったときだけ合わせる（ほかの画面に合わせて描き直しただけなら、取り返さない） */
+    const doFit = () => {
+      const d = want();
+      if (d && `${d.cols}x${d.rows}` !== asked) claim();
+    };
+    addEventListener("focus", claim);
+    const el = box.current!;
+    el.addEventListener("focusin", claim);
+    el.addEventListener("pointerdown", claim);
     // 境目のドラッグの間、動くたびにシェルに伝えると、入力の行を何度も描き直して乱れる。止まってから 1 回だけ合わせる
     let timer = 0;
     const fitSoon = () => {
@@ -408,6 +441,9 @@ function ShellView({ t, shown, at, focused, subscribe, focusers, onFocus, onClos
       clearTimeout(timer);
       player.stop();
       ro.disconnect();
+      removeEventListener("focus", claim);
+      el.removeEventListener("focusin", claim);
+      el.removeEventListener("pointerdown", claim);
       onData.dispose();
       unsub();
       term.dispose();
@@ -434,6 +470,7 @@ function ShellView({ t, shown, at, focused, subscribe, focusers, onFocus, onClos
         </button>
       )}
       <div class="term-xterm" ref={box} />
+      {other && <p class="term-other sub">ほかの画面の大きさで表示中。クリックでこの画面に合わせる</p>}
       {ended !== undefined && <p class="term-ended sub">シェルが終わりました（終了コード {ended}）。× で閉じるか、＋ で新しく開いてください。</p>}
     </div>
   );

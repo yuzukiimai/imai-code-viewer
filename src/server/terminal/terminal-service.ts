@@ -24,8 +24,8 @@ const PING_MS = 25_000;
 /** ある大きさのときに出た出力 */
 type Part = { cols: number; rows: number; d: string };
 type Session = TerminalInfo & { pty: IPty; parts: Part[]; replies: ReturnType<typeof createReplyFilter> };
-/** 出力の知らせ。reset: ここまでの出力（parts）を全部送り直すので、先に画面を消す。closed: 閉じた */
-type OutMsg = { id: string; d?: string; exit?: number; reset?: boolean; parts?: Part[]; closed?: boolean };
+/** 出力の知らせ。reset: ここまでの出力（parts）を全部送り直すので、先に画面を消す。size: 大きさが変わった（この後の出力は、この大きさのもの）。closed: 閉じた */
+type OutMsg = { id: string; d?: string; size?: { cols: number; rows: number }; exit?: number; reset?: boolean; parts?: Part[]; closed?: boolean };
 
 /**
  * pnpm で入れると、node-pty の作り置き（macOS）の spawn-helper に実行の許可が付かず、
@@ -144,6 +144,8 @@ export function createTerminalService(opts: { shell?: string; args?: string[] } 
       s.pty.resize(c, r);
       if (last.d) s.parts.push({ cols: c, rows: r, d: "" });
       else (last.cols = c), (last.rows = r);
+      // 同じターミナルを出している、ほかの画面もこの大きさで描く（違う幅で描くと崩れる）
+      broadcast(s.project, { id, size: { cols: c, rows: r } });
       return true;
     },
     close(id: string) {
