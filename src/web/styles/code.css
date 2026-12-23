@@ -178,7 +178,10 @@ mark.find-hit.current { background: var(--orange); color: var(--bar); }
 .html-wrap { display: flex; flex-direction: column; height: 100%; }
 .html-blank { flex: none; padding: 10px 14px; border-left: 3px solid var(--orange); background: var(--bg); font-size: var(--fs-sm); }
 .html-blank p { margin: 4px 0 0; }
-.html-preview { flex: 1; min-height: 70vh; width: 100%; border: 0; background: #fff; }
+.html-body { flex: 1; min-height: 70vh; display: flex; }
+.html-side { width: 380px; max-width: 50%; flex: none; overflow: auto; padding: 10px 12px; border-left: 1px solid var(--line); background: var(--bg); }
+.html-side .inline-block { margin: 0 0 12px; max-width: none; }
+.html-preview { flex: 1; min-width: 0; border: 0; background: #fff; }
 .pdf-body { flex: 1; min-height: 70vh; display: flex; }
 /* PDF のページ。灰色の地に、白いページを縦に並べる */
 .pdf-pages { flex: 1; min-width: 0; height: calc(100vh - 140px); overflow: auto; padding: 16px; background: var(--bar); }

@@ -101,6 +101,17 @@ test("外した HTML は、鍵のある URL でプレビューできる。読め
   assert.equal((await get("ignored-site?path=src%2Fa.ts")).status, 404);
 });
 
+test("アプリの枠の中で開いた HTML にだけ、選んだ文字を知らせるスクリプトを足す", async () => {
+  const k = (await api("GET", `/api/projects/${id}/ignored-site?path=dist%2Fdeep%2Findex.html`)).body.key;
+  const get = (p: string, dest: string) => call(env.app.handler, "GET", `/api/projects/${id}/site-ignored/${k}/${p}`, undefined, { "sec-fetch-dest": dest });
+  const html = await get("dist/deep/index.html", "iframe");
+  assert.ok(html.body.startsWith("<p>hi</p>\n"));
+  assert.match(html.body, /icvPick/);
+  assert.equal(html.headers?.["content-length"], String(Buffer.byteLength(html.body)));
+  assert.equal((await get("dist/deep/index.html", "document")).body, "<p>hi</p>\n");
+  assert.equal((await get("dist/app.js", "iframe")).body, "needle();\n");
+});
+
 test("鍵で読める範囲: 丸ごと外したフォルダ。無ければそのファイルだけ", () => {
   const list = ["src/a.ts", "web/b.ts"];
   assert.equal(ignoredScope("dist/x/i.html", list), "dist/");

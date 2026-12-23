@@ -13,11 +13,12 @@
 // - ほかのサイトには埋め込ませない
 import { randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
-import type { ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import type { FileSource } from "../files/file-source.ts";
 import { HttpError } from "../http/respond.ts";
 import type { Router } from "../http/router.ts";
 import type { Workspace } from "../projects/workspace.ts";
+import { PICK_SCRIPT } from "./site-pick.ts";
 
 const TYPES: Record<string, string> = {
   html: "text/html; charset=utf-8",
@@ -90,43 +91,46 @@ export function registerSiteRoutes(r: Router, ws: Workspace) {
     grants.set(key, { id, scope });
     return { key };
   });
-  r.get("/api/projects/:id/site-ignored/:key/*", ({ params, res }) => {
+  r.get("/api/projects/:id/site-ignored/:key/*", ({ params, req, res }) => {
     const path = filePath(params.rest);
     const g = grants.get(params.key!);
     const files = ws.get(params.id!).files;
     const inScope = !!g && (g.scope.endsWith("/") ? path.startsWith(g.scope) : path === g.scope);
     if (!g || g.id !== params.id || (!inScope && !files.listed(path))) throw new HttpError(404, "このフォルダのファイルではありません");
-    return send(files, path, res);
+    return send(files, path, req, res);
   });
-  r.get("/api/projects/:id/site/*", ({ params, res }) => {
+  r.get("/api/projects/:id/site/*", ({ params, req, res }) => {
     const path = filePath(params.rest);
     const files = ws.get(params.id!).files;
     // .gitignore で外したファイルは返さない（HTML の中のスクリプトに、手元だけのファイルを読ませない）
     if (!files.listed(path)) throw new HttpError(404, "このフォルダのファイルではありません");
-    return send(files, path, res);
+    return send(files, path, req, res);
   });
 }
 
 /** 決まり（CSP など）を付けて、ファイルを送る */
-function send(files: FileSource, path: string, res: ServerResponse): undefined {
+function send(files: FileSource, path: string, req: IncomingMessage, res: ServerResponse): undefined {
   const at = files.locate(path);
   if ("error" in at) throw new HttpError(at.status, at.error);
   const ext = path.split(".").at(-1)?.toLowerCase() ?? "";
+  // アプリの枠の中で開いた HTML にだけ、選んだ文字を知らせるスクリプトを足す（別のタブで開いたときは、元のまま）
+  const extra = /^html?$/.test(ext) && req.headers["sec-fetch-dest"] === "iframe" ? PICK_SCRIPT : "";
   res.writeHead(200, {
     "content-type": TYPES[ext] ?? "application/octet-stream",
-    "content-length": String(at.size),
+    "content-length": String(at.size + extra.length),
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
     "content-security-policy": SITE_CSP,
     "referrer-policy": "no-referrer",
   });
   if (at.size === 0) {
-    res.end();
+    res.end(extra);
     return undefined;
   }
   const stream = createReadStream(at.abs);
   stream.on("error", () => res.destroy());
   res.on("close", () => stream.destroy());
-  stream.pipe(res);
+  if (extra) stream.on("end", () => res.end(extra));
+  stream.pipe(res, { end: !extra });
   return undefined;
 }

@@ -25,7 +25,6 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { findInText, type TextMatch } from "../../../shared/search-matcher.ts";
 import type { ReviewThread, SearchQuery } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
-import { blankReason } from "../../lib/html-blank.ts";
 import { highlight } from "../../lib/highlight.ts";
 import { markInHtml, type MarkRange } from "../../lib/mark.ts";
 import { renderInline } from "../../lib/markdown/render.ts";
@@ -55,6 +54,7 @@ import { FindBar } from "./FindBar.tsx";
 import { RelatedDocsMenu } from "./RelatedDocsMenu.tsx";
 import { FileBar, isTestPath, useFileSummary } from "./FileBar.tsx";
 import { OutlineMenu } from "./OutlineMenu.tsx";
+import { HtmlPreview } from "./HtmlPreview.tsx";
 import { useAnnotationsShown, useDiffSplit, useDiffView, useFileBarShown, useHtmlPreview, useJaView, useMdPreview } from "./preferences.ts";
 import { ASK_AT_EVENT, FIND_EVENT, seedText, setLastWord, takeAsk, takeFind } from "../../lib/handoff.ts";
 import { LineMenu, type LineMenuAt } from "./LineMenu.tsx";
@@ -219,6 +219,13 @@ export function CodeView({
     return () => removeEventListener("keydown", onKey);
   }, [preview, pane.focused]);
 
+  // 別のファイルに移ったら、入力欄を閉じ、光らせた名前を消す。
+  // 下の「質問欄を開く」より先に置く（後だと、別のファイルを開いて質問するときに、開いた欄をすぐ閉じてしまう）
+  useEffect(() => {
+    setComposing(null);
+    setSameName(null);
+  }, [path]);
+
   // 「選んだところに質問」などから、行かファイル全体の質問欄を、文を入れて開く
   useEffect(() => {
     if (!pane.focused) return;
@@ -261,11 +268,6 @@ export function CodeView({
     };
   }, [ws.id, path, ws.filesVersion, deleted]);
 
-  // 別のファイルに移ったら、入力欄を閉じ、光らせた名前を消す
-  useEffect(() => {
-    setComposing(null);
-    setSameName(null);
-  }, [path]);
   useEffect(() => {
     if (sameName) setLastWord(sameName);
   }, [sameName]);
@@ -675,7 +677,19 @@ export function CodeView({
         </div>
       )}
       {preview && isHtml ? (
-        <HtmlPreview path={path} site={site} text={text} />
+        <HtmlPreview
+          path={path}
+          site={site}
+          text={text}
+          items={byPlace}
+          composer={composing && composing.start > 0 ? renderComposer(composing) : null}
+          onAsk={(r, q) => {
+            if (r) return compose(r, "ask", q);
+            setComposeInit({ mode: "ask", text: q, n: (composeInit?.n ?? 0) + 1 });
+            setComposing(WHOLE_FILE);
+            rootRef.current?.closest(".main")?.scrollTo({ top: 0 });
+          }}
+        />
       ) : preview ? (
         <MarkdownPreview
           path={path}
@@ -769,6 +783,19 @@ export function CodeView({
     ));
   }
 
+  function renderComposer(range: Range) {
+    return (
+      <LineComposer
+        key={composeInit?.n ?? 0}
+        path={path}
+        range={range}
+        initialMode={composeInit?.mode}
+        initialText={composeInit?.text}
+        onDone={() => (setComposing(null), setComposeInit(null))}
+      />
+    );
+  }
+
   function renderReviews(reviews: ReviewThread[] | undefined) {
     return reviews?.map((t) => (
       <div class="inline-block" key={t.id}>
@@ -816,16 +843,7 @@ export function CodeView({
           row
         )}
         {pair && renderReviews(reviewByRemoved.get(`${pair.after}:${pair.index}`))}
-        {composing && composing.start > 0 && composing.end === n && (
-          <LineComposer
-            key={composeInit?.n ?? 0}
-            path={path}
-            range={composing}
-            initialMode={composeInit?.mode}
-            initialText={composeInit?.text}
-            onDone={() => (setComposing(null), setComposeInit(null))}
-          />
-        )}
+        {composing && composing.start > 0 && composing.end === n && renderComposer(composing)}
         <LineItemsView items={items} />
         {renderReviews(reviews)}
         {split ? renderExtra(n) : n === lineCount && renderRemoved(n)}
@@ -853,35 +871,4 @@ function useSiteUrl(path: string, on: boolean): { url: string; error: string } {
   }, [ws.id, path, on, ready, listed]);
   if (listed) return { url: api.siteUrl(ws.id, path), error: "" };
   return got.path === path ? got : { url: "", error: "" };
-}
-
-/**
- * HTML のプレビュー。フォルダの中のファイルを、パスの形の URL（server/routes/site.ts）で枠の中に出す。
- * 枠には sandbox を付ける（サーバーも付ける）。スクリプトは動くが、このアプリには触れない。
- * ファイルが変わったら読み直す
- */
-function HtmlPreview({ path, site, text }: { path: string; site: { url: string; error: string }; text: string | null }) {
-  const ws = useWorkspace();
-  const blank = useMemo(() => (text === null ? null : blankReason(text)), [text]);
-  if (!site.url) return <p class={`empty ${site.error ? "error" : ""}`}>{site.error || "読み込んでいます…"}</p>;
-  return (
-    <>
-      {blank && (
-        <div class="html-blank" role="note">
-          <b>この HTML は、プレビューでは真っ白になりそうです。</b>
-          <p>
-            中身が空で、スクリプト（<code>{blank.src}</code>）が後から画面を描く作りですが、そのスクリプトを読めません。{blank.why}。
-          </p>
-          <p>画面を見るには、この HTML のプロジェクトを動かして（<code>pnpm dev</code> など）、ブラウザで開いてください。</p>
-        </div>
-      )}
-      <iframe
-        class="html-preview"
-        title={`${path} のプレビュー`}
-        src={`${site.url}?v=${ws.filesVersion}`}
-        sandbox="allow-scripts"
-        referrerpolicy="no-referrer"
-      />
-    </>
-  );
 }
