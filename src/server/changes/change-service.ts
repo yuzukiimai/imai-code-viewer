@@ -57,7 +57,7 @@ export function createChangeService({ root, isGit, checkout, baseRef }: ChangeSe
       git(root, ["diff", "--numstat", "-M", "-z", b.sha]),
       git(root, ["log", "--format=%H%x1f%an%x1f%aI%x1f%s", "-n", "300", `${b.sha}..HEAD`]),
       git(root, ["rev-parse", "HEAD"]),
-      git(root, ["status", "--porcelain", "--untracked-files=no"]),
+      git(root, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=no"]),
     ]);
     const stats = parseNumstat(nums);
     const files: ChangedFile[] = parseNameStatus(names)

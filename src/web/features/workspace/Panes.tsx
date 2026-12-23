@@ -14,6 +14,7 @@ import { navigate, sameRouteListeners, type Route } from "../../app/route.ts";
 import { WROTE_EVENT } from "../../api/client.ts";
 import { MOD } from "../../lib/platform.ts";
 import { useStored } from "../../lib/stored.ts";
+import { parseGitDiffKey } from "../git/diff-rows.ts";
 import { FileIcon } from "../files/FileIcon.tsx";
 import { useWorkspace } from "./context.ts";
 import { activeKey, endShells, focusShell, openShell } from "../terminal/shells.ts";
@@ -71,6 +72,9 @@ type Lines = ProjectRoute["lines"];
 const MAP_NAMES: Record<string, string> = { changes: "変更", overview: "設計", all: "機能の地図（全部）", join: "つないだ地図", "join-lite": "つないだ地図（入口の線なし）" };
 const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 
+/** 開いただけなら、次に開いたものと入れ替わるタブか */
+const isPreview = (k: string) => k.startsWith("file:") || k.startsWith("map:git:");
+
 /** ドラッグ中のタブ（dragover では dataTransfer の中身を読めないので、ここに置く） */
 let dragging: { pane: string; key: string } | null = null;
 
@@ -113,11 +117,11 @@ export function Panes({ route, render, onTermDown }: { route: ProjectRoute; /** 
   };
 
   // URL が変わったら（ファイルを開いた・戻る・進む）、選んでいるペインで開く。
-  // 仮のタブにするのはファイルだけ（地図・トップなどは残す）
+  // 仮のタブにするのはファイルと git の差分だけ（地図・トップなどは残す）
   useEffect(() => {
     if (routeKey === synced.current) return;
     synced.current = routeKey;
-    const next = openTab(ref.current, routeKey, { pin: !routeKey.startsWith("file:") });
+    const next = openTab(ref.current, routeKey, { pin: !isPreview(routeKey) });
     ref.current = next;
     save.current(next);
   }, [routeKey]);
@@ -129,7 +133,7 @@ export function Panes({ route, render, onTermDown }: { route: ProjectRoute; /** 
       const k = routeRef.current;
       if (focused(ref.current).active === k) return;
       synced.current = k;
-      const next = openTab(ref.current, k, { pin: !k.startsWith("file:") });
+      const next = openTab(ref.current, k, { pin: !isPreview(k) });
       ref.current = next;
       save.current(next);
     };
@@ -262,6 +266,8 @@ export function Panes({ route, render, onTermDown }: { route: ProjectRoute; /** 
     if (isTerm(k)) return termName;
     const { file, map } = routeOfKey(k);
     if (file) return base(file);
+    const gd = parseGitDiffKey(map!);
+    if (gd) return `${base(gd.path)}（${gd.staged ? "ステージ済み" : "変更"}）`;
     const conv = parseConvertKey(map!);
     if (conv) return `${CONVERT_SHORT[conv.kind]}: ${base(convertedName(conv.path, conv.kind))}`;
     if (map!.startsWith("flow:SCREEN ")) return `画面の流れ: ${map!.slice(12)}`;
@@ -373,6 +379,7 @@ export function Panes({ route, render, onTermDown }: { route: ProjectRoute; /** 
                 onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, pane: p.id, key: k }))}
               >
                 {k.startsWith("file:") && <FileIcon path={k.slice(5)} />}
+                {k.startsWith("map:git:") && <FileIcon path={parseGitDiffKey(k.slice(4))?.path ?? ""} />}
                 {k.startsWith("map:conv:") && <ConvIcon k={k} />}
                 <span class="ptab-name">{label(k)}</span>
                 <button

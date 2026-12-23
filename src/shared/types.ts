@@ -97,6 +97,59 @@ export type ChangedFile = {
   binary?: boolean;
 };
 
+/** 「Git」タブの 1 行。同じファイルが、ステージ済みと変更の両方に出ることがある */
+export type GitFile = {
+  path: string;
+  oldPath?: string;
+  status: ChangedFile["status"];
+  staged: boolean;
+  untracked?: boolean;
+  /** 秘匿ファイル（.env など）。中身は見せず、「全部」ではステージに入れない */
+  secret?: boolean;
+  added?: number;
+  removed?: number;
+};
+export type GitStatus = {
+  /** 使えないわけ（取り出したもの・git でないフォルダなど）。使えるなら無い */
+  reason?: string;
+  /** ブランチに居なければ null */
+  branch: string | null;
+  head: string | null;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  files: GitFile[];
+  /** files は多すぎると途中までなので、全部の数 */
+  total: { staged: number; work: number };
+  conflicts: string[];
+  /** 途中の作業（merge・rebase など） */
+  operation?: string;
+  /** まだ送っていないコミットか、送り先に無いブランチがある */
+  canPush: boolean;
+};
+export type GitDiff = Partial<Omit<GitFile, "path" | "staged">> & {
+  path: string;
+  staged: boolean;
+  /** もう差分が無い（コミットした・ステージを変えたなど） */
+  gone?: boolean;
+  binary: boolean;
+  truncated?: boolean;
+  /** lines は先頭の 1 字が、変わらない行（空白）・足した行（+）・消した行（-）・注（\\） */
+  hunks: { oldStart: number; newStart: number; title: string; lines: string[] }[];
+};
+export type PushPlan = {
+  remote: string;
+  branch: string;
+  head: string;
+  /** 送り先に、まだこのブランチが無い */
+  fresh: boolean;
+  /** みんなで使うブランチ（develop・main・master） */
+  shared: boolean;
+  count: number;
+  /** 新しいものから 50 個まで */
+  commits: CommitInfo[];
+};
+
 export type CommitInfo = { sha: string; subject: string; author: string; date: string };
 
 export type ChangesResult = {
@@ -404,7 +457,9 @@ export type ServerEvent =
   | { type: "summary-changed" }
   | { type: "ja-batch-changed" }
   | { type: "live"; id: string; text: string; activity: string }
-  | { type: "files-changed" };
+  | { type: "files-changed" }
+  /** ステージ・コミット・ブランチが変わった */
+  | { type: "git-changed" };
 
 // ---- コードの変換（TypeScript → JavaScript・やさしい書き方） ----
 

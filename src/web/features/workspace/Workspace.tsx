@@ -28,6 +28,9 @@ import { TourPlayer } from "../learn/TourPlayer.tsx";
 import { PageQuestions } from "../threads/PageQuestions.tsx";
 import { SelectionAsk } from "../threads/SelectionAsk.tsx";
 import { useAnnotationsShown, useFileBarShown, useJaAllToggle } from "../viewer/preferences.ts";
+import { parseGitDiffKey } from "../git/diff-rows.ts";
+import { GitDiffView } from "../git/GitDiffView.tsx";
+import { GitPanel } from "../git/GitPanel.tsx";
 import { NavPanel } from "../nav/NavPanel.tsx";
 import { focusTreeSearch } from "../files/tree-search.ts";
 import { useNav } from "../nav/useNav.ts";
@@ -47,9 +50,9 @@ import { TermSlot } from "../terminal/TermSlot.tsx";
 import { allPanes, isTerm, MDPREV, parseLayout, routeOfKey, TERM_EVENT, termId, termKeys, type TermChange } from "./panes.ts";
 import { useProjectData } from "./useProjectData.ts";
 
-type Tab = "files" | "walk" | "changes" | "search" | "refs" | "threads" | "notes";
+type Tab = "files" | "walk" | "changes" | "git" | "search" | "refs" | "threads" | "notes";
 // 並び（ファイル・検索・質問・メモ・参照）。「変更」は差分があるときだけ、ファイルの次に出す
-const TABS: Record<Tab, string> = { files: "ファイル", walk: "たどる", changes: "変更", search: "検索", threads: "質問", notes: "メモ", refs: "参照" };
+const TABS: Record<Tab, string> = { files: "ファイル", walk: "たどる", changes: "変更", git: "Git", search: "検索", threads: "質問", notes: "メモ", refs: "参照" };
 
 type ProjectRoute = Extract<Route, { page: "project" }>;
 
@@ -374,6 +377,10 @@ export function Workspace({ route }: { route: ProjectRoute }) {
 
   // タブの数は、解決したものも含めた全部（利用者に確かめて決めた）
   const openNotes = data.notes.length;
+  // 取り出した PR/MR・ブランチは、ブランチから切り離してあるので、コミットできない
+  const hasGit = !!data.project?.isGit && !data.project.checkout;
+  // 両方に出るファイルは 1 つと数える
+  const gitCount = new Set(data.git?.files.map((f) => f.path)).size;
 
   return (
     <WorkspaceContext.Provider value={ctx}>
@@ -453,10 +460,11 @@ export function Workspace({ route }: { route: ProjectRoute }) {
         </header>
         <aside class="side">
           <nav class="tabs">
-            {(Object.keys(TABS) as Tab[]).filter((k) => k !== "changes" || data.changes).map((k) => (
+            {(Object.keys(TABS) as Tab[]).filter((k) => (k !== "changes" || data.changes) && (k !== "git" || hasGit)).map((k) => (
               <button key={k} aria-selected={tab === k} onClick={() => setTab(k)}>
                 {TABS[k]}
                 {k === "notes" && openNotes > 0 && <small> {openNotes}</small>}
+                {k === "git" && gitCount > 0 && <small> {gitCount}</small>}
                 {k === "changes" && data.changes && <small> {data.changes.files.length}</small>}
               </button>
             ))}
@@ -471,6 +479,11 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             {data.changes && (
               <div class="side-pane" hidden={tab !== "changes"}>
                 <ChangesPanel current={route.file} />
+              </div>
+            )}
+            {hasGit && (
+              <div class="side-pane" hidden={tab !== "git"}>
+                <GitPanel current={route.map ?? null} />
               </div>
             )}
             <div class="side-pane" hidden={tab !== "search"}>
@@ -523,6 +536,8 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             if (key === MDPREV) return md ? <CodeView key={`md:${md}`} path={md} lines={null} forcePreview /> : <p class="pane-empty">.md のファイルを開くと、ここにプレビューを出します。</p>;
             const r = routeOfKey(key);
             if (r.map === "changes") return <ChangesPage />;
+            const gd = r.map ? parseGitDiffKey(r.map) : null;
+            if (gd) return <GitDiffView key={r.map} path={gd.path} staged={gd.staged} />;
             const conv = r.map ? parseConvertKey(r.map) : null;
             if (conv) return <ConvertView key={r.map} kind={conv.kind} path={conv.path} />;
             if (r.map) return <LazyMapView key={r.map} which={r.map} />;

@@ -43,7 +43,7 @@ src/
     code/                import のつながり（code-service.ts）、import の書き方をファイルの場所に直す（resolve.ts。tsconfig の paths・パッケージ・profile の importAliases）、よく使うライブラリの説明（libs.ts）、組み込み・ライブラリの関数と早見表の書き方の使われ方（usage.ts）、起動の入口と入口からの道・層のつながり（entries.ts）、読み手（readers.ts。URL の一覧・テーブル・画面・画面が呼ぶ URL）、データの流れ（signals.ts。同じ名前で結ばれた送る側と受け取る側）、import した名前とまとめ役を通した使い方（import-names.ts）
     lsp/                 言語サーバー（LSP）との通信、定義・参照・ホバー・名前で探す・呼び出し階層。無い言語は文字の検索で代わりに探す。
                          処理の流れ（flow.ts。URL・画面から、呼び出し階層と実装をたどる）。ホバーの「部品の出どころ（DI）」（di.ts）
-    git/                 git・gh・glab を動かす道具（run.ts）と、ref を調べる道具（refs.ts）、行の変更履歴（blame.ts）
+    git/                 git・gh・glab を動かす道具（run.ts）と、ref を調べる道具（refs.ts）、行の変更履歴（blame.ts）。「Git」タブの操作（git-service.ts。見ているフォルダの git を書き換えるのはここだけ。道は routes/git.ts）と、状態の読み取り（status-parse.ts）
     hosts/               PR（GitHub の gh）・MR（GitLab の glab）を同じ形（Host）で読む。detect.ts がどちらかを決める
     checkouts/           ブランチ・PR/MR の一覧と、git worktree での取り出し・取り直し・片付け
     （routes/pdfjs.ts は、pdf.js が PDF を描くときに読みに来る付属のファイル（文字の対応表・基本の字の形など）を node_modules/pdfjs-dist から返す）
@@ -65,6 +65,7 @@ src/
     features/walk/       左の欄の「たどる」。入口から 1 つずつ先へ進む（WalkPanel.tsx）。進める先の決め方はサーバーの code/walk.ts
     features/convert/    コードの変換の結果のタブ（ConvertView.tsx。map=conv:js:<path>）とルールの編集。見出しのボタン（JS にする・やさしく・JS＋やさしく）は viewer/ConvertButtons.tsx
     features/syntax/     文法の早見表と、辞書の項目の表示
+    features/git/        左の「Git」タブ（GitPanel.tsx）と、真ん中の差分（GitDiffView.tsx。map=git:staged:<パス>・git:work:<パス>。行の組み立ては diff-rows.ts）
     features/changes/    ブランチ・PR/MR: 上の帯の一覧（BranchMenu）、真ん中の「変更」タブ（ChangesPage。タブの名前は map:changes）、左の「変更」タブ（ファイルの一覧）、コードの差分の色、PR/MR のコメント（ReviewThreadView。出す行と、指摘への質問の結びつけは review-place.ts）
     lib/                 機能をまたいで使う、画面に依存しない道具（エスケープ、色付け、Markdown の変換）
     lib/markdown/        parse（ブロックに分け、元の行の番号を持たせる）→ render（HTML の文字にする）

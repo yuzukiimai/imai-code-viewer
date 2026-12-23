@@ -7,6 +7,7 @@ import type {
   JaStates,
   ChangeSummary,
   ChangesResult,
+  GitStatus,
   GlossaryState,
   PrimerCategory,
   ModelOption,
@@ -48,6 +49,8 @@ export function useProjectData(id: string) {
   const [convertTicks, setConvertTicks] = useState<Record<string, number>>({});
   /** 比べる元からの差分。差分を出さないフォルダなら null */
   const [changes, setChanges] = useState<ChangesResult | null>(null);
+  /** 「Git」タブの、ステージ・ブランチの様子 */
+  const [git, setGit] = useState<GitStatus | null>(null);
   /** PR/MR のコメント。PR/MR を取り出したものでなければ null */
   const [review, setReview] = useState<ReviewComments | null>(null);
   /** 指摘ごとの、Claude への質問（指摘の id → 質問） */
@@ -82,6 +85,7 @@ export function useProjectData(id: string) {
     // 変更が変わると、まとめが古くなることがある
     api.changeSummary(id).then(setChangeSummary).catch(() => {});
   }, [id]);
+  const reloadGit = useCallback(() => api.gitStatus(id).then(setGit).catch(() => {}), [id]);
   /** refresh: ホスト（gh・glab）から読み直す */
   const reloadReview = useCallback(
     (refresh: boolean) => {
@@ -109,6 +113,7 @@ export function useProjectData(id: string) {
         .catch((e) => setError(e.message));
       reloadFiles();
       reloadChanges();
+      reloadGit();
       reloadThreads();
       reloadNotes();
       reloadReads();
@@ -149,9 +154,13 @@ export function useProjectData(id: string) {
         setProfileDraftVersion((v) => v + 1);
       } else if (e.type === "live") {
         setLive((l) => ({ ...l, [e.id]: { text: e.text, activity: e.activity } }));
+      } else if (e.type === "git-changed") {
+        reloadGit();
+        reloadChanges();
       } else if (e.type === "files-changed") {
         reloadFiles();
         reloadChanges();
+        reloadGit();
         // 行の付け直しがあるかもしれない
         reloadThreads();
         reloadNotes();
@@ -164,7 +173,7 @@ export function useProjectData(id: string) {
       }
     };
     return openWhileVisible(api.eventsUrl(id), onEvent, loadAll);
-  }, [id, reloadFiles, reloadChanges, reloadReview, reloadThreads, reloadNotes, reloadReads, reloadTours, reloadGlossary, reloadJaPaths]);
+  }, [id, reloadFiles, reloadChanges, reloadGit, reloadReview, reloadThreads, reloadNotes, reloadReads, reloadTours, reloadGlossary, reloadJaPaths]);
 
   // .gitignore で外したファイル。切り替えがオンのときだけ読む。
   // dist などの中の変化はサーバーが見張らないので、タブが見えたときにも読み直す
@@ -222,6 +231,8 @@ export function useProjectData(id: string) {
     reloadThreads,
     changes,
     reloadChanges,
+    git,
+    reloadGit,
     review,
     reviewQuestions,
     reviewBusy,
