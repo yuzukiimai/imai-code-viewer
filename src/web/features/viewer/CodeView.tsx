@@ -99,9 +99,9 @@ export function CodeView({
   const changed = ws.changedFiles.get(path);
   /** 消したファイル（今のフォルダには無い）。変わる前の中身を、コードの表示だけで見せる */
   const deleted = changed?.status === "deleted" && !ws.fileSet.has(path);
-  // .gitignore で外した HTML は、プレビューを出さない（サーバーが返さない。server/routes/site.ts）
-  const isHtml = useMemo(() => /\.html?$/i.test(path) && ws.files.includes(path), [path, ws.files]);
+  const isHtml = /\.html?$/i.test(path);
   const [htmlPreview, setHtmlPreview] = useHtmlPreview();
+  const site = useSiteUrl(path, isHtml && htmlPreview && !deleted);
   const preview = ((isMd && (forcePreview || (mdPreview && !forceCode))) || (isHtml && htmlPreview)) && !deleted;
   const read = !!ws.reads[path];
   /** ファイル内検索。null なら帯を閉じている */
@@ -565,8 +565,8 @@ export function CodeView({
             {htmlPreview ? "コードで見る" : "プレビューで見る"}
           </button>
         )}
-        {isHtml && !deleted && htmlPreview && (
-          <a class="toggle" href={api.siteUrl(ws.id, path)} target="_blank" rel="noopener" title="プレビューを、ブラウザの別のタブで開く">
+        {isHtml && !deleted && htmlPreview && site.url && (
+          <a class="toggle" href={site.url} target="_blank" rel="noopener" title="プレビューを、ブラウザの別のタブで開く">
             ↗
           </a>
         )}
@@ -674,7 +674,7 @@ export function CodeView({
         </div>
       )}
       {preview && isHtml ? (
-        <HtmlPreview path={path} />
+        <HtmlPreview path={path} site={site} />
       ) : preview ? (
         <MarkdownPreview
           path={path}
@@ -833,18 +833,40 @@ export function CodeView({
   }
 }
 
+/** HTML のプレビューの URL。.gitignore で外した HTML は、サーバーから鍵を受け取って作る（server/routes/site.ts） */
+function useSiteUrl(path: string, on: boolean): { url: string; error: string } {
+  const ws = useWorkspace();
+  const ready = ws.files.length > 0;
+  const listed = useMemo(() => on && ws.files.includes(path), [on, path, ws.files]);
+  const [got, setGot] = useState({ path: "", url: "", error: "" });
+  useEffect(() => {
+    if (!on || !ready || listed) return;
+    let alive = true;
+    api
+      .ignoredSiteUrl(ws.id, path)
+      .then((url) => alive && setGot({ path, url, error: "" }))
+      .catch((e) => alive && setGot({ path, url: "", error: `プレビューを出せませんでした: ${e.message}` }));
+    return () => {
+      alive = false;
+    };
+  }, [ws.id, path, on, ready, listed]);
+  if (listed) return { url: api.siteUrl(ws.id, path), error: "" };
+  return got.path === path ? got : { url: "", error: "" };
+}
+
 /**
  * HTML のプレビュー。フォルダの中のファイルを、パスの形の URL（server/routes/site.ts）で枠の中に出す。
  * 枠には sandbox を付ける（サーバーも付ける）。スクリプトは動くが、このアプリには触れない。
  * ファイルが変わったら読み直す
  */
-function HtmlPreview({ path }: { path: string }) {
+function HtmlPreview({ path, site }: { path: string; site: { url: string; error: string } }) {
   const ws = useWorkspace();
+  if (!site.url) return <p class={`empty ${site.error ? "error" : ""}`}>{site.error || "読み込んでいます…"}</p>;
   return (
     <iframe
       class="html-preview"
       title={`${path} のプレビュー`}
-      src={`${api.siteUrl(ws.id, path)}?v=${ws.filesVersion}`}
+      src={`${site.url}?v=${ws.filesVersion}`}
       sandbox="allow-scripts"
       referrerpolicy="no-referrer"
     />

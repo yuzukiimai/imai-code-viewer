@@ -337,6 +337,7 @@
 - presentation 層の札の字を「presentation（画面）」「presentation（API）」「presentation（裏の処理）」に分けた（利用者の希望。色だけでは違いが分からないため）。routes/ の下の画面のファイル（.tsx など）が画面、routes・controllers・handlers・middleware が API、workers が裏の処理
 - ツリーに「外したファイルも」の切り替えを足した（利用者の希望。`icv.treeIgnored`。はじめは切）。`.gitignore` で外したファイルを薄い斜めの字で出す
   - ふだんの一覧（FileSource の `list`）には混ぜず、`listIgnored`（`/ignored-files`）で別に返す。検索・機能の地図・入口探しに、ビルドしたものが混ざらないようにするため。開く・質問・メモは `has`・`read` が外したファイルも受ける
-  - 切り替えはツリーに出すかどうかだけで、サーバーは切でも開ける（質問の札などから開き直せるように）。HTML のプレビュー（site）だけは `listed` で確かめ、外したファイルを返さない（HTML の中のスクリプトに手元だけのファイルを読ませないため）
+  - 切り替えはツリーに出すかどうかだけで、サーバーは切でも開ける（質問の札などから開き直せるように）。ふつうの HTML のプレビュー（site）だけは `listed` で確かめ、外したファイルを返さない（HTML の中のスクリプトに手元だけのファイルを読ませないため）
+  - 外した HTML もプレビューできるようにした（利用者の希望。coverage の結果など）。当てられない鍵の入った別の URL（`site-ignored/<鍵>/…`）で返す。鍵は画面だけが `ignored-site` で受け取れるので、ふつうの HTML のスクリプトからは外したファイルを読めないまま。鍵で読める外したファイルは、その HTML が入っている丸ごと外したフォルダの中だけ。`/` で始まるパスで部品を読む HTML（Vite のビルドなど）は出ない
   - 外したファイルには秘匿情報が入りやすいので、ふだんより広めに隠す（`isIgnoredSecretPath`: tfstate・tfvars・.envrc・名前に secret や token の入るもの・.ssh や secrets のフォルダなど）。node_modules・仮想環境・キャッシュ・アプリの保存データ・シンボリックリンクも出さない
   - 集めるのは、git に外したフォルダの名前だけを聞き（`ls-files --directory`）、中は自分でたどる（node_modules の中まで数えさせないため）。20,000 個まで

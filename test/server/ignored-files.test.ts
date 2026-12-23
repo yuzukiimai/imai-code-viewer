@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import { createFileSource } from "../../src/server/files/file-source.ts";
 import { isIgnoredSecretPath } from "../../src/server/files/secrets.ts";
+import { ignoredScope } from "../../src/server/routes/site.ts";
 import { call, makeApp, makeFolder } from "./helpers.ts";
 
 let env: ReturnType<typeof makeApp>;
@@ -74,9 +75,38 @@ test("外したファイルに質問・メモ・読んだ印を付けられる",
   assert.equal(n.status, 200, JSON.stringify(n.body));
 });
 
-test("HTML のプレビューには、外したファイルを返さない", async () => {
+test("ふつうの HTML のプレビューには、外したファイルを返さない", async () => {
   assert.equal((await api("GET", `/api/projects/${id}/site/dist/deep/index.html`)).status, 404);
   assert.equal((await api("GET", `/api/projects/${id}/site/dist/app.js`)).status, 404);
+});
+
+test("外した HTML は、鍵のある URL でプレビューできる。読めるのは、その外したフォルダの中と、ふだんの一覧のものだけ", async () => {
+  const get = (p: string) => api("GET", `/api/projects/${id}/${p}`);
+  const k = await get("ignored-site?path=dist%2Fdeep%2Findex.html");
+  assert.equal(k.status, 200);
+  const base = `site-ignored/${k.body.key}`;
+  const html = await get(`${base}/dist/deep/index.html`);
+  assert.equal(html.body, "<p>hi</p>\n");
+  assert.match(String(html.headers?.["content-security-policy"]), /^sandbox allow-scripts;.*connect-src 'none'/);
+  assert.equal((await get(`${base}/dist/deep/`)).body, "<p>hi</p>\n");
+  assert.equal((await get(`${base}/dist/app.js`)).body, "needle();\n");
+  assert.equal((await get(`${base}/src/a.ts`)).status, 200);
+  for (const p of ["local/note.txt", "src/debug.log", ".env", "dist/.ENV", "dist/etc/hosts", "dist/node_modules/y.js", "dist%2F..%2Flocal%2Fnote.txt", "dist/none.js"]) {
+    assert.equal((await get(`${base}/${p}`)).status, 404, p);
+  }
+  // 鍵が違う・HTML でない・外していないファイル
+  assert.equal((await get("site-ignored/xxx/dist/deep/index.html")).status, 404);
+  assert.equal((await get("site-ignored/xxx/src/a.ts")).status, 404);
+  assert.equal((await get("ignored-site?path=dist%2Fapp.js")).status, 404);
+  assert.equal((await get("ignored-site?path=src%2Fa.ts")).status, 404);
+});
+
+test("鍵で読める範囲: 丸ごと外したフォルダ。無ければそのファイルだけ", () => {
+  const list = ["src/a.ts", "web/b.ts"];
+  assert.equal(ignoredScope("dist/x/i.html", list), "dist/");
+  assert.equal(ignoredScope("web/dist/x/i.html", list), "web/dist/");
+  assert.equal(ignoredScope("src/i.html", list), "src/i.html");
+  assert.equal(ignoredScope("i.html", list), "i.html");
 });
 
 test("保存データの場所は出さない。git でないフォルダは空", () => {

@@ -109,6 +109,11 @@ export const api = {
   rawUrl: (id: string, path: string) => `/api/projects/${q(id)}/raw?path=${q(path)}`,
   /** HTML のプレビュー用。パスの形なので、HTML の中の相対パスもそのまま読める（server/routes/site.ts） */
   siteUrl: (id: string, path: string) => `/api/projects/${q(id)}/site/${path.split("/").map(q).join("/")}`,
+  /** .gitignore で外した HTML のプレビュー用。読むための鍵を受け取って、URL を作る */
+  ignoredSiteUrl: (id: string, path: string) =>
+    request<{ key: string }>("GET", `/api/projects/${q(id)}/ignored-site?path=${q(path)}`).then(
+      (r) => `/api/projects/${q(id)}/site-ignored/${r.key}/${path.split("/").map(q).join("/")}`,
+    ),
   search: (id: string, s: SearchQuery) => {
     const p = new URLSearchParams({ q: s.q });
     if (s.caseSensitive) p.set("cs", "1");
