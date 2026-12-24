@@ -1,7 +1,7 @@
 // 「Git」タブ（server/git/git-service.ts）のテスト。使い捨てのリポジトリと origin（どちらも手元のフォルダ）だけを使う。
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -213,6 +213,53 @@ test("取り出したもの・リポジトリの途中のフォルダでは使�
     execFileSync("mkdir", [join(r.a, "sub")]);
     assert.match((await r.service(join(r.a, "sub")).status()).reason!, /途中のフォルダ/);
     assert.ok(existsSync(r.a));
+  } finally {
+    r.done();
+  }
+});
+
+test("ブランチと同じ名前のタグがあっても、そのブランチに送る", async () => {
+  const r = repo();
+  try {
+    r.sh(r.a, "tag", "develop");
+    r.sh(r.a, "commit", "-q", "--allow-empty", "-m", "2 つ目");
+    const plan = await r.svc.pushPlan();
+    assert.deepEqual([plan.branch, plan.fresh, plan.shared, plan.count], ["develop", false, true, 1]);
+    await r.svc.push(plan);
+    assert.equal(r.sh(r.origin, "for-each-ref", "--format=%(refname)", "refs/heads"), "refs/heads/develop");
+    assert.equal(r.sh(r.origin, "rev-parse", "refs/heads/develop"), plan.head);
+  } finally {
+    r.done();
+  }
+});
+
+test("外したフォルダの中の、git にあるファイルもステージに入る。コミットが無くても外せる。リンクに変えた差分", async () => {
+  const r = repo();
+  try {
+    mkdirSync(join(r.a, "dist"));
+    writeFileSync(join(r.a, "dist/x"), "1\n");
+    r.sh(r.a, "add", "dist/x");
+    writeFileSync(join(r.a, ".gitignore"), "dist/\n");
+    r.sh(r.a, "commit", "-q", "-m", "x");
+    writeFileSync(join(r.a, "dist/x"), "2\n");
+    rmSync(join(r.a, "old.ts"));
+    await r.svc.stage(null);
+    const s = await r.svc.status();
+    assert.deepEqual([names(s, true).sort(), names(s, false)], [[".gitignore", "dist/x", "old.ts"], []]);
+
+    rmSync(join(r.a, "a.ts"));
+    symlinkSync("b.ts", join(r.a, "a.ts"));
+    const text = (await r.svc.diff("a.ts", false)).hunks.flatMap((h) => h.lines).join("\n");
+    assert.ok(text.includes("+b.ts") && !text.includes("/dev/null"), text);
+
+    const n = join(r.work, "new");
+    r.sh(r.work, "init", "-q", n);
+    writeFileSync(join(n, "f"), "1\n");
+    const svc = r.service(n);
+    await svc.stage(["f"]);
+    writeFileSync(join(n, "f"), "2\n");
+    await svc.unstage(["f"]);
+    assert.deepEqual([names(await svc.status(), true), readFileSync(join(n, "f"), "utf8")], [[], "2\n"]);
   } finally {
     r.done();
   }

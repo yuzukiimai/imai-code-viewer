@@ -95,6 +95,8 @@ export function createTerminalService(opts: { shell?: string; args?: string[] } 
         broadcast(project, { id: s.id, exit: exitCode });
       });
       sessions.set(s.id, s);
+      // もうつないでいる画面には、今の画面を送らないので、大きさを知らせる（知らないと、80 桁のまま描いてしまう）
+      broadcast(project, { id: s.id, size: { cols, rows } });
       return info(s);
     },
     /** そのプロジェクトの全部のターミナルの出力をつなぐ（SSE。1 本）。今の画面を先に送る */

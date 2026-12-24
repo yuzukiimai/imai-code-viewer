@@ -140,7 +140,8 @@ export function CodeView({
     const ro = new ResizeObserver(() => root.style.setProperty("--head-h", `${head.offsetHeight}px`));
     ro.observe(head);
     return () => ro.disconnect();
-  }, []);
+    // 読み込みが終わるまで、見出しは無い
+  }, [text === null, !!error]);
   /** 自分で選んだ行（行番号・「+」・選んだところに質問）。URL の L= がこれと同じなら、移動も光らせもしない */
   const [picked, setPicked] = useState<Range | null>(null);
   const pick = (r: Range) => {
@@ -349,8 +350,13 @@ export function CodeView({
       return { matches: [], findError: (e as Error).message };
     }
   }, [find, text, preview]);
+  const placed = useRef("");
   // 言葉を変えたら、選んだ行（無ければ、今見ている所）より下の最初の当たりから
   useEffect(() => {
+    // ファイルが変わっただけなら、今の当たりのまま（前の行へ引き戻さない）
+    const asked = find ? JSON.stringify(find) : "";
+    if (matches.length && placed.current === asked) return;
+    placed.current = matches.length ? asked : "";
     if (!matches.length) return setFindIndex(0);
     let from = lines?.start ?? 0;
     if (!lines) {
@@ -438,8 +444,12 @@ export function CodeView({
     };
   }, [syntax, named]);
 
-  // 今の当たりの行へ移る
+  // 今の当たりの行へ移る（言葉か、何番目かが変わったときだけ。ファイルが変わっただけでは動かさない）
+  const jumped = useRef("");
   useEffect(() => {
+    const to = current ? `${JSON.stringify(find)}#${findIndex}` : "";
+    if (jumped.current === to) return;
+    jumped.current = to;
     if (current) bodyRef.current?.querySelector(`[data-line="${current.line}"]`)?.scrollIntoView({ block: "center" });
   }, [current]);
 
@@ -448,9 +458,15 @@ export function CodeView({
     [ws.threads, ws.notes, path, lineCount],
   );
 
+  const arrived = useRef("");
   // 選んだ行へ移動し、少しの間光らせる。行番号・「+」で自分で選んだ行は、動かさない
   useEffect(() => {
-    if (!navLines || !html.length) return;
+    if (!navLines) return void (arrived.current = "");
+    if (!html.length || waiting) return;
+    // 一度移ったら、ファイルが変わっても引き戻さない
+    const to = `${navLines.start}-${navLines.end}#${navAgain}`;
+    if (arrived.current === to) return;
+    arrived.current = to;
     const rows: HTMLElement[] = [];
     for (let n = navLines.start; n <= navLines.end; n++) {
       const el = bodyRef.current?.querySelector<HTMLElement>(`.line[data-line="${n}"]`);

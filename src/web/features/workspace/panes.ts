@@ -304,6 +304,9 @@ export function neighborTab(l: Layout, step: 1 | -1): string | null {
   return p.tabs[(i + step + p.tabs.length) % p.tabs.length] ?? null;
 }
 
+/** 細くなりすぎないように */
+export const clampFrac = (frac: number) => Math.max(0.15, Math.min(0.85, frac));
+
 /** 列の幅・ペインの高さを変える（a と b の合計を frac で分ける） */
 export function resizeCols(l0: Layout, ci: number, frac: number): Layout {
   const l = clone(l0);
@@ -311,7 +314,7 @@ export function resizeCols(l0: Layout, ci: number, frac: number): Layout {
   const b = l.cols[ci];
   if (!a || !b) return l0;
   const sum = a.w + b.w;
-  const f = Math.max(0.15, Math.min(0.85, frac));
+  const f = clampFrac(frac);
   a.w = sum * f;
   b.w = sum - a.w;
   return l;
@@ -323,7 +326,7 @@ export function resizeRows(l0: Layout, ci: number, pi: number, frac: number): La
   const b = col?.panes[pi];
   if (!a || !b) return l0;
   const sum = a.h + b.h;
-  const f = Math.max(0.15, Math.min(0.85, frac));
+  const f = clampFrac(frac);
   a.h = sum * f;
   b.h = sum - a.h;
   return l;

@@ -130,3 +130,12 @@ test("今の画面を送り直す: 長い出力のあとも、初めに一度だ
   term.dispose();
   src.dispose();
 });
+
+test("ターミナル: つないだあとに開いたものは、大きさを知らせる", () => {
+  const terms = createTerminalService({ shell: "/bin/sh", args: ["-c", "sleep 5"] });
+  const a = fakeRes();
+  terms.attach("p1", a.res);
+  terms.open("p1", process.cwd(), { cols: 120, rows: 30 });
+  assert.match(a.text(), /\[size 120x30\]/);
+  terms.closeAll();
+});

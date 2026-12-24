@@ -64,6 +64,7 @@ const goForward = () => canGoForward() && history.forward();
 
 /** 左の欄のはじめの幅（境目のダブルクリックでも、この幅に戻す） */
 const SIDE_DEFAULT = 320;
+const sideMax = () => Math.max(160, innerWidth - 320);
 
 /** ⌘B のキーの受け口から、今の値を見るため（受け口は 1 度だけ付ける） */
 const sideHiddenRef = { v: false };
@@ -184,12 +185,14 @@ export function Workspace({ route }: { route: ProjectRoute }) {
   const [termFocus, setTermFocus] = useState<WorkspaceCtx["termFocus"]>(null);
   const termIndex = useMemo(() => buildTermIndex(data.primer, data.glossary.entries), [data.primer, data.glossary.entries]);
   const [sideHidden, setSideHidden] = useStored("icv.sideHidden", (raw) => raw === "1", (v) => (v ? "1" : "0"));
-  const [sideWidth, setSideWidth] = useStored("icv.sideWidth", (raw) => Math.min(800, Math.max(160, Number(raw) || SIDE_DEFAULT)));
+  const [sideWidth, setSideWidth] = useStored("icv.sideWidth", (raw) => Math.min(sideMax(), Math.max(160, Number(raw) || SIDE_DEFAULT)));
   const [showKeys, setShowKeys] = useState(false);
   // ターミナル。下の欄（shellOpen）か、ペインのタブ（terms。並びが持つ）に出す。最後に選んだ場所を覚える
   const [shellOpen, setShellOpen] = useStored("icv.termOpen", (raw) => raw === "1", (v) => (v ? "1" : "0"));
   const [termPlace, setTermPlace] = useStored<"bottom" | "pane">("icv.termPlace", (raw) => (raw === "pane" ? "pane" : "bottom"));
-  const [terms] = useStored(`icv.layout.${route.id}`, readTermTabs);
+  // 並びが変わっても、ターミナルのタブが同じなら描き直さないよう、文字で比べる
+  const [termTabs] = useStored(`icv.layout.${route.id}`, (raw) => JSON.stringify(readTermTabs(raw)));
+  const terms = useMemo(() => JSON.parse(termTabs) as ReturnType<typeof readTermTabs>, [termTabs]);
   const inPane = terms.tabs.length > 0;
   const atBottom = shellOpen && !inPane;
   const termShown = atBottom || terms.fronts.length > 0;
@@ -296,7 +299,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
     const w0 = sideWidth;
     let w = w0;
     const move = (m: PointerEvent) => {
-      w = Math.min(Math.max(160, innerWidth - 320), Math.max(160, w0 + m.clientX - x0));
+      w = Math.min(sideMax(), Math.max(160, w0 + m.clientX - x0));
       document.documentElement.style.setProperty("--side", `${w}px`);
     };
     startDrag(e, "x", move, () => setSideWidth(w));

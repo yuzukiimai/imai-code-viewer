@@ -36,6 +36,14 @@ function readPick(v: unknown): Pick | null {
   return { text: p.text.slice(0, 20_000), before: p.before.slice(-2000), at: p.at, x: p.x as number, y: p.y as number };
 }
 
+function readKey(v: unknown): KeyboardEventInit | null {
+  if (!v || typeof v !== "object") return null;
+  const k = v as Record<string, unknown>;
+  if (typeof k.key !== "string" || typeof k.code !== "string" || !["KeyJ", "KeyP", "KeyB", "KeyK", "KeyF", "KeyH", "KeyL", "Backquote"].includes(k.code)) return null;
+  const init = { key: k.key, code: k.code, metaKey: k.metaKey === true, ctrlKey: k.ctrlKey === true, shiftKey: k.shiftKey === true, altKey: k.altKey === true };
+  return init.metaKey || init.ctrlKey || init.altKey ? init : null;
+}
+
 /** 枠の URL のパスから、フォルダの中のパス（枠の中のリンクで、別の HTML へ移っていることがある） */
 function pathAt(at: string): string | null {
   const m = /^\/api\/projects\/[^/]+\/(?:site|site-ignored\/[^/]+)\/(.*)$/.exec(at);
@@ -100,6 +108,12 @@ export function HtmlPreview({ path, site, text, items, composer, onAsk }: Props)
       if ("icvReady" in e.data) {
         const s = typeof e.data.icvReady === "string" && pathAt(e.data.icvReady) === path ? spots.get(spotKey) : null;
         if (s) frame.current.contentWindow?.postMessage({ icvScrollTo: s }, "*");
+        return;
+      }
+      // 枠の中で押した、アプリのショートカット。枠を使っている間だけ、画面を切り替えるだけの決まったキーに限って受ける
+      if ("icvKey" in e.data) {
+        const k = readKey(e.data.icvKey);
+        if (k && document.activeElement === frame.current) frame.current.dispatchEvent(new KeyboardEvent("keydown", { ...k, bubbles: true, cancelable: true }));
         return;
       }
       if (!("icvPick" in e.data)) return;

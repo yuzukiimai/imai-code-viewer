@@ -36,10 +36,13 @@ export function parseStatus(out: string): ParsedStatus {
 export function parsePatch(out: string): { binary: boolean; hunks: { oldStart: number; newStart: number; title: string; lines: string[] }[] } {
   const hunks: { oldStart: number; newStart: number; title: string; lines: string[] }[] = [];
   let binary = false;
+  let inHunk = false;
   for (const l of out.split("\n")) {
+    // ファイルがリンクに変わると、消した分と足した分の 2 つのファイルの差分になる。2 つ目の見出しを、中身にしない
+    if (l.startsWith("diff --git ")) inHunk = false;
     const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)$/.exec(l);
-    if (m) hunks.push({ oldStart: Number(m[1]), newStart: Number(m[2]), title: m[3]!, lines: [] });
-    else if (hunks.length) {
+    if (m) (inHunk = true), hunks.push({ oldStart: Number(m[1]), newStart: Number(m[2]), title: m[3]!, lines: [] });
+    else if (inHunk) {
       if (/^[ +\-\\]/.test(l)) hunks.at(-1)!.lines.push(l);
     } else if (l.startsWith("Binary files ")) binary = true;
   }

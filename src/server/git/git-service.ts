@@ -13,6 +13,7 @@ import { parseLog, parseNumstat } from "../changes/diff-parse.ts";
 import type { FileSource } from "../files/file-source.ts";
 import { isSecretPath } from "../files/secrets.ts";
 import { HttpError } from "../http/respond.ts";
+import { currentBranch } from "./refs.ts";
 import { git, type RunOptions } from "./run.ts";
 import { parsePatch, parseStatus, type ParsedStatus } from "./status-parse.ts";
 
@@ -83,7 +84,7 @@ export function createGitService({ root, isGit, checkout, files, emit, onChanged
 
   /** 送り先。同じ名前の上流があればそこ、無ければ（か、名前が違えば）同じ名前で新しく作る */
   async function pushTarget(): Promise<{ remote: string; branch: string; fresh: boolean; setUpstream: boolean } | null> {
-    const branch = await read(["symbolic-ref", "-q", "--short", "HEAD"]).then((s) => s.trim(), () => "");
+    const branch = await currentBranch(root);
     if (!branch) return null;
     const remotes = (await read(["remote"])).split("\n").filter(Boolean);
     const [up, merge] = await Promise.all([config(`branch.${branch}.remote`), config(`branch.${branch}.merge`)]);
@@ -129,9 +130,18 @@ export function createGitService({ root, isGit, checkout, files, emit, onChanged
       const from = s.files.filter((f) => f.staged !== toStage);
       const targets = paths ? from.filter((f) => paths.includes(f.path)) : from.filter((f) => !toStage || !isSecretPath(f.path));
       if (paths && new Set(targets.map((f) => f.path)).size !== new Set(paths).size) throw new HttpError(409, "ファイルの状態が変わっています。一覧を見直してください");
-      const all = [...new Set(targets.flatMap((f) => (f.oldPath ? [f.oldPath, f.path] : [f.path])))];
-      const cmd = toStage ? ["add", "-A", "--"] : s.head ? ["reset", "-q", "HEAD", "--"] : ["rm", "-q", "--cached", "--"];
-      for (let i = 0; i < all.length; i += CHUNK) await g([...cmd, ...all.slice(i, i + CHUNK)]).catch(fail(toStage ? "ステージに入れられませんでした" : "ステージから外せませんでした"));
+      const each = async (cmd: string[], fs: typeof targets) => {
+        const all = [...new Set(fs.flatMap((f) => (f.oldPath ? [f.oldPath, f.path] : [f.path])))];
+        for (let i = 0; i < all.length; i += CHUNK) await g([...cmd, "--", ...all.slice(i, i + CHUNK)]).catch(fail(toStage ? "ステージに入れられませんでした" : "ステージから外せませんでした"));
+      };
+      if (toStage) {
+        // 前から git にあるファイルは -u で入れる（.gitignore で外したフォルダの中にあると、ふつうの add は断る）
+        await each(["add", "-u"], targets.filter((f) => !f.untracked));
+        await each(["add"], targets.filter((f) => f.untracked));
+      } else {
+        // まだコミットが無いとき。-f は、入れたあとに直したファイルも外すため（--cached なので、作業中のファイルは消えない）
+        await each(s.head ? ["reset", "-q", "HEAD"] : ["rm", "-q", "-f", "--cached"], targets);
+      }
     });
 
   return {
@@ -157,7 +167,7 @@ export function createGitService({ root, isGit, checkout, files, emit, onChanged
         r = { binary: false, hunks: lines.length ? [{ oldStart: 0, newStart: 1, title: "", lines: lines.map((l) => `+${l}`) }] : [] };
       } else {
         const patch = async (context: number) =>
-          parsePatch(await read(["diff", ...(staged ? ["--cached"] : []), `-U${context}`, "-M", "--no-color", "--no-ext-diff", "--no-textconv", "--", ...(f.oldPath ? [f.oldPath] : []), path]));
+          parsePatch(await read(["-c", "diff.suppressBlankEmpty=false", "diff", ...(staged ? ["--cached"] : []), `-U${context}`, "-M", "--no-color", "--no-ext-diff", "--no-textconv", "--", ...(f.oldPath ? [f.oldPath] : []), path]));
         // ファイルの全部の行を出す。長すぎて途中で切れるなら、変わった所の前後だけにする
         r = await patch(MAX_DIFF_LINES);
         whole = r.hunks.length === 1 && r.hunks[0]!.lines.length <= MAX_DIFF_LINES;

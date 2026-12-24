@@ -45,6 +45,7 @@ import {
   ensureTab,
   MDSIDE_EVENT,
   PIN_EVENT,
+  clampFrac,
   resizeCols,
   resizeRows,
   routeOfKey,
@@ -117,15 +118,20 @@ export function Panes({ route, render, onTermDown }: { route: ProjectRoute; /** 
     if (k !== routeRef.current) navigate({ page: "project", id: idRef.current, ...routeOfKey(k), lines: null }, { replace: !push });
   };
 
+  const seenLines = useRef(route.lines ? `${route.lines.start}-${route.lines.end}` : "");
   // URL が変わったら（ファイルを開いた・戻る・進む）、選んでいるペインで開く。
   // 仮のタブにするのはファイルと git の差分だけ（地図・トップなどは残す）
   useEffect(() => {
-    if (routeKey === synced.current) return;
+    // ターミナルを手前に出していると、URL はその前のファイルのまま。同じファイルの行を開いたときは、行だけが変わる
+    const lines = route.lines ? `${route.lines.start}-${route.lines.end}` : "";
+    const moved = lines !== "" && lines !== seenLines.current;
+    seenLines.current = lines;
+    if (routeKey === synced.current && !(moved && isTerm(focused(ref.current).active))) return;
     synced.current = routeKey;
     const next = openTab(ref.current, routeKey, { pin: !isPreview(routeKey) });
     ref.current = next;
     save.current(next);
-  }, [routeKey]);
+  }, [routeKey, route.lines?.start, route.lines?.end]);
 
   // 今と同じ URL を開こうとしたとき（タブを全部閉じたあとの「トップ」・題、プレビューのペインを選んでいるときなど）、
   // 選んでいるペインにそのタブが無ければ開く
@@ -331,7 +337,16 @@ export function Panes({ route, render, onTermDown }: { route: ProjectRoute; /** 
     const bar = e.currentTarget as HTMLElement;
     const a = (bar.previousElementSibling as HTMLElement).getBoundingClientRect();
     const b = (bar.nextElementSibling as HTMLElement).getBoundingClientRect();
-    startDrag(e, axis, (m) => update(apply(axis === "x" ? (m.clientX - a.left) / (b.right - a.left) : (m.clientY - a.top) / (b.bottom - a.top))));
+    const els = [bar.previousElementSibling, bar.nextElementSibling] as HTMLElement[];
+    const sum = els.reduce((n, el) => n + Number(el.style.flexGrow), 0);
+    let frac: number | null = null;
+    // 動かしている間は見た目だけを変え、離したときに 1 回だけ覚える（動くたびに全部を描き直すと、長いファイルで引っかかる）
+    const move = (m: PointerEvent) => {
+      frac = clampFrac(axis === "x" ? (m.clientX - a.left) / (b.right - a.left) : (m.clientY - a.top) / (b.bottom - a.top));
+      els[0]!.style.flexGrow = String(sum * frac);
+      els[1]!.style.flexGrow = String(sum * (1 - frac));
+    };
+    startDrag(e, axis, move, () => frac !== null && update(apply(frac)));
   };
 
   const paneView = (p: Pane) => {

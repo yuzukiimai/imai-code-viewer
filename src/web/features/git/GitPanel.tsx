@@ -1,6 +1,6 @@
 // 左の「Git」タブ: ステージに入れる・外す、コミット、push、pull（VS Code の「ソース管理」）。
 // ファイルを押すと、真ん中に差分（GitDiffView.tsx）を出す。push は、どこへ何を送るかを出して確かめてから
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import type { GitFile, PushPlan } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
 import { MOD } from "../../lib/platform.ts";
@@ -16,6 +16,9 @@ export function GitPanel({ current }: { /** 開いている差分のタブ（map
   const ws = useWorkspace();
   const git = ws.git;
   const [message, setMessage] = useStored<string>(`icv.gitMessage.${ws.id}`, (v) => v ?? "", String);
+  /** 今、欄に書いてある文（待っている間に書き足した分を、消さないため） */
+  const written = useRef(message);
+  written.current = message;
   const [model, setModel] = useJobModel();
   /** 今している操作の名前（している間は、ほかのボタンを押せない） */
   const [busy, setBusy] = useState("");
@@ -47,13 +50,17 @@ export function GitPanel({ current }: { /** 開いている差分のタブ（map
     canCommit &&
     act("コミット", async () => {
       const { sha } = await api.gitCommit(ws.id, message);
-      setMessage("");
+      if (written.current === message) setMessage("");
       return `コミットしました（${sha}）`;
     });
   const move = (stage: boolean, paths?: string[]) => act(stage ? "ステージ" : "外す", () => (stage ? api.gitStage : api.gitUnstage)(ws.id, paths ? { paths } : { all: true }).then(() => {}));
   const draft = () => {
     if (message.trim() && !confirm("書いてあるメッセージを、案で置き換えます。よいですか？")) return;
-    act("文案", async () => setMessage(await api.gitMessage(ws.id, model)));
+    act("文案", async () => {
+      const text = await api.gitMessage(ws.id, model);
+      if (written.current !== message) return `待っている間に書いた文があるので、案は入れていません。案:\n${text}`;
+      setMessage(text);
+    });
   };
 
   const list = (title: string, files: GitFile[], total: number, stage: boolean) => (

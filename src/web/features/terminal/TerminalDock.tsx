@@ -16,12 +16,12 @@ import { Terminal } from "@xterm/xterm";
 import { createPortal } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { TerminalInfo } from "../../../shared/types.ts";
-import { api } from "../../api/client.ts";
+import { api, ApiError } from "../../api/client.ts";
 import { startDrag } from "../../lib/drag.ts";
 import { openWhileVisible } from "../../lib/visible-sse.ts";
 import { MOD } from "../../lib/platform.ts";
 import { setStored, useStored } from "../../lib/stored.ts";
-import { outputPlayer, type Part, termKey } from "./term-keys.ts";
+import { inputParts, outputPlayer, type Part, termKey } from "./term-keys.ts";
 import { useWorkspace } from "../workspace/context.ts";
 import { TERM_EVENT, TERM_FOCUS_EVENT, TERM_NAME_KEY, type TermChange } from "../workspace/panes.ts";
 import { activeKey, endShells, openShell, SIZE_KEY } from "./shells.ts";
@@ -140,7 +140,7 @@ export function TerminalDock({ bottom, tabs, fronts, onHide, onMove }: DockProps
     setErr("");
     try {
       const t = await openShell(ws.id);
-      setList((l) => [...(l ?? []), t]);
+      setList((l) => [...(l ?? []).filter((x) => x.id !== t.id), t]);
       const gi = split ? activeGroup : -1;
       setGroups(gi >= 0 ? groups.map((g, i) => (i === gi ? [...g, t.id] : g)) : [...groups, [t.id]]);
       // 1 つのグループは、横か下のどちらかに並べる（最後に選んだ向き）
@@ -152,8 +152,12 @@ export function TerminalDock({ bottom, tabs, fronts, onHide, onMove }: DockProps
   };
   // 一覧を読む: 出したとき、ペインに知らないターミナルのタブがあるとき（今開いたもの・サーバーを起動し直す前のもの）
   const unknown = tabs.filter((id) => !known.current.has(id)).join();
+  /** 打ったシェルが無かった回数。増えたら読み直す */
+  const [gone, setGone] = useState(0);
+  const seenGone = useRef(0);
   useEffect(() => {
-    if (list && !unknown) return;
+    if (list && !unknown && seenGone.current === gone) return;
+    seenGone.current = gone;
     let alive = true;
     api.terminals(ws.id).then(
       async (l) => {
@@ -174,7 +178,7 @@ export function TerminalDock({ bottom, tabs, fronts, onHide, onMove }: DockProps
       (e) => setErr((e as Error).message),
     );
     return () => void (alive = false);
-  }, [ws.id, unknown, bottom]);
+  }, [ws.id, unknown, bottom, gone]);
 
   // 選んでいたものが無くなったら（ペインで閉じた・ほかの画面で閉じた）、出ているものを選ぶ
   useEffect(() => {
@@ -216,6 +220,7 @@ export function TerminalDock({ bottom, tabs, fronts, onHide, onMove }: DockProps
     <TermPortal
       key={t.id}
       t={t}
+      onGone={() => setGone((n) => n + 1)}
       shown={bottom ? !!groups[activeGroup]?.includes(t.id) : fronts.includes(t.id)}
       at={bottom ? "bottom" : "pane"}
       focused={t.id === active}
@@ -301,6 +306,8 @@ type ViewProps = {
   onFocus: () => void;
   /** 右上の ×。ペインでは、タブの × があるので出さない */
   onClose: (() => void) | null;
+  /** 打ったら、シェルがサーバーに無かった */
+  onGone: () => void;
 };
 
 /** 置く場所（TermSlot）へ差し込む入れ物に描く。初めて見せるまでは作らない（隠れている間は、字の幅を測れないため） */
@@ -311,7 +318,9 @@ function TermPortal(p: ViewProps) {
 }
 
 /** 1 つのターミナル。切り替えても消さずに隠す（出力と状態を残す） */
-function ShellView({ t, shown, at, focused, subscribe, focusers, onFocus, onClose }: ViewProps) {
+function ShellView({ t, shown, at, focused, subscribe, focusers, onFocus, onClose, onGone }: ViewProps) {
+  const goneRef = useRef(onGone);
+  goneRef.current = onGone;
   const box = useRef<HTMLDivElement>(null);
   const termRef = useRef<{ term: Terminal; fit: () => void } | null>(null);
   const [ended, setEnded] = useState<number | undefined>(t.exited);
@@ -346,7 +355,12 @@ function ShellView({ t, shown, at, focused, subscribe, focusers, onFocus, onClos
       while (pending) {
         const d = pending;
         pending = "";
-        await api.terminalInput(t.id, d).catch(() => {});
+        for (const part of inputParts(d)) {
+          const e = await api.terminalInput(t.id, part).then(() => null, (e: unknown) => e);
+          // サーバーを起動し直して、シェルが無くなっていた: 一覧を読み直して、新しいシェルに替える
+          if (e instanceof ApiError && e.status === 404 && !over) goneRef.current();
+          if (e) break;
+        }
       }
       sending = false;
     };

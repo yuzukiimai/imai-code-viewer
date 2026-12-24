@@ -109,11 +109,16 @@ function HunkView({ hunk, path, split, whole, fold }: { hunk: Hunk; path: string
     return span && <FoldBar key={`fold-${n}`} span={span} total={shown.length} heading={headingAbove((k) => shown[k - 1]?.[1]?.text, span.end)} onOpen={folding.open} />;
   };
   const code = (r: Row) => (html.has(r) ? <code dangerouslySetInnerHTML={{ __html: html.get(r) || " " }} /> : <code class="sub">{r.text}</code>);
+  /** すぐ後ろに「ファイルの終わりに改行が無い」が付く行（左右に分けると、その行は出ないので、字を添える） */
+  const noted = useMemo(() => new Set(rows.filter((_, i) => rows[i + 1]?.kind === "note")), [rows]);
   const half = (r: Row | null, side: "old" | "new") =>
     r ? (
       <div class={`gd-half ${r.kind}`}>
         <span class="ln">{r[side]}</span>
-        {code(r)}
+        <div>
+          {code(r)}
+          {noted.has(r) && <small class="sub">（ファイルの終わりに改行が無い）</small>}
+        </div>
       </div>
     ) : (
       <div class="gd-half blank" />

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createRequire } from "node:module";
-import { outputPlayer, termKey } from "../../src/web/features/terminal/term-keys.ts";
+import { inputParts, outputPlayer, termKey } from "../../src/web/features/terminal/term-keys.ts";
 
 const key = (key: string, mods = "", code = key) => ({
   type: "keydown", key, code, keyCode: 0, isComposing: false,
@@ -83,4 +83,13 @@ test("大きさの知らせは、前に届いた出力を描いてから効か�
   await done;
   await new Promise((r) => setTimeout(r, 5));
   assert.deepEqual(log, ["reset", "size 80", "a", "b", "終わり", "size 50"]);
+});
+
+test("長い貼り付けは、文字を途中で切らずに分ける", () => {
+  const d = `${"あ".repeat(14_999)}😀${"\x1b".repeat(20_000)}`;
+  const parts = inputParts(d);
+  assert.equal(parts.join(""), d);
+  assert.ok(parts.every((p) => p.length <= 15_000 && JSON.stringify({ data: p }).length < 100_000));
+  assert.ok(parts[1]!.startsWith("😀"));
+  assert.deepEqual(inputParts(""), []);
 });

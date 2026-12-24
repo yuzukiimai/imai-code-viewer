@@ -52,6 +52,20 @@ type Term = { reset(): void; resize(cols: number, rows: number): void; write(d: 
 /** ある大きさのときに出た出力（サーバーの terminal-service.ts の Part） */
 export type Part = { cols: number; rows: number; d: string };
 
+/** 1 回に送る入力の長さ。記号は JSON で 6 倍になり、サーバーが受け取るのは 10 万字までのため */
+const MAX_INPUT = 15_000;
+/** 長い貼り付けを分ける。絵文字など、2 つで 1 文字のものは途中で切らない */
+export function inputParts(d: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < d.length; ) {
+    let end = Math.min(d.length, i + MAX_INPUT);
+    if (end < d.length && /[\ud800-\udbff]/.test(d[end - 1]!)) end--;
+    out.push(d.slice(i, end));
+    i = end;
+  }
+  return out;
+}
+
 /**
  * 出力を描く。前の出力を流し直す（replay）ときは、出たときと同じ大きさにしてから描く
  * （zsh は幅いっぱいの空白で「%」を消すので、違う幅で描くと「%」が残る）。

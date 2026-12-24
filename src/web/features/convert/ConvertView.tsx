@@ -80,7 +80,7 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
     let alive = true;
     api
       .file(ws.id, path)
-      .then((f) => alive && setSrc(f.text))
+      .then((f) => alive && setSrc(f.text.replaceAll("\r\n", "\n"))) // 改行の種類の違いは、差分にしない
       .catch(() => alive && setSrc(null));
     return () => {
       alive = false;
@@ -98,7 +98,7 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
   const rows = useMemo((): Row[] | null => {
     if (!diffOn || src === null || !r?.code) return null;
     const a = src.split("\n");
-    const b = r.code.split("\n");
+    const b = r.code.split(/\r?\n/);
     const aHtml = highlight(src, path);
     const d = lineDiff(a, b);
     const pairs = pairChanged(d);

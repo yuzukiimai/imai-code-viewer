@@ -13,6 +13,8 @@ import { fileURLToPath } from "node:url";
 const SELF = fileURLToPath(import.meta.url);
 const [mode, ...rest] = process.argv.slice(2);
 
+const QUIET_MS = 10 * 60_000;
+
 const readJson = (file) => {
   try {
     return JSON.parse(readFileSync(file, "utf8"));
@@ -24,14 +26,15 @@ const readJson = (file) => {
 /**
  * 前の値と、新しく渡された値の、新しいほう。止まっていた claude は、モードの切り替えなどで古い値を渡してくることがある。
  * 使用率は同じ枠の中では減らないので、枠（リセットの時刻）が新しいか、同じ枠で値が大きいときだけ替える
+ * リセットの時刻が前の枠になるのは、別のアカウントに切り替えたときなので、前の値がしばらく更新されていなければ替える
  */
-function newer(old, given) {
+function newer(old, given, quiet) {
   if (!given || typeof given.used_percentage !== "number") return old ?? null;
   const next = { utilization: given.used_percentage / 100, resetsAt: Number(given.resets_at) || 0 };
   if (!old) return next;
   // 同じ枠でも、時刻は少しずれることがある
   if (Math.abs(next.resetsAt - old.resetsAt) <= 60) return next.utilization > old.utilization ? next : old;
-  return next.resetsAt > old.resetsAt ? next : old;
+  return next.resetsAt > old.resetsAt || (quiet && next.resetsAt > Date.now() / 1000) ? next : old;
 }
 
 function save(dataHome, input) {
@@ -39,7 +42,8 @@ function save(dataHome, input) {
   if (!limits) return;
   const file = join(dataHome, "usage-terminal.json");
   const last = [readJson(file), readJson(join(dataHome, "usage.json"))].filter((x) => x?.at).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
-  const next = { fiveHour: newer(last?.fiveHour, limits.five_hour), sevenDay: newer(last?.sevenDay, limits.seven_day) };
+  const quiet = !!last && Date.now() - Date.parse(last.at) > QUIET_MS;
+  const next = { fiveHour: newer(last?.fiveHour, limits.five_hour, quiet), sevenDay: newer(last?.sevenDay, limits.seven_day, quiet) };
   // 変わっていなければ書かない
   if (last && JSON.stringify(next) === JSON.stringify({ fiveHour: last.fiveHour ?? null, sevenDay: last.sevenDay ?? null })) return;
   mkdirSync(dataHome, { recursive: true });
