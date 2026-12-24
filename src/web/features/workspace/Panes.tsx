@@ -18,6 +18,7 @@ import { parseGitDiffKey } from "../git/diff-rows.ts";
 import { FileIcon } from "../files/FileIcon.tsx";
 import { useWorkspace } from "./context.ts";
 import { activeKey, endShells, focusShell, openShell } from "../terminal/shells.ts";
+import { startDrag } from "../../lib/drag.ts";
 import { useScrollMemory } from "../viewer/scroll-memory.ts";
 import { PaneContext } from "./pane-context.ts";
 import {
@@ -327,22 +328,10 @@ export function Panes({ route, render, onTermDown }: { route: ProjectRoute; /** 
 
   /** 境目のドラッグ。mousedown も止め、入力中の欄（ターミナルなど）から入力の行き先を外さない */
   const startResize = (e: PointerEvent, apply: (frac: number) => (l: Layout) => Layout, axis: "x" | "y") => {
-    e.preventDefault();
     const bar = e.currentTarget as HTMLElement;
     const a = (bar.previousElementSibling as HTMLElement).getBoundingClientRect();
     const b = (bar.nextElementSibling as HTMLElement).getBoundingClientRect();
-    const move = (m: PointerEvent) => {
-      const frac = axis === "x" ? (m.clientX - a.left) / (b.right - a.left) : (m.clientY - a.top) / (b.bottom - a.top);
-      update(apply(frac));
-    };
-    const up = () => {
-      removeEventListener("pointermove", move);
-      removeEventListener("pointerup", up);
-      document.body.classList.remove("resizing", "resizing-y");
-    };
-    document.body.classList.add(axis === "x" ? "resizing" : "resizing-y");
-    addEventListener("pointermove", move);
-    addEventListener("pointerup", up);
+    startDrag(e, axis, (m) => update(apply(axis === "x" ? (m.clientX - a.left) / (b.right - a.left) : (m.clientY - a.top) / (b.bottom - a.top))));
   };
 
   const paneView = (p: Pane) => {

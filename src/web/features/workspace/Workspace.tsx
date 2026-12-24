@@ -6,6 +6,7 @@
 // ⌥H / ⌥L（とマウスの戻る・進むのボタン）で、前に見ていた所へ戻る・進む。
 // 右の本体はタブと分割（Panes.tsx）。⇧← / ⇧→ でとなりのタブへ。
 // 左のタブは切り替えても消さずに隠すだけにする（ツリーの開き具合・検索の結果を残す）。
+import { startDrag } from "../../lib/drag.ts";
 import { showReviewSection } from "../changes/ChangesPage.tsx";
 import { canOpenReview, openReview } from "../changes/ReviewThreadView.tsx";
 import { ChangesPage } from "../changes/ChangesPage.tsx";
@@ -291,7 +292,6 @@ export function Workspace({ route }: { route: ProjectRoute }) {
 
   /** 左の幅を、境目をドラッグして変える */
   const startResize = (e: PointerEvent) => {
-    e.preventDefault();
     const x0 = e.clientX;
     const w0 = sideWidth;
     let w = w0;
@@ -299,15 +299,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
       w = Math.min(Math.max(160, innerWidth - 320), Math.max(160, w0 + m.clientX - x0));
       document.documentElement.style.setProperty("--side", `${w}px`);
     };
-    const up = () => {
-      removeEventListener("pointermove", move);
-      removeEventListener("pointerup", up);
-      document.body.classList.remove("resizing");
-      setSideWidth(w);
-    };
-    document.body.classList.add("resizing");
-    addEventListener("pointermove", move);
-    addEventListener("pointerup", up);
+    startDrag(e, "x", move, () => setSideWidth(w));
   };
   useEffect(() => {
     document.documentElement.style.setProperty("--side", `${sideWidth}px`);

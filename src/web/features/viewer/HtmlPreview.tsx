@@ -119,6 +119,17 @@ export function HtmlPreview({ path, site, text, items, composer, onAsk }: Props)
     };
   }, [path, spotKey]);
   useEffect(() => setPick(null), [path, site.url]);
+  // 枠の中を押したことは、アプリには届かない。入力の行き先が枠へ移ったら、枠を押したことにする（開いているメニューを閉じ、このペインを選ぶ）
+  useEffect(() => {
+    const onBlur = () =>
+      setTimeout(() => {
+        const el = frame.current;
+        if (!el || document.activeElement !== el) return;
+        for (const E of [PointerEvent, MouseEvent]) el.dispatchEvent(new E(E === PointerEvent ? "pointerdown" : "mousedown", { bubbles: true }));
+      }, 0);
+    addEventListener("blur", onBlur);
+    return () => removeEventListener("blur", onBlur);
+  }, []);
 
   const ask = async (p: Pick) => {
     setPick(null);

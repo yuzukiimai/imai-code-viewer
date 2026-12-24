@@ -77,6 +77,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 .pane-resize-y { flex: none; height: 5px; cursor: row-resize; background: var(--bar); }
 .pane-resize-x:hover, .pane-resize-y:hover { background: var(--accent); }
 body.resizing-y { cursor: row-resize; user-select: none; }
+/* ドラッグの間は、HTML のプレビューの枠にマウスを渡さない（枠の上に入ると、動きも離したことも届かなくなる。lib/drag.ts） */
+body:is(.resizing, .resizing-y, .grabbing) iframe { pointer-events: none; }
 /* タブをドラッグしている間、ペインの上に落とし先を出す（右端・下端は分けて開く） */
 .pane-drop { position: absolute; inset: 0; z-index: 20; }
 .pane-drop > div { position: absolute; }

@@ -17,6 +17,7 @@ import { createPortal } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { TerminalInfo } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
+import { startDrag } from "../../lib/drag.ts";
 import { openWhileVisible } from "../../lib/visible-sse.ts";
 import { MOD } from "../../lib/platform.ts";
 import { setStored, useStored } from "../../lib/stored.ts";
@@ -204,18 +205,9 @@ export function TerminalDock({ bottom, tabs, fronts, onHide, onMove }: DockProps
   };
 
   const startResize = (e: PointerEvent) => {
-    e.preventDefault();
     const y0 = e.clientY;
     const h0 = height;
-    const move = (ev: PointerEvent) => setHeight(Math.max(H_MIN, Math.min(innerHeight - 160, h0 + (y0 - ev.clientY))));
-    const up = () => {
-      removeEventListener("pointermove", move);
-      removeEventListener("pointerup", up);
-      document.body.classList.remove("resizing-y");
-    };
-    document.body.classList.add("resizing-y");
-    addEventListener("pointermove", move);
-    addEventListener("pointerup", up);
+    startDrag(e, "y", (ev) => setHeight(Math.max(H_MIN, Math.min(innerHeight - 160, h0 + (y0 - ev.clientY)))));
   };
 
 
