@@ -12,7 +12,9 @@
     "dev": "node --watch src/server/main.ts --dev & vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --test 'test/**/*.test.ts'"
+    "test": "node --test 'test/**/*.test.ts'",
+    "usage:on": "node scripts/claude-statusline.mjs install",
+    "usage:off": "node scripts/claude-statusline.mjs uninstall"
   },
   "packageManager": "pnpm@11.29.0",
   "dependencies": {

@@ -34,7 +34,7 @@ src/
     notes/               メモ
     reads/               読んだ記録
     anchoring/           質問・メモを、コードが変わったあとも正しい行に付け直す
-    claude/              claude の起動、出力の読み取り、指示文、使用量（usage.ts。保存データの場所の usage.json）
+    claude/              claude の起動、出力の読み取り、指示文、使用量（usage.ts。保存データの場所の usage.json と、ターミナルの claude の分の usage-terminal.json）
     search/              全文検索
     learn/               日本語訳・まとめて日本語化・コードツアー・用語集・地図の説明の直し（Claude に JSON で作らせる）。
                          コードの変換（convert-service.ts。TS → JS は AI なしで ts-to-js.ts、やさしい書き方は Claude）と、そのルールの md の読み書き（convert-rules.ts）。
@@ -78,7 +78,7 @@ src/
     public/icons/        ファイルのアイコン（Material Icon Theme）。scripts/import-icons.ts で取り込む
     styles/              CSS。色は theme.css の変数だけで変える
 rules/                   やさしい書き方への変換のルール（easy.md）。全部のプロジェクトで共通。git で管理する（環境変数 ICV_RULES で替えられる）
-scripts/                 開発の道具（アイコンの取り込みなど）。node scripts/〇〇.ts で動かす
+scripts/                 開発の道具（アイコンの取り込みなど）。node scripts/〇〇.ts で動かす。claude-statusline.mjs は、ターミナルの claude の使用量を伝えるステータスライン
 test/
   server/                API のテスト（handler を直接呼ぶ。偽の claude を使う）
   web/                   画面側の、DOM を使わない関数のテスト
