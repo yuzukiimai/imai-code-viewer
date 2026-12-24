@@ -28,10 +28,12 @@ export const markAddedWords = (html: string, rs: CharRange[] | undefined) => (rs
 /**
  * lines: 今のファイルの行（足した行の中身。消した行と組にして、行の中の差分を出すのに使う）
  */
-export function useFileDiff(path: string, enabled: boolean, lines: string[] | null): FileDiffView | null {
+export function useFileDiff(path: string, enabled: boolean, lines: string[] | null): { view: FileDiffView | null; /** まだ読んでいる途中か */ pending: boolean } {
   const ws = useWorkspace();
   const changed = ws.changedFiles.get(path);
   const [diff, setDiff] = useState<FileDiff | null>(null);
+  /** 読み終えた（読めなかった）ファイル */
+  const [done, setDone] = useState("");
   const want = enabled && !!changed && changed.status !== "deleted" && !changed.binary;
 
   useEffect(() => {
@@ -43,14 +45,15 @@ export function useFileDiff(path: string, enabled: boolean, lines: string[] | nu
     api
       .fileDiff(ws.id, path)
       .then((d) => alive && setDiff(d))
-      .catch(() => alive && setDiff(null));
+      .catch(() => alive && setDiff(null))
+      .finally(() => alive && setDone(path));
     return () => {
       alive = false;
     };
     // ws.changes が変われば（ファイルが変わった・取り直した）読み直す
   }, [ws.id, path, want, ws.changes]);
 
-  return useMemo(() => {
+  const view = useMemo(() => {
     if (!diff || diff.path !== path) return null;
     const removedAfter = new Map<number, { text: string; html: string }[]>();
     const addedWords = new Map<number, CharRange[]>();
@@ -68,6 +71,7 @@ export function useFileDiff(path: string, enabled: boolean, lines: string[] | nu
     }
     return { added: new Set(diff.added), removedAfter, addedWords, split: splitDiff(diff, lines?.length ?? 0) };
   }, [diff, path, lines]);
+  return { view, pending: enabled && (!ws.changesReady || (want && done !== path)) };
 }
 
 const NO_REVIEWS: ReviewThread[] = [];

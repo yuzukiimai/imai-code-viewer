@@ -148,6 +148,7 @@ export function createGitService({ root, isGit, checkout, files, emit, onChanged
       const head = { ...f, binary: false, hunks: [] };
       if (isSecretPath(path) || (f.oldPath && isSecretPath(f.oldPath))) return { ...head, secret: true };
       let r: ReturnType<typeof parsePatch>;
+      let whole = false;
       if (f.untracked) {
         const t = files.read(path);
         if (!("text" in t)) return { ...head, binary: true };
@@ -155,7 +156,12 @@ export function createGitService({ root, isGit, checkout, files, emit, onChanged
         if (lines.at(-1) === "") lines.pop();
         r = { binary: false, hunks: lines.length ? [{ oldStart: 0, newStart: 1, title: "", lines: lines.map((l) => `+${l}`) }] : [] };
       } else {
-        r = parsePatch(await read(["diff", ...(staged ? ["--cached"] : []), "-U3", "-M", "--no-color", "--no-ext-diff", "--no-textconv", "--", ...(f.oldPath ? [f.oldPath] : []), path]));
+        const patch = async (context: number) =>
+          parsePatch(await read(["diff", ...(staged ? ["--cached"] : []), `-U${context}`, "-M", "--no-color", "--no-ext-diff", "--no-textconv", "--", ...(f.oldPath ? [f.oldPath] : []), path]));
+        // ファイルの全部の行を出す。長すぎて途中で切れるなら、変わった所の前後だけにする
+        r = await patch(MAX_DIFF_LINES);
+        whole = r.hunks.length === 1 && r.hunks[0]!.lines.length <= MAX_DIFF_LINES;
+        if (!whole && r.hunks.length) r = await patch(3);
       }
       let left = MAX_DIFF_LINES;
       const hunks = r.hunks.flatMap((h) => {
@@ -164,7 +170,7 @@ export function createGitService({ root, isGit, checkout, files, emit, onChanged
         left -= lines.length;
         return [{ ...h, lines }];
       });
-      return { ...head, ...r, hunks, ...(r.hunks.reduce((a, h) => a + h.lines.length, 0) > MAX_DIFF_LINES ? { truncated: true } : {}) };
+      return { ...head, ...r, hunks, ...(whole ? { whole } : {}), ...(r.hunks.reduce((a, h) => a + h.lines.length, 0) > MAX_DIFF_LINES ? { truncated: true } : {}) };
     },
 
     /** ステージの差分の文と、最近のコミットの題（Claude にメッセージの案を作らせるため）。秘匿ファイルは入れない */

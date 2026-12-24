@@ -49,6 +49,7 @@ export function useProjectData(id: string) {
   const [convertTicks, setConvertTicks] = useState<Record<string, number>>({});
   /** 比べる元からの差分。差分を出さないフォルダなら null */
   const [changes, setChanges] = useState<ChangesResult | null>(null);
+  const [changesReady, setChangesReady] = useState(false);
   /** 「Git」タブの、ステージ・ブランチの様子 */
   const [git, setGit] = useState<GitStatus | null>(null);
   /** PR/MR のコメント。PR/MR を取り出したものでなければ null */
@@ -83,7 +84,7 @@ export function useProjectData(id: string) {
   const reloadJaPaths = useCallback(() => api.jaStates(id).then(setJaStates).catch(() => {}), [id]);
   const reloadFiles = useCallback(() => api.files(id).then(setFiles).catch(() => {}), [id]);
   const reloadChanges = useCallback(() => {
-    api.changes(id).then(setChanges).catch(() => setChanges(null));
+    api.changes(id).then(setChanges).catch(() => setChanges(null)).finally(() => setChangesReady(true));
     // 変更が変わると、まとめが古くなることがある
     api.changeSummary(id).then(setChangeSummary).catch(() => {});
   }, [id]);
@@ -239,6 +240,7 @@ export function useProjectData(id: string) {
     layout,
     reloadThreads,
     changes,
+    changesReady,
     reloadChanges,
     git,
     reloadGit,

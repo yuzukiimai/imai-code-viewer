@@ -25,6 +25,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { findInText, type TextMatch } from "../../../shared/search-matcher.ts";
 import type { ReviewThread, SearchQuery } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
+import { around, headingAbove, type Span } from "../../lib/fold.ts";
 import { highlight } from "../../lib/highlight.ts";
 import { markInHtml, type MarkRange } from "../../lib/mark.ts";
 import { renderInline } from "../../lib/markdown/render.ts";
@@ -55,7 +56,8 @@ import { RelatedDocsMenu } from "./RelatedDocsMenu.tsx";
 import { FileBar, isTestPath, useFileSummary } from "./FileBar.tsx";
 import { OutlineMenu } from "./OutlineMenu.tsx";
 import { HtmlPreview } from "./HtmlPreview.tsx";
-import { useAnnotationsShown, useDiffSplit, useDiffView, useFileBarShown, useHtmlPreview, useJaView, useMdPreview } from "./preferences.ts";
+import { FoldBar, FoldToggle, useFold } from "./Fold.tsx";
+import { useAnnotationsShown, useDiffFold, useDiffSplit, useDiffView, useFileBarShown, useHtmlPreview, useJaView, useMdPreview } from "./preferences.ts";
 import { ASK_AT_EVENT, FIND_EVENT, seedText, setLastWord, takeAsk, takeFind } from "../../lib/handoff.ts";
 import { LineMenu, type LineMenuAt } from "./LineMenu.tsx";
 import { LearnMenu } from "./LearnMenu.tsx";
@@ -121,7 +123,10 @@ export function CodeView({
   const [fileBarShown] = useFileBarShown();
   const [annotationsShown] = useAnnotationsShown();
   const textLines = useMemo(() => text?.split("\n") ?? null, [text]);
-  const diff = useFileDiff(path, diffView && !preview, textLines);
+  const { view: diff, pending: diffPending } = useFileDiff(path, diffView && !preview, textLines);
+  const [diffFold, setDiffFold] = useDiffFold(false);
+  /** たたんで出すときは、差分が届くまで中身を出さない（全部を出してからたたむと、読んでいた所へ戻る位置がずれるため） */
+  const waiting = diffFold && diffPending;
   const [diffSplit, setDiffSplit] = useDiffSplit();
   /** 左右に分けて出すときの、行の組み合わせ。新しいファイルは左が全部空くので、分けない */
   const split = diffSplit && changed?.status !== "added" ? (diff?.split ?? null) : null;
@@ -453,7 +458,7 @@ export function CodeView({
     }
     rows[0]?.scrollIntoView({ block: "center" });
     for (const el of rows) el.animate?.([{ background: "#bd93f966" }, { background: "transparent" }], 1600);
-  }, [navLines?.start, navLines?.end, html.length, path, navAgain]);
+  }, [navLines?.start, navLines?.end, html.length, path, navAgain, waiting]);
 
   // 日本語訳の区切り。訳が無ければ、全部の行を 1 つのまとまりにする
   const groups = useMemo(
@@ -532,6 +537,24 @@ export function CodeView({
     if (!deleted) setComposing(r);
   };
 
+  // 変わっていない所をたたむ。質問・メモ・指摘のある行はたたまず、移ってきた行・検索の当たり・入力欄の行は開く
+  const foldOn = diffFold && !!diff;
+  const keep: Span[] = [];
+  const reveal: Span[] = [];
+  if (foldOn) {
+    for (const n of diff.added) keep.push(around(n));
+    for (const after of diff.removedAfter.keys()) keep.push(around(after + 1, after));
+    if (annotationsShown) for (const n of byPlace.keys()) keep.push(around(n));
+    for (const n of reviewByLine.keys()) keep.push(around(n));
+    for (const r of [navLines, mark, selected, tourRange && { start: tourRange.startLine, end: tourRange.endLine }, current && { start: current.line, end: current.line }]) if (r) reveal.push(around(r.start, r.end));
+  }
+  const folding = useFold(foldOn, lineCount, keep, reveal);
+  const renderRow = (h: string, n: number) => {
+    if (!folding.hidden(n)) return renderLine(h, n);
+    const span = folding.at(n);
+    return span && <FoldBar key={`fold-${n}`} span={span} total={lineCount} heading={headingAbove((k) => textLines?.[k - 1], span.end)} onOpen={folding.open} />;
+  };
+
   // 読めなくても、見出し（パス）は出す
   if (error)
     return (
@@ -598,6 +621,7 @@ export function CodeView({
             分割
           </button>
         )}
+        {changed && changed.status !== "added" && !deleted && !preview && !changed.binary && diffView && <FoldToggle on={diffFold} onChange={setDiffFold} />}
         {!deleted && (
           <button
             class={`toggle read-toggle ${read ? "on" : ""}`}
@@ -710,9 +734,11 @@ export function CodeView({
             if (split && e.button === 0) e.currentTarget.dataset.side = (e.target as HTMLElement).closest(".split-old") ? "old" : "new";
           }}
         >
-          {groups.map((g) => {
-            const rows = named.slice(g.start - 1, g.end).map((h, k) => renderLine(h, g.start + k));
-            return showJa ? (
+          {!waiting && groups.map((g) => {
+            const rows = named.slice(g.start - 1, g.end).map((h, k) => renderRow(h, g.start + k));
+            // 全部たたんだまとまりは、訳も出さない（帯は、始まりのまとまりにだけ出る）
+            const folded = foldOn && !rows.some((_, k) => !folding.hidden(g.start + k));
+            return showJa && !folded ? (
               <div class="ja-row" key={g.start}>
                 <div class="ja-code">{rows}</div>
                 <div class="ja-text">

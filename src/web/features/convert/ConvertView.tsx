@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { CONVERT_LABEL, convertedName } from "../../../shared/convert.ts";
 import type { ConvertKind, ConvertRules, ConvertState } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
+import { around, headingAbove } from "../../lib/fold.ts";
 import { highlight } from "../../lib/highlight.ts";
 import { lineDiff, pairChanged } from "../../lib/line-diff.ts";
 import { markInHtml } from "../../lib/mark.ts";
@@ -16,7 +17,8 @@ import { FileIcon } from "../files/FileIcon.tsx";
 import { toPairs } from "../git/diff-rows.ts";
 import { ModelSelect, useJobModel } from "../learn/ModelSelect.tsx";
 import { useRichContent } from "../markdown/useRichContent.ts";
-import { useDiffSplit } from "../viewer/preferences.ts";
+import { FoldBar, FoldToggle, useFold } from "../viewer/Fold.tsx";
+import { useDiffFold, useDiffSplit } from "../viewer/preferences.ts";
 import { useWorkspace } from "../workspace/context.ts";
 
 const flag = (key: string) =>
@@ -46,6 +48,7 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
   const started = useRef(false);
   const [diffOn, setDiffOn] = useConvertDiff();
   const [split, setSplit] = useDiffSplit();
+  const [fold, setFold] = useDiffFold(false);
   const [notesOn, setNotesOn] = useConvertNotes();
   /** 元のコード（差分を出すため） */
   const [src, setSrc] = useState<string | null>(null);
@@ -114,6 +117,14 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
     );
   }, [diffOn, src, r?.code, lines, path]);
   const pairs = useMemo(() => (rows && split ? toPairs(rows) : null), [rows, split]);
+  // 変わっていない所をたたむ（画面に出す行で数える）
+  const shown: (readonly [Row | null, Row | null])[] = pairs ?? rows?.map((x) => [x, x]) ?? [];
+  const folding = useFold(fold && !!rows, shown.length, fold ? shown.flatMap(([a, b], i) => ((a ?? b)!.kind === "same" ? [] : [around(i + 1)])) : [], [], String(split));
+  const codeLines = useMemo(() => r?.code?.split("\n") ?? [], [r?.code]);
+  const foldBar = (n: number) => {
+    const span = folding.at(n);
+    return span && <FoldBar key={`fold-${n}`} span={span} total={shown.length} heading={headingAbove((k) => codeLines[shown[k - 1]?.[1]?.b ?? -1], span.end)} onOpen={folding.open} />;
+  };
   const count = rows ? { add: rows.filter((x) => x.kind === "add").length, del: rows.filter((x) => x.kind === "del").length } : null;
   const notesRef = useRef<HTMLDivElement>(null);
   const onNotesClick = useRichContent(notesRef, [r?.notes], { terms: true });
@@ -163,6 +174,7 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
             分割
           </button>
         )}
+        {diffOn && <FoldToggle on={fold} onChange={setFold} />}
         <button class="toggle" aria-pressed={notesOn} onClick={() => setNotesOn(!notesOn)} title="「変えたところ」を出す・隠す。すべての変換のタブで同じ">
           変えたところ {notesOn ? "オン" : "オフ"}
         </button>
@@ -197,18 +209,22 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
 
       {pairs && (
         <div class="code-body split" onMouseDown={pickSide}>
-          {pairs.map(([a, b], i) => (
-            <div class="gd-pair" key={i}>
-              <Half row={a} n={a?.a} />
-              <Half row={b} n={b?.b} />
-            </div>
-          ))}
+          {pairs.map(([a, b], i) =>
+            folding.hidden(i + 1) ? (
+              foldBar(i + 1)
+            ) : (
+              <div class="gd-pair" key={i} data-row={i + 1}>
+                <Half row={a} n={a?.a} />
+                <Half row={b} n={b?.b} />
+              </div>
+            ),
+          )}
         </div>
       )}
       {rows && !pairs && (
         <div class="code-body convert-diff">
-          {rows.map((x, i) => (
-            <div class={`line ${x.kind === "add" ? "diff-add" : x.kind === "del" ? "diff-del" : ""}`} key={i}>
+          {rows.map((x, i) => folding.hidden(i + 1) ? foldBar(i + 1) : (
+            <div class={`line ${x.kind === "add" ? "diff-add" : x.kind === "del" ? "diff-del" : ""}`} key={i} data-row={i + 1}>
               <span class="dsign">{x.kind === "add" ? "+" : x.kind === "del" ? "−" : ""}</span>
               <span class="ln" title="元のコードの行">{x.a !== undefined ? x.a + 1 : ""}</span>
               <span class="ln" title="変換したあとの行">{x.b !== undefined ? x.b + 1 : ""}</span>

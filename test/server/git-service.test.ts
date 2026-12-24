@@ -54,6 +54,19 @@ test("ステージに入れる・外す。両方に出るファイル・名前�
     assert.deepEqual((await r.svc.diff("a.ts", true)).hunks[0]!.lines, [" one", "-two", "+TWO", " three"]);
     assert.deepEqual((await r.svc.diff("a.ts", false)).hunks[0]!.lines, [" one", " TWO", "-three", "+THREE"]);
     assert.deepEqual((await r.svc.diff("日本 語.md", false)).hunks[0]!.lines, ["+x"]);
+    // ファイルの全部の行を返す。長すぎれば、変わった所の前後だけ
+    for (const [count, whole] of [[100, true], [6000, undefined]] as const) {
+      const long = Array.from({ length: count }, (_, i) => `l${i}`);
+      writeFileSync(join(r.a, "a.ts"), `${long.join("\n")}\n`);
+      await r.svc.stage(["a.ts"]);
+      long[count - 10] = "changed";
+      writeFileSync(join(r.a, "a.ts"), `${long.join("\n")}\n`);
+      const d = await r.svc.diff("a.ts", false);
+      assert.deepEqual([d.whole, d.truncated, d.hunks.length, d.hunks[0]!.lines.length], [whole, undefined, 1, whole ? count + 1 : 8]);
+    }
+    writeFileSync(join(r.a, "a.ts"), "one\nTWO\nthree\n");
+    await r.svc.stage(["a.ts"]);
+    writeFileSync(join(r.a, "a.ts"), "one\nTWO\nTHREE\n");
     r.sh(r.a, "mv", "old.ts", "new.ts");
     s = await r.svc.status();
     assert.deepEqual(s.files.find((f) => f.path === "new.ts"), { path: "new.ts", oldPath: "old.ts", status: "renamed", staged: true, added: 0, removed: 0 });

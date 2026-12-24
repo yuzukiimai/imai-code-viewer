@@ -134,6 +134,8 @@ export type GitDiff = Partial<Omit<GitFile, "path" | "staged">> & {
   gone?: boolean;
   binary: boolean;
   truncated?: boolean;
+  /** hunks が、ファイルの全部の行を 1 つにまとめたものか（変わっていない所をたたむ・開くのは画面の側）。長すぎるファイルは、変わった所の前後だけ */
+  whole?: boolean;
   /** lines は先頭の 1 字が、変わらない行（空白）・足した行（+）・消した行（-）・注（\\） */
   hunks: { oldStart: number; newStart: number; title: string; lines: string[] }[];
 };

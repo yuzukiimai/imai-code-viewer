@@ -32,7 +32,7 @@ export function parseStatus(out: string): ParsedStatus {
   return r;
 }
 
-/** `git diff -U3` の出力を、かたまりごとに読む */
+/** `git diff` の出力を、かたまりごとに読む */
 export function parsePatch(out: string): { binary: boolean; hunks: { oldStart: number; newStart: number; title: string; lines: string[] }[] } {
   const hunks: { oldStart: number; newStart: number; title: string; lines: string[] }[] = [];
   let binary = false;

@@ -41,3 +41,8 @@
 .gd-row.add, .gd-half.add { background: #50fa7b1a; box-shadow: inset 3px 0 0 var(--green); }
 .gd-row.del, .gd-half.del { background: #ff55551f; box-shadow: inset 3px 0 0 var(--red); }
 [data-side="new"] .gd-half:first-child, [data-side="old"] .gd-half:last-child { user-select: none; }
+
+/* 差分で、変わっていない所をたたんだ帯（viewer/Fold.tsx） */
+.fold-bar { position: sticky; left: 0; display: flex; align-items: center; gap: 14px; box-sizing: border-box; width: 100%; padding: 3px 12px; background: var(--bg2); color: var(--sub); font-size: var(--fs-sm); user-select: none; }
+.fold-bar .link { flex: none; white-space: nowrap; }
+.fold-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }

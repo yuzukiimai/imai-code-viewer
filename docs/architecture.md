@@ -65,7 +65,7 @@ src/
     features/walk/       左の欄の「たどる」。入口から 1 つずつ先へ進む（WalkPanel.tsx）。進める先の決め方はサーバーの code/walk.ts
     features/convert/    コードの変換の結果のタブ（ConvertView.tsx。map=conv:js:<path>）とルールの編集。見出しのボタン（JS にする・やさしく・JS＋やさしく）は viewer/ConvertButtons.tsx
     features/syntax/     文法の早見表と、辞書の項目の表示
-    features/git/        左の「Git」タブ（GitPanel.tsx）と、真ん中の差分（GitDiffView.tsx。map=git:staged:<パス>・git:work:<パス>。行の組み立ては diff-rows.ts）
+    features/git/        左の「Git」タブ（GitPanel.tsx）と、真ん中の差分（GitDiffView.tsx。map=git:staged:<パス>・git:work:<パス>。行の組み立ては diff-rows.ts。変わっていない所をたたむのは、コード・変換と共通の viewer/Fold.tsx と lib/fold.ts）
     features/changes/    ブランチ・PR/MR: 上の帯の一覧（BranchMenu）、真ん中の「変更」タブ（ChangesPage。タブの名前は map:changes）、左の「変更」タブ（ファイルの一覧）、コードの差分の色、PR/MR のコメント（ReviewThreadView。出す行と、指摘への質問の結びつけは review-place.ts）
     lib/                 機能をまたいで使う、画面に依存しない道具（エスケープ、色付け、Markdown の変換）
     lib/markdown/        parse（ブロックに分け、元の行の番号を持たせる）→ render（HTML の文字にする）
