@@ -153,6 +153,7 @@
   - まず Node の `stripTypeScriptTypes`（型を空白に置き換えるだけ）。空いている行・コメント・字下げが元のまま残るので読みやすい。跡の空白と、型だけだった行（interface など）は `tidyStripped` で片付ける。実験中の機能という知らせは出さない
   - Node 26 は strip のやり方しかなく、enum・namespace・コンストラクタ引数のプロパティ・`<T>x`・JSX を扱えない。そのときと `.tsx` は、アプリに入っている tsc（TypeScript 7）で変換する（`--noCheck --ignoreConfig --verbatimModuleSyntax --module preserve --jsx preserve`。import を消さないよう verbatimModuleSyntax）。tsc は空いている行を消し、字下げを 4 文字にする。足される `"use strict"` は消す（消す設定は TypeScript 7 で無くなった）。書き方の誤りがあると壊れたコードを書くので、誤りを返す
 - 結果は、元のコードとの差分を git の差分の形で出す（`web/lib/line-diff.ts`。先頭と最後の同じ行を除いて LCS。表が 400 万マスを超えたら全部「消して足した」にする）。組になった行は、行の中の差分（`word-diff.ts`）も濃くする。「差分」と「変えたところ」の切り替えは、すべての変換のタブで同じ（ブラウザに覚えさせる。利用者の希望）
+  - 変換の差分も左右に分割できる（利用者の希望）。`icv.diffSplit` をコード・「Git」の差分と共用し、どれかで切り替えると全部そろう。行の組み合わせは「Git」と同じ `toPairs`。ドラッグで選べるのは押し始めた側だけ（`web/lib/pick-side.ts`）
   - やさしい書き方は作ったときの元のコードを保存しないので、ファイルが変わったあとの差分は今のファイルと比べる（画面にそう出す）
 - 「JS＋やさしく」（種類 both）: AI なしで JavaScript にしてから、それを Claude に渡す。ルールは easy.md。差分は元の TS と比べる
 - やさしい書き方は Claude に頼む。タブを開いたとき、まだ作っていなければ作り始める

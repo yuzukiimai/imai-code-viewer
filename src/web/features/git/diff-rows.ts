@@ -15,10 +15,10 @@ export function toRows(h: Hunk): Row[] {
 }
 
 /** 左右に並べる。続いた「消した行・足した行」を前から順に組にし、余りは反対側を空ける */
-export function toPairs(rows: Row[]): [Row | null, Row | null][] {
-  const out: [Row | null, Row | null][] = [];
-  let del: Row[] = [];
-  let add: Row[] = [];
+export function toPairs<R extends { kind: Row["kind"] }>(rows: R[]): [R | null, R | null][] {
+  const out: [R | null, R | null][] = [];
+  let del: R[] = [];
+  let add: R[] = [];
   const flush = () => {
     for (let i = 0; i < Math.max(del.length, add.length); i++) out.push([del[i] ?? null, add[i] ?? null]);
     del = [];

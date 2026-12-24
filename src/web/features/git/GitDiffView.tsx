@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import type { GitDiff } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
 import { highlight } from "../../lib/highlight.ts";
+import { pickSide } from "../../lib/pick-side.ts";
 import { FileIcon } from "../files/FileIcon.tsx";
 import { useDiffSplit } from "../viewer/preferences.ts";
 import { useWorkspace } from "../workspace/context.ts";
@@ -105,7 +106,7 @@ function HunkView({ hunk, path, split }: { hunk: Hunk; path: string; split: bool
       <div class="gd-half blank" />
     );
   return (
-    <div class="gd-hunk">
+    <div class="gd-hunk" onMouseDown={pickSide}>
       <div class="gd-title">
         {rows.find((r) => r.new)?.new ?? hunk.newStart} 行目から <span>{hunk.title}</span>
       </div>

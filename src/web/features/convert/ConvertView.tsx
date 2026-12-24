@@ -8,12 +8,15 @@ import { api } from "../../api/client.ts";
 import { highlight } from "../../lib/highlight.ts";
 import { lineDiff, pairChanged } from "../../lib/line-diff.ts";
 import { markInHtml } from "../../lib/mark.ts";
+import { pickSide } from "../../lib/pick-side.ts";
 import { useStored } from "../../lib/stored.ts";
 import { wordDiff, type CharRange } from "../../lib/word-diff.ts";
 import { markdownToHtml } from "../../lib/markdown/render.ts";
 import { FileIcon } from "../files/FileIcon.tsx";
+import { toPairs } from "../git/diff-rows.ts";
 import { ModelSelect, useJobModel } from "../learn/ModelSelect.tsx";
 import { useRichContent } from "../markdown/useRichContent.ts";
+import { useDiffSplit } from "../viewer/preferences.ts";
 import { useWorkspace } from "../workspace/context.ts";
 
 const flag = (key: string) =>
@@ -42,6 +45,7 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
   const [copied, setCopied] = useState(false);
   const started = useRef(false);
   const [diffOn, setDiffOn] = useConvertDiff();
+  const [split, setSplit] = useDiffSplit();
   const [notesOn, setNotesOn] = useConvertNotes();
   /** 元のコード（差分を出すため） */
   const [src, setSrc] = useState<string | null>(null);
@@ -109,6 +113,7 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
           : { kind: "add", b: x.b, html: markWords(lines[x.b] ?? "", addWords.get(x.b), "wd-add") },
     );
   }, [diffOn, src, r?.code, lines, path]);
+  const pairs = useMemo(() => (rows && split ? toPairs(rows) : null), [rows, split]);
   const count = rows ? { add: rows.filter((x) => x.kind === "add").length, del: rows.filter((x) => x.kind === "del").length } : null;
   const notesRef = useRef<HTMLDivElement>(null);
   const onNotesClick = useRichContent(notesRef, [r?.notes], { terms: true });
@@ -153,6 +158,11 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
         <button class="toggle" aria-pressed={diffOn} onClick={() => setDiffOn(!diffOn)} title="元のコードとの違いを、git の差分と同じ形で出す（消した行は赤、足した行は緑）。すべての変換のタブで同じ">
           差分{count && <> <span class="plus">+{count.add}</span> <span class="minus">−{count.del}</span></>}
         </button>
+        {diffOn && (
+          <button class="toggle" aria-pressed={split} onClick={() => setSplit(!split)} title="左に元のコード、右に変換したあとを並べる。ほかの差分の画面と同じ設定">
+            分割
+          </button>
+        )}
         <button class="toggle" aria-pressed={notesOn} onClick={() => setNotesOn(!notesOn)} title="「変えたところ」を出す・隠す。すべての変換のタブで同じ">
           変えたところ {notesOn ? "オン" : "オフ"}
         </button>
@@ -185,7 +195,17 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
         </details>
       )}
 
-      {rows && (
+      {pairs && (
+        <div class="code-body split" onMouseDown={pickSide}>
+          {pairs.map(([a, b], i) => (
+            <div class="gd-pair" key={i}>
+              <Half row={a} n={a?.a} />
+              <Half row={b} n={b?.b} />
+            </div>
+          ))}
+        </div>
+      )}
+      {rows && !pairs && (
         <div class="code-body convert-diff">
           {rows.map((x, i) => (
             <div class={`line ${x.kind === "add" ? "diff-add" : x.kind === "del" ? "diff-del" : ""}`} key={i}>
@@ -208,6 +228,17 @@ export function ConvertView({ kind, path }: { kind: ConvertKind; path: string })
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/** 左右に分けたときの片側。相手だけにある行は空ける */
+function Half({ row, n }: { row: Row | null; n: number | undefined }) {
+  if (!row || n === undefined) return <div class="gd-half blank" />;
+  return (
+    <div class={`gd-half ${row.kind}`}>
+      <span class="ln">{n + 1}</span>
+      <code dangerouslySetInnerHTML={{ __html: row.html || " " }} />
     </div>
   );
 }
