@@ -40,8 +40,9 @@ import { ChangeImpact } from "../feature-scope/FeatureMenu.tsx";
 import { useRichContent } from "../markdown/useRichContent.ts";
 import { AskAbout } from "../threads/AskAbout.tsx";
 import { ThreadView } from "../threads/ThreadView.tsx";
+import { setStored, useStored } from "../../lib/stored.ts";
 import { useWorkspace } from "../workspace/context.ts";
-import { ReviewThreadView } from "./ReviewThreadView.tsx";
+import { ReviewPlaces, ReviewThreadView } from "./ReviewThreadView.tsx";
 import { SummaryView } from "./SummaryView.tsx";
 
 export const STATUS_TAG: Record<ChangedFile["status"], { short: string; title: string }> = {
@@ -53,25 +54,35 @@ export const STATUS_TAG: Record<ChangedFile["status"], { short: string; title: s
 
 // 欄を開いているか（覚えていなければ、それぞれの最初の状態）
 const CSEC = "icv.csec";
-const readCsec = (): Record<string, boolean> => {
+const parseCsec = (raw: string | null): Record<string, boolean> => {
   try {
-    return JSON.parse(localStorage.getItem(CSEC) ?? "{}");
+    return JSON.parse(raw ?? "{}");
   } catch {
     return {};
   }
 };
+const saveCsec = (id: string, v: boolean) => setStored(CSEC, JSON.stringify({ ...parseCsec(localStorage.getItem(CSEC)), [id]: v }));
+
+type GlFilter = "open" | "done" | "all";
+const GL_FILTER = "icv.glFilter";
+const readGlFilter = (raw: string | null): GlFilter => (raw === "done" || raw === "all" ? raw : "open");
+
+/** コメントの欄を開き、その指摘が絞り込みで隠れないようにする（質問の一覧から移るとき） */
+export function showReviewSection(t: ReviewThread) {
+  saveCsec("review", true);
+  if (readGlFilter(localStorage.getItem(GL_FILTER)) !== (t.resolved ? "done" : "open")) setStored(GL_FILTER, "all");
+}
 
 function Sec({ id, open, title, children }: { id: string; open: boolean; title: ComponentChildren; children: ComponentChildren }) {
-  const [isOpen, setOpen] = useState(() => readCsec()[id] ?? open);
+  const [all] = useStored(CSEC, parseCsec, JSON.stringify);
+  const isOpen = all[id] ?? open;
   return (
     <details
       class="csec"
       open={isOpen}
       onToggle={(e) => {
         const v = (e.currentTarget as HTMLDetailsElement).open;
-        if (v === isOpen) return;
-        setOpen(v);
-        localStorage.setItem(CSEC, JSON.stringify({ ...readCsec(), [id]: v }));
+        if (v !== isOpen) saveCsec(id, v);
       }}
     >
       <summary>{title}</summary>
@@ -120,6 +131,7 @@ export function ChangeRow({ f, comments }: { f: ChangedFile; comments?: number }
         </span>
       )}
     </div>
+    <ReviewPlaces path={f.path} />
     {!!sy?.items.length && (
       <ul class="csym">
         {sy.items.map((x, i) => (
@@ -168,13 +180,11 @@ function CodeFiles({ files, comments }: { files: ChangedFile[]; comments: Map<st
   );
 }
 
-type GlFilter = "open" | "done" | "all";
-
 function ReviewSection() {
   const ws = useWorkspace();
   const host = ws.project?.checkout?.host === "gitlab" ? "GitLab" : "GitHub";
   const kind = ws.project?.checkout?.host === "gitlab" ? "MR" : "PR";
-  const [f, setF] = useState<GlFilter>(() => (localStorage.getItem("icv.glFilter") as GlFilter) || "open");
+  const [f, setF] = useStored<GlFilter>(GL_FILTER, readGlFilter);
   const r = ws.review;
   const all = r?.threads ?? [];
   const open = all.filter((t) => !t.resolved);
@@ -184,10 +194,7 @@ function ReviewSection() {
     <button
       type="button"
       class={`chip ${f === k ? "on" : ""}`}
-      onClick={() => {
-        localStorage.setItem("icv.glFilter", k);
-        setF(k);
-      }}
+      onClick={() => setF(k)}
     >
       {label}（{n}）
     </button>
@@ -219,7 +226,7 @@ function ReviewSection() {
           ) : (
             <p class="cnote">{all.length ? "この絞り込みに当たるコメントはありません。" : `この ${kind} にはコメントがありません。`}</p>
           )}
-          <p class="cnote">見るだけです（返信や解決は {host} で）。行への指摘はコードの行の下にも出ます。文字を選ぶと、その指摘について Claude に質問できます。</p>
+          <p class="cnote">見るだけです（返信や解決は {host} で）。行への指摘はコードの行の下にも出ます。「この指摘について質問」か、文字を選ぶと Claude に質問でき、答えはその指摘の下に出ます（コードの行の下でも同じ）。</p>
         </>
       )}
     </Sec>
@@ -247,7 +254,9 @@ export function ChangesPage() {
     }
     return m;
   }, [c]);
-  const threads = ws.threads.filter((t) => t.page === "changes" && !t.sec);
+  // 指摘への質問は、その指摘の下に出す
+  const onReview = useMemo(() => new Set([...ws.reviewQuestions.values()].flat()), [ws.reviewQuestions]);
+  const threads = ws.threads.filter((t) => t.page === "changes" && !t.sec && !onReview.has(t));
   // ファイルごとの「何が変わったか」は、差分が変わったら読み直す
   const [syms, setSyms] = useState<Syms | null>(null);
   const symKey = c ? `${c.headSha}:${c.baseSha}:${c.files.map((f) => `${f.path}+${f.added}-${f.removed}`).join(",")}` : "";

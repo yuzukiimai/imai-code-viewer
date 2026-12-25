@@ -37,6 +37,8 @@ import type {
   RefsResult,
   ReviewComments,
   FileText,
+  GitDiff,
+  GitStatus,
   GlossaryEntry,
   GlossaryState,
   HoverResult,
@@ -49,6 +51,7 @@ import type {
   NewThreadBody,
   Note,
   ProjectInfo,
+  PushPlan,
   Reads,
   ReplyBody,
   SearchQuery,
@@ -103,11 +106,17 @@ export const api = {
   models: () => request<{ models: ModelOption[] }>("GET", "/api/models").then((r) => r.models),
 
   files: (id: string) => request<{ files: string[] }>("GET", `/api/projects/${q(id)}/files`).then((r) => r.files),
+  ignoredFiles: (id: string) => request<{ files: string[]; capped: boolean }>("GET", `/api/projects/${q(id)}/ignored-files`),
   file: (id: string, path: string) => request<FileText>("GET", `/api/projects/${q(id)}/file?path=${q(path)}`),
   blame: (id: string, path: string, line: number) => request<BlameInfo>("GET", `/api/projects/${q(id)}/blame?path=${q(path)}&line=${line}`),
   rawUrl: (id: string, path: string) => `/api/projects/${q(id)}/raw?path=${q(path)}`,
   /** HTML のプレビュー用。パスの形なので、HTML の中の相対パスもそのまま読める（server/routes/site.ts） */
   siteUrl: (id: string, path: string) => `/api/projects/${q(id)}/site/${path.split("/").map(q).join("/")}`,
+  /** .gitignore で外した HTML のプレビュー用。読むための鍵を受け取って、URL を作る */
+  ignoredSiteUrl: (id: string, path: string) =>
+    request<{ key: string }>("GET", `/api/projects/${q(id)}/ignored-site?path=${q(path)}`).then(
+      (r) => `/api/projects/${q(id)}/site-ignored/${r.key}/${path.split("/").map(q).join("/")}`,
+    ),
   search: (id: string, s: SearchQuery) => {
     const p = new URLSearchParams({ q: s.q });
     if (s.caseSensitive) p.set("cs", "1");
@@ -218,6 +227,17 @@ export const api = {
   branch: (id: string) => request<{ branch: string | null }>("GET", `/api/projects/${q(id)}/branch`),
   changeSymbols: (id: string) => request<{ files: Record<string, { items: { change: "add" | "mod" | "del"; text: string }[]; more: number }> }>("GET", `/api/projects/${q(id)}/changes/symbols`),
   oldText: (id: string, path: string) => request<FileText>("GET", `/api/projects/${q(id)}/changes/old?path=${q(path)}`),
+  // 「Git」タブ。paths か all: true
+  gitStatus: (id: string) => request<{ git: GitStatus }>("GET", `/api/projects/${q(id)}/git/status`).then((r) => r.git),
+  gitDiff: (id: string, path: string, staged: boolean) => request<{ diff: GitDiff }>("GET", `/api/projects/${q(id)}/git/diff?path=${q(path)}&staged=${staged ? 1 : 0}`).then((r) => r.diff),
+  gitStage: (id: string, what: { paths: string[] } | { all: true }) => request("POST", `/api/projects/${q(id)}/git/stage`, what),
+  gitUnstage: (id: string, what: { paths: string[] } | { all: true }) => request("POST", `/api/projects/${q(id)}/git/unstage`, what),
+  gitCommit: (id: string, message: string) => request<{ sha: string }>("POST", `/api/projects/${q(id)}/git/commit`, { message }),
+  gitPushPlan: (id: string) => request<{ plan: PushPlan }>("GET", `/api/projects/${q(id)}/git/push-plan`).then((r) => r.plan),
+  gitPush: (id: string, plan: PushPlan) => request("POST", `/api/projects/${q(id)}/git/push`, { remote: plan.remote, branch: plan.branch, head: plan.head }),
+  gitFetch: (id: string) => request("POST", `/api/projects/${q(id)}/git/fetch`, {}),
+  gitPull: (id: string) => request<{ count: number }>("POST", `/api/projects/${q(id)}/git/pull`, {}),
+  gitMessage: (id: string, model: string) => request<{ message: string }>("POST", `/api/projects/${q(id)}/git/message`, { model }).then((r) => r.message),
   changeSummary: (id: string) => request<{ summary: ChangeSummary }>("GET", `/api/projects/${q(id)}/changes/summary`).then((r) => r.summary),
   startChangeSummary: (id: string, model: string) =>
     request<{ summary: ChangeSummary }>("POST", `/api/projects/${q(id)}/changes/summary`, { model }).then((r) => r.summary),

@@ -10,6 +10,7 @@ import { createSummaryService, type SummaryService } from "../changes/summary-se
 import { createJaBatchService, type JaBatchService } from "../learn/ja-batch-service.ts";
 import { MODELS, type Config } from "../config.ts";
 import { createFileSource, isGitRepo, type FileSource } from "../files/file-source.ts";
+import { createGitService, type GitService } from "../git/git-service.ts";
 import { HttpError } from "../http/respond.ts";
 import { createEventHub, type EventHub } from "../http/sse.ts";
 import { createGlossaryService, type GlossaryService } from "../learn/glossary-service.ts";
@@ -48,6 +49,7 @@ export type Project = {
   nav: NavService;
   code: CodeService;
   changes: ChangeService;
+  git: GitService;
   review: ReviewService;
   summary: SummaryService;
   jaBatch: JaBatchService;
@@ -58,9 +60,13 @@ export type Project = {
 /** ファイルの変更を見張るときに、見ないもの */
 const WATCH_IGNORE = /(^|\/)(\.git|node_modules|dist|build|\.venv|__pycache__)(\/|$)/;
 
+/** ステージ・コミット・ブランチが変わったときに書き換わるもの（ターミナルなど、アプリの外での操作も映すため） */
+const GIT_STATE = /^\.git\/(index|HEAD|packed-refs|[A-Z_]+_HEAD|refs\/.*)$/;
+
 /** フォルダの中の変更を見張る。少し待ってから、変わったファイルの名前（ルートからのパス）をまとめて渡す */
-function watchFolder(root: string, onChange: (names: string[]) => void, dataHome: string): FSWatcher | null {
+function watchFolder(root: string, onChange: (names: string[]) => void, onGit: () => void, dataHome: string): FSWatcher | null {
   let timer: NodeJS.Timeout | undefined;
+  let gitTimer: NodeJS.Timeout | undefined;
   const names = new Set<string>();
   // 保存データの場所がこのフォルダの中にあれば（アプリ自身のフォルダを見ているとき）、そこは見ない。
   // 見ると、質問や訳を保存するたびに「ファイルが変わった」になり、読み直しが続くため
@@ -69,6 +75,11 @@ function watchFolder(root: string, onChange: (names: string[]) => void, dataHome
   try {
     // recursive は macOS・Windows と、新しい Node の Linux で使える
     return watch(root, { recursive: true }, (_e, name) => {
+      if (name && GIT_STATE.test(String(name).split("\\").join("/"))) {
+        clearTimeout(gitTimer);
+        gitTimer = setTimeout(onGit, 300);
+        return;
+      }
       if (name && WATCH_IGNORE.test(String(name))) return;
       if (name && inside && `${String(name).split("\\").join("/")}/`.startsWith(inside)) return;
       if (name) names.add(String(name).split("\\").join("/"));
@@ -95,8 +106,9 @@ export function createWorkspace(config: Config, registry: Registry) {
     const profileDir = info.parentId ? registry.dataDirOf(info.parentId) : dataDir;
     const profile = () => loadProfile(profileDir);
     const events = createEventHub();
-    const files = createFileSource(info.root, { isGit: info.isGit, maxFileBytes: config.maxFileBytes });
+    const files = createFileSource(info.root, { isGit: info.isGit, maxFileBytes: config.maxFileBytes, dataHome: config.dataHome });
     const changes = createChangeService({ root: info.root, isGit: info.isGit, checkout: info.checkout, baseRef: () => profile().map?.baseRef });
+    const gitService = createGitService({ root: info.root, isGit: info.isGit, checkout: !!info.checkout, files, emit: events.emit, onChanged: () => changes.invalidate() });
     const threads = createThreadService({
       config,
       root: info.root,
@@ -160,7 +172,10 @@ export function createWorkspace(config: Config, registry: Registry) {
       flow.invalidate();
       usage.invalidate();
       changes.invalidate();
-      events.emit({ type: "files-changed" });
+      events.emit({ type: "files-changed", ...(names.length <= 500 ? { paths: names } : {}) });
+    }, () => {
+      changes.invalidate();
+      events.emit({ type: "git-changed" });
     }, config.dataHome);
     return {
       info,
@@ -180,6 +195,7 @@ export function createWorkspace(config: Config, registry: Registry) {
       nav,
       code,
       changes,
+      git: gitService,
       review,
       summary,
       jaBatch,

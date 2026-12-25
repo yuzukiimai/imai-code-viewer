@@ -33,6 +33,9 @@ type Size = { w: number; h: number };
 export type Zoom = number | "fit" | "page";
 
 type Props = {
+  /** どの PDF か（読んでいた所を覚える名前） */
+  id: string;
+  /** 中身が変わると変わる */
   url: string;
   zoom: Zoom;
   /** 読めたら、ページの数 */
@@ -58,7 +61,10 @@ const NO_HITS: Hit[] = [];
 export const ZOOM_MIN = 0.25;
 export const ZOOM_MAX = 4;
 
-export function PdfPages({ url, zoom, onInfo, onPage, jump, onScale, onZoom, find, onFound }: Props) {
+/** 読んでいた所（縦の割合）。タブを行き来しても戻す */
+const places = new Map<string, number>();
+
+export function PdfPages({ id, url, zoom, onInfo, onPage, jump, onScale, onZoom, find, onFound }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<Doc | null>(null);
   const [sizes, setSizes] = useState<Size[]>([]);
@@ -66,9 +72,11 @@ export function PdfPages({ url, zoom, onInfo, onPage, jump, onScale, onZoom, fin
   const [width, setWidth] = useState(0);
   const [height, setHeight] = useState(0);
 
-  // 読み込む。ページごとの大きさ（倍率 1）を先に調べて、描く前から場所を空けておく
+  // 読み込む。ページごとの大きさ（倍率 1）を先に調べて、描く前から場所を空けておく。
+  // 中身が変わって読み直すときは、新しいものを読めるまで前のものを出しておく（消すと先頭に戻ってしまう）
+  const shown = useRef<ReturnType<typeof getDocument> | null>(null);
+  useEffect(() => () => void shown.current?.destroy(), []);
   useEffect(() => {
-    setDoc(null);
     setErr("");
     const task = getDocument({
       url,
@@ -89,7 +97,9 @@ export function PdfPages({ url, zoom, onInfo, onPage, jump, onScale, onZoom, fin
         // 1 ページ目の大きさで、全部のページの場所を仮に空けておく
         const v = (await d.getPage(1)).getViewport({ scale: 1 });
         if (!alive) return;
-        setSizes(Array.from({ length: d.numPages }, () => ({ w: v.width, h: v.height })));
+        void shown.current?.destroy();
+        shown.current = task;
+        setSizes((old) => (old.length === d.numPages ? old : Array.from({ length: d.numPages }, () => ({ w: v.width, h: v.height }))));
         setDoc(d);
         onInfo(d.numPages);
       },
@@ -97,7 +107,7 @@ export function PdfPages({ url, zoom, onInfo, onPage, jump, onScale, onZoom, fin
     );
     return () => {
       alive = false;
-      void task.destroy();
+      if (shown.current !== task) void task.destroy();
     };
   }, [url]);
 
@@ -155,8 +165,13 @@ export function PdfPages({ url, zoom, onInfo, onPage, jump, onScale, onZoom, fin
   useEffect(() => onFound(hits.length, busyRef.current, curIndex), [hits, curIndex]);
   const curHit = curIndex >= 0 ? hits[curIndex] : undefined;
   // いま選んでいる当たりのページへ移る（まだ描いていないページなら、先にそこまで動かして描かせる。描いたら、当たりの所まで動く）
+  const wentTo = useRef("");
   useEffect(() => {
     if (!curHit) return;
+    // PDF を読み直しただけなら、動かさない
+    const to = `${find?.n}:${curHit.page}`;
+    if (wentTo.current === to) return;
+    wentTo.current = to;
     const pageEl = box.current?.querySelector<HTMLElement>(`.pdf-page[data-page="${curHit.page}"]`);
     if (pageEl && !pageEl.querySelector(".textLayer")) pageEl.scrollIntoView({ block: "start" });
   }, [find?.n, curHit?.page, hits.length > 0]);
@@ -179,11 +194,11 @@ export function PdfPages({ url, zoom, onInfo, onPage, jump, onScale, onZoom, fin
   const scale = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, fitted));
   useEffect(() => onScale(scale), [scale]);
   // 倍率を変えても、見ていた所（縦の割合）から動かない
-  const ratio = useRef(0);
+  const ratio = useRef(places.get(id) ?? 0);
   useLayoutEffect(() => {
     const el = box.current;
     if (el && ratio.current > 0) el.scrollTop = ratio.current * el.scrollHeight;
-  }, [scale]);
+  }, [scale, doc]);
 
   // ⌘（Ctrl）＋ホイール・ピンチ: 動かした量に合わせて、細かく拡大・縮小する。
   // 描き直しは重いので、動かしている間は貯めて、止まってから 1 回だけ倍率を変える
@@ -217,6 +232,7 @@ export function PdfPages({ url, zoom, onInfo, onPage, jump, onScale, onZoom, fin
     if (!el) return;
     const onScroll = () => {
       ratio.current = el.scrollHeight ? el.scrollTop / el.scrollHeight : 0;
+      places.set(id, ratio.current);
       const line = el.getBoundingClientRect().top + el.clientHeight / 3;
       let cur = 1;
       for (const p of el.querySelectorAll<HTMLElement>(".pdf-page")) {
@@ -230,8 +246,10 @@ export function PdfPages({ url, zoom, onInfo, onPage, jump, onScale, onZoom, fin
   }, [doc]);
 
   // 決めたページへ移る
+  const jumped = useRef(0);
   useEffect(() => {
-    if (!jump) return;
+    if (!jump || !doc || jumped.current === jump.n) return;
+    jumped.current = jump.n;
     box.current?.querySelector(`.pdf-page[data-page="${jump.page}"]`)?.scrollIntoView({ block: "start" });
   }, [jump?.n, doc]);
 

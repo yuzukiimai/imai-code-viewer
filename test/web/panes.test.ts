@@ -19,8 +19,17 @@ import {
   parseLayout,
   pinTab,
   resizeCols,
+  resizeRows,
   routeOfKey,
+  hideTerms,
+  dropTerms,
+  placeTerm,
+  renameTerm,
+  closable,
+  settle,
+  showTerms,
   split,
+  termKeys,
   unsplit,
 } from "../../src/web/features/workspace/panes.ts";
 
@@ -176,4 +185,81 @@ test("「変更」のタブは、無ければ最初のペインの先頭に置�
   assert.deepEqual(l.cols[0]!.panes[0]!.tabs.slice(0, 1), [CHANGES]);
   assert.equal(l.cols[0]!.panes[0]!.active, "file:a.ts");
   assert.equal(ensureTab(l, CHANGES), l);
+});
+
+type L = ReturnType<typeof emptyLayout>;
+const change = (l: L, fn: (x: L) => L) => settle(l, fn(l));
+const fronts = (l: L) => l.cols.map((c) => c.panes.map((p) => p.active).join("/"));
+const withFile = () => openTab(emptyLayout(), "file:a.ts", { pin: true });
+
+test("ターミナル: 右に分けて出し、選ぶのはコードのペインのまま。開いたファイルもコードのペインに出る", () => {
+  let l = withFile();
+  const code = l.focus;
+  l = change(l, (x) => showTerms(x, ["1", "2"]));
+  assert.deepEqual(l.cols.map((c) => c.panes[0]!.tabs), [["file:a.ts"], ["term:1", "term:2"]]);
+  assert.equal(l.focus, code);
+  l = change(l, (x) => focusPaneOf(x, x.cols[1]!.panes[0]!.id));
+  assert.equal(l.focus, code);
+  l = change(l, (x) => openBeside(x, "file:b.md"));
+  assert.deepEqual(fronts(l), ["file:a.ts", "file:b.md", "term:1"]);
+});
+
+test("ターミナル: 分けると、隣のペインに新しいターミナルのタブ。まとめると 1 つのペインのタブになり、また分けられる", () => {
+  let l = change(withFile(), (x) => showTerms(x, ["1"]));
+  l = change(l, (x) => placeTerm(x, "2", x.cols[1]!.panes[0]!.id, "right"));
+  l = change(l, (x) => placeTerm(x, "3", x.cols[2]!.panes[0]!.id, "down"));
+  assert.deepEqual(fronts(l), ["file:a.ts", "term:1", "term:2/term:3"]);
+  l = change(l, unsplit);
+  assert.deepEqual(focused(l).tabs, ["file:a.ts", "term:1", "term:2", "term:3"]);
+  l = change(l, (x) => placeTerm(x, "4", x.focus, null));
+  assert.equal(focused(l).active, "term:4");
+  l = change(l, (x) => placeTerm(x, "5", x.focus, "right"));
+  assert.deepEqual(fronts(l), ["term:4", "term:5"]);
+  // 同じターミナルは 1 つだけ（タブを分けて開くと、移る）
+  l = change(l, (x) => split(x, x.cols[0]!.panes[0]!.id, "left", "term:5"));
+  assert.deepEqual(fronts(l), ["term:5", "term:4"]);
+  // ペインがいっぱいなら、タブにする
+  while (allPanes(l).length < MAX_PANES) l = split(l, l.focus, "right", "file:a.ts");
+  l = change(l, (x) => placeTerm(x, "6", x.cols[0]!.panes[0]!.id, "right"));
+  assert.deepEqual(l.cols[0]!.panes[0]!.tabs, ["term:5", "term:6"]);
+});
+
+test("ターミナル: しまって出すと、同じ並び・同じ大きさに戻る（保存をはさんでも）。間に開いたファイルは残る", () => {
+  let l = change(withFile(), (x) => showTerms(x, ["1"]));
+  l = change(l, (x) => placeTerm(x, "2", x.cols[1]!.panes[0]!.id, "down"));
+  l = change(l, (x) => resizeRows(resizeCols(x, 1, 0.7), 1, 1, 0.4));
+  const size = (x: L) => [...x.cols.map((c) => c.w), ...allPanes(x).map((p) => p.h)].map((n) => n.toFixed(3));
+  const before = size(l);
+  l = change(l, hideTerms);
+  assert.deepEqual(fronts(l), ["file:a.ts"]);
+  l = change(l, (x) => openTab(x, "file:b.ts", { pin: true }));
+  l = change(parseLayout(JSON.stringify(l)), (x) => showTerms(x, ["1", "2"]));
+  assert.deepEqual(fronts(l), ["file:b.ts", "term:1/term:2"]);
+  assert.deepEqual(l.cols[0]!.panes[0]!.tabs, ["file:a.ts", "file:b.ts"]);
+  assert.deepEqual(size(l), before);
+  // しまっている間に無くなったものは出さず、増えたものはタブで足す
+  l = change(change(l, hideTerms), (x) => showTerms(x, ["2", "3"]));
+  assert.deepEqual(fronts(l), ["file:b.ts", "term:2"]);
+  assert.deepEqual(termKeys(l), ["term:2", "term:3"]);
+});
+
+test("ターミナル: ファイルと同じペインのタブだったとき、下の欄からはコードを隠さず横に出す", () => {
+  let l = change(withFile(), (x) => showTerms(x, ["1"]));
+  l = change(l, unsplit);
+  l = change(l, (x) => showTerms(x, ["1"]));
+  assert.deepEqual(fronts(l), ["term:1"]);
+  const hidden = change(l, hideTerms);
+  assert.deepEqual(fronts(change(hidden, (x) => showTerms(x, ["1"]))), ["term:1"]);
+  assert.deepEqual(fronts(change(hidden, (x) => showTerms(x, ["1"], true))), ["file:a.ts", "term:1"]);
+});
+
+test("ターミナル: 無くなったものを外す・入れ替える。前の形のタブは読み捨てる。「ほかを閉じる」では残す", () => {
+  let l = change(withFile(), (x) => showTerms(x, ["1", "2"]));
+  l = change(l, (x) => dropTerms(renameTerm(x, "1", "9"), ["term:2"]));
+  assert.deepEqual(fronts(l), ["file:a.ts", "term:9"]);
+  l = change(l, (x) => dropTerms(x, ["term:9"]));
+  assert.equal(allPanes(l).length, 1);
+  const old = { cols: [{ w: 1, panes: [{ id: "a", tabs: ["file:a.ts", "term"], active: "term", preview: null, h: 1 }] }, { w: 1, panes: [{ id: "b", tabs: ["term"], active: "term", preview: null, h: 1 }] }], focus: "b", mdFollow: null };
+  assert.deepEqual(fronts(parseLayout(JSON.stringify(old))), ["file:a.ts"]);
+  assert.deepEqual(closable(["file:a.ts", "term:1"]), ["file:a.ts"]);
 });

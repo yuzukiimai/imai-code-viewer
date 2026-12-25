@@ -4,6 +4,7 @@
 // - フォルダの中身は、開いているときだけ作る（大きなリポジトリでも重くしないため）
 // - 読んだファイルは薄く出し ✓ を付ける。フォルダには「読んだ数/ファイル数」
 // - 日本語訳: 訳のあるファイルに「訳」（作っている途中は「訳…」、古いものは「訳 古」）、フォルダには訳のある数
+// - 「外したファイルも」で、.gitignore で外したファイルも薄い斜めの字で出す（絞っている間は出さない）
 // - 「機能で絞る」で、その機能のファイルだけの木にし、上に読む順を出す（feature-scope/）
 // - 比べる元から変わったファイルには A・M・R の印、その中のファイルが変わったフォルダには点を出す
 import { PIN_EVENT } from "../workspace/panes.ts";
@@ -13,6 +14,7 @@ import { MOD } from "../../lib/platform.ts";
 import { useStored } from "../../lib/stored.ts";
 import { api } from "../../api/client.ts";
 import { useWorkspace } from "../workspace/context.ts";
+import { useShowIgnored } from "../viewer/preferences.ts";
 import { FileIcon } from "./FileIcon.tsx";
 import { FeatureMenu, ReadOrder } from "../feature-scope/FeatureMenu.tsx";
 import { buildTree, type TreeNode } from "./tree.ts";
@@ -28,6 +30,8 @@ type Shared = {
   current: string | null;
   /** 中のファイルが変わったフォルダ */
   changedDirs: Set<string>;
+  /** .gitignore で外したファイルだけが入っているフォルダ */
+  ignoredDirs: Set<string>;
   open: Set<string>;
   toggle: (path: string) => void;
 };
@@ -91,10 +95,10 @@ function FileRow({ node, depth, s }: { node: TreeNode; depth: number; s: Shared 
     <div class={`tree-file ${s.current === node.path ? "current" : ""}`} style={{ "--depth": depth }}>
       <ReadCheck path={node.path} />
       <button
-        class={`tree-row ${s.current === node.path ? "current" : ""} ${ws.reads[node.path] ? "read" : ""}`}
+        class={`tree-row ${s.current === node.path ? "current" : ""} ${ws.reads[node.path] ? "read" : ""} ${ws.ignored.set.has(node.path) ? "ignored" : ""}`}
         onClick={() => (s.current === node.path ? dispatchEvent(new CustomEvent(PIN_EVENT, { detail: node.path })) : ws.openFile(node.path))}
         onDblClick={() => dispatchEvent(new CustomEvent(PIN_EVENT, { detail: node.path }))}
-        title={[node.path, ws.layout.fileRule(node.path)].filter(Boolean).join("\n")}
+        title={[node.path, ws.ignored.set.has(node.path) && ".gitignore で外したファイル", ws.layout.fileRule(node.path)].filter(Boolean).join("\n")}
       >
         <FileIcon path={node.path} />
         <span class="name">{node.name}</span>
@@ -114,7 +118,7 @@ function FolderRow({ node, depth, s }: { node: TreeNode; depth: number; s: Share
   const starts = !!layer?.arch && (!parent || ws.layout.layerOf(`${parent}/_`)?.name !== layer.name);
   return (
     <div>
-      <button class="tree-row folder" data-dir={node.path} style={{ "--depth": depth }} aria-expanded={open} onClick={() => s.toggle(node.path)} title={layer ? `${node.path}/\n${layer.name}: ${layer.desc}` : node.path}>
+      <button class={`tree-row folder ${s.ignoredDirs.has(node.path) ? "ignored" : ""}`} data-dir={node.path} style={{ "--depth": depth }} aria-expanded={open} onClick={() => s.toggle(node.path)} title={layer ? `${node.path}/\n${layer.name}: ${layer.desc}` : node.path}>
         <span class="chev">›</span>
         <FileIcon path={node.path} kind="folder" open={open} />
         <span class="name">{node.name}</span>
@@ -129,6 +133,8 @@ function FolderRow({ node, depth, s }: { node: TreeNode; depth: number; s: Share
 function Node({ node, depth, s }: { node: TreeNode; depth: number; s: Shared }) {
   return node.children ? <FolderRow node={node} depth={depth} s={s} /> : <FileRow node={node} depth={depth} s={s} />;
 }
+
+const NONE: string[] = [];
 
 export function FileTree({ current }: { current: string | null }) {
   const ws = useWorkspace();
@@ -181,9 +187,18 @@ export function FileTree({ current }: { current: string | null }) {
   useEffect(() => {
     bodyRef.current?.querySelector(".tree-row.kb")?.scrollIntoView({ block: "nearest" });
   }, [kb]);
-  const tree = useMemo(() => buildTree(base, ws.feature?.order.map((o) => o.path)), [base, ws.feature]);
+  const [showIgnored, setShowIgnored] = useShowIgnored();
+  const ignoredFiles = narrowed ? NONE : ws.ignored.files;
+  const tree = useMemo(
+    () => buildTree(ignoredFiles.length ? [...base, ...ignoredFiles] : base, ws.feature?.order.map((o) => o.path)),
+    [base, ignoredFiles, ws.feature],
+  );
   const changedDirs = useMemo(() => new Set([...ws.changedFiles.keys()].flatMap(dirsOf)), [ws.changedFiles]);
   const allDirs = useMemo(() => [...new Set(base.flatMap(dirsOf))], [base]);
+  const ignoredDirs = useMemo(() => {
+    const own = new Set(allDirs);
+    return new Set(ignoredFiles.flatMap(dirsOf).filter((d) => !own.has(d)));
+  }, [ignoredFiles, allDirs]);
   /** 絞っている間の、フォルダの開け閉め（絞りを変えたら、全部開き直す） */
   const [narrowOpen, setNarrowOpen] = useState<Set<string>>(new Set());
   useEffect(() => {
@@ -225,6 +240,7 @@ export function FileTree({ current }: { current: string | null }) {
   const s: Shared = {
     current,
     changedDirs,
+    ignoredDirs,
     open: narrowed ? narrowOpen : open,
     toggle: (p) =>
       narrowed
@@ -278,7 +294,7 @@ export function FileTree({ current }: { current: string | null }) {
       {/* 絞り込み中は、道具の行と読む順を隠す */}
       <div class="tree-tools" hidden={!!f}>
         <FeatureMenu />
-        <button class="link" onClick={() => (narrowed ? setNarrowOpen(new Set(allDirs)) : setOpenList(allDirs))} title="すべてのフォルダを開く">
+        <button class="link" onClick={() => (narrowed ? setNarrowOpen(new Set(allDirs)) : setOpenList([...new Set([...openList, ...allDirs])]))} title="すべてのフォルダを開く（.gitignore で外したフォルダは除く）">
           すべて開く
         </button>
         <button class="link" onClick={() => (narrowed ? setNarrowOpen(new Set()) : setOpenList([]))} title="すべてのフォルダを閉じる">
@@ -299,6 +315,18 @@ export function FileTree({ current }: { current: string | null }) {
             変わったファイルだけ
           </label>
         )}
+        {ws.project?.isGit && (
+          <label
+            class="tree-only-changed"
+            title={".gitignore で外したファイル（dist など）も、薄い斜めの字で出す\n秘匿情報らしいファイルと、node_modules などは出さない。機能・変わったファイルで絞っている間は出さない"}
+          >
+            <input type="checkbox" checked={showIgnored} onChange={(e) => setShowIgnored(e.currentTarget.checked)} />
+            外したファイルも
+            {ws.ignored.busy && !ws.ignored.files.length && <span class="spinner" />}
+          </label>
+        )}
+        {ws.ignored.capped && <small class="sub">外したファイルが多いので、{ws.ignored.files.length.toLocaleString()} 個まで出しています</small>}
+        {ws.ignored.error && <small class="error">外したファイルを読めませんでした: {ws.ignored.error}</small>}
       </div>
       {!f && <ReadOrder current={current} count={base.length} changedOnly={changedOnly} />}
       <div class="tree-body" ref={bodyRef}>
@@ -312,7 +340,7 @@ export function FileTree({ current }: { current: string | null }) {
                 <div key={p} class={`tree-file ${current === p ? "current" : ""}`} style={{ "--depth": 0 }}>
                   <ReadCheck path={p} />
                   <button
-                    class={`tree-row ${current === p ? "current" : ""} ${kb === i ? "kb" : ""} ${ws.reads[p] ? "read" : ""}`}
+                    class={`tree-row ${current === p ? "current" : ""} ${kb === i ? "kb" : ""} ${ws.reads[p] ? "read" : ""} ${ws.ignored.set.has(p) ? "ignored" : ""}`}
                     onMouseEnter={() => setKb(i)}
                     onClick={() => ws.openFile(p)}
                     title={p}

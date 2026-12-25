@@ -26,8 +26,9 @@ export async function mergeBase(root: string, a: string, b: string): Promise<str
 /** 今のブランチ。ブランチに居ない（detached）なら null */
 export async function currentBranch(root: string): Promise<string | null> {
   try {
-    const b = (await git(root, ["symbolic-ref", "-q", "--short", "HEAD"])).trim();
-    return b || null;
+    // --short は使わない（同じ名前のタグがあると heads/〇〇 になる）
+    const b = (await git(root, ["symbolic-ref", "-q", "HEAD"])).trim();
+    return b.replace(/^refs\/heads\//, "") || null;
   } catch {
     return null;
   }

@@ -103,11 +103,13 @@ export function ZoomFig({ src, targets, zkey, initial = "fit", files }: { src: s
       if (e.buttons === 0) {
         drag = null;
         el.classList.remove("dragging");
+        document.body.classList.remove("grabbing");
         return;
       }
       if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return;
       d.moved = true;
       el.classList.add("dragging");
+      document.body.classList.add("grabbing");
       el.scrollLeft = d.left - (e.clientX - d.x);
       el.scrollTop = d.top - (e.clientY - d.y);
       e.preventDefault();
@@ -117,6 +119,7 @@ export function ZoomFig({ src, targets, zkey, initial = "fit", files }: { src: s
       drag = null;
       if (!d?.moved) return;
       el.classList.remove("dragging");
+      document.body.classList.remove("grabbing");
       const swallow = (e: Event) => (e.stopPropagation(), e.preventDefault());
       el.addEventListener("click", swallow, { capture: true, once: true });
       setTimeout(() => el.removeEventListener("click", swallow, { capture: true }), 0);
@@ -127,6 +130,7 @@ export function ZoomFig({ src, targets, zkey, initial = "fit", files }: { src: s
     addEventListener("pointerup", onUp);
     addEventListener("resize", onResize);
     return () => {
+      if (drag) document.body.classList.remove("grabbing");
       el.removeEventListener("icv-mermaid-done", onDone);
       el.removeEventListener("wheel", onWheel);
       el.removeEventListener("pointerdown", onDown);

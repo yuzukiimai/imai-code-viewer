@@ -18,7 +18,7 @@ export const PAGE_ASK_EVENT = "icv-page-ask";
 export const PQ_ROOT = "[data-pq-page]";
 const SEL = "h1,h2,h3,h4,h5,p,li,tr,pre,blockquote,summary,dt,dd";
 // 質問のカード・入力欄・図・ボタンの中は対象にしない
-const SKIP = ".pq-holder,.pq-row,.pq-top,.thread,.note,form,textarea,input,select,svg,.zoomfig,.ask-about-form,.home-tabs,.segmented";
+const SKIP = ".pq-holder,.pq-row,.pq-top,.thread,.note,form,textarea,input,select,svg,.zoomfig,.ask-about-form,.home-tabs,.segmented,.review-box,.review-places";
 const BOX = "div,section,details,table,ul,ol,dl";
 
 const norm = (t: string) => t.replace(/\s+/g, " ").trim();

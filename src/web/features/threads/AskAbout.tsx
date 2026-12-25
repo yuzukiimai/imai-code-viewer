@@ -16,13 +16,15 @@ type Props = {
   text?: string;
   /** 変更の画面で、どの変わったファイルについてか */
   file?: string;
+  /** PR/MR の指摘についてなら、その指摘の id。答えはその指摘の下に出る */
+  review?: string;
   /** ボタンの文字 */
   button?: string;
   /** はじめから入れておく質問 */
   initial?: string;
 };
 
-export function AskAbout({ page, label, text, file, button = "質問", initial }: Props) {
+export function AskAbout({ page, label, text, file, review, button = "質問", initial }: Props) {
   const ws = useWorkspace();
   const [open, setOpen] = useState(false);
   // 「選んだところに質問」から、選んだ文を入れて開く
@@ -51,10 +53,10 @@ export function AskAbout({ page, label, text, file, button = "質問", initial }
         initialText={draft ?? initial}
         onCancel={() => (setOpen(false), setDraft(undefined))}
         onSubmit={async (q, p) => {
-          const t = await api.ask(ws.id, { question: q, page, secLabel: label, secText: text, file, model: p.model, length: p.length });
+          const t = await api.ask(ws.id, { question: q, page, secLabel: label, secText: text, file, review, model: p.model, length: p.length });
           setOpen(false);
           setDraft(undefined);
-          ws.nav.say(page === "home" ? "質問を送りました。答えはこの画面の下に出ます" : "質問を送りました。答えは「変更」タブの下に出ます");
+          ws.nav.say(review ? "質問を送りました。答えはこの指摘の下に出ます" : page === "home" ? "質問を送りました。答えはこの画面の下に出ます" : "質問を送りました。答えは「変更」タブの下に出ます");
           focusCard(t.id);
         }}
       />

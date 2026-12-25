@@ -62,6 +62,26 @@ export function parseHunks(text: string): Hunk[] {
 }
 
 /**
+ * 変わる前の行が、変わったあとのどこにあるか。
+ * - 残っている行: { line }
+ * - 変わった・消えた行: near は出す場所のめやす（代わりに入った行。無ければ直前の行）、removed は差分の消した行の中での場所
+ */
+export function mapLine(hunks: Hunk[], line: number): { line: number } | { near: number; removed: { after: number; index: number } } {
+  let shift = 0;
+  for (const h of hunks) {
+    // 足しただけのかたまりは、oldStart の行の後ろに入る
+    if (h.oldCount ? line < h.oldStart : line <= h.oldStart) break;
+    if (h.oldCount && line < h.oldStart + h.oldCount) {
+      const index = line - h.oldStart;
+      const near = h.newCount ? h.newStart + Math.min(index, h.newCount - 1) : Math.max(1, h.newStart);
+      return { near, removed: { after: h.newCount ? h.newStart - 1 : h.newStart, index } };
+    }
+    shift += h.newCount - h.oldCount;
+  }
+  return { line: line + shift };
+}
+
+/**
  * かたまりを、画面で使う形にする。
  * - 足した行: 変わったあとのファイルの行番号
  * - 消した行: どの行の後ろに出すか。足した行があるかたまりは、その前（newStart - 1）。

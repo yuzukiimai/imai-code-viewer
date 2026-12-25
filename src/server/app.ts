@@ -10,6 +10,7 @@ import { createRegistry } from "./projects/registry.ts";
 import { createWorkspace } from "./projects/workspace.ts";
 import { createCheckoutService } from "./checkouts/checkout-service.ts";
 import { registerChangeRoutes } from "./routes/changes.ts";
+import { registerGitRoutes } from "./routes/git.ts";
 import { registerRoutes } from "./routes/index.ts";
 import { registerPdfjsRoutes } from "./routes/pdfjs.ts";
 import { registerSiteRoutes } from "./routes/site.ts";
@@ -24,6 +25,7 @@ export function createApp(config: Config, opts: { terminal?: Parameters<typeof c
   const router = createRouter();
   registerRoutes(router, workspace, registry, config.rulesDir, config.dataHome);
   registerChangeRoutes(router, workspace, createCheckoutService({ config, registry, workspace }));
+  registerGitRoutes(router, workspace, config);
   const terminals = createTerminalService(opts.terminal);
   registerTerminalRoutes(router, workspace, terminals);
   registerPdfjsRoutes(router);

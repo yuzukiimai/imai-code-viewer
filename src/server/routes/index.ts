@@ -60,6 +60,8 @@ export function registerRoutes(r: Router, ws: Workspace, registry: Registry, rul
   // ---- ファイル ----
   r.get("/api/projects/:id", ({ params }) => ({ project: ws.get(params.id!).info }));
   r.get("/api/projects/:id/files", ({ params }) => ({ files: ws.get(params.id!).files.list() }));
+  // .gitignore で外したファイル（ツリーの「外したファイルも」）
+  r.get("/api/projects/:id/ignored-files", ({ params }) => ws.get(params.id!).files.listIgnored());
   r.get("/api/projects/:id/file", ({ params, query }) => {
     const path = query.get("path") ?? "";
     const res = ws.get(params.id!).files.read(path);

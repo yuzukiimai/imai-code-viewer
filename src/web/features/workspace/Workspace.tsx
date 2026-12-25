@@ -6,6 +6,9 @@
 // ⌥H / ⌥L（とマウスの戻る・進むのボタン）で、前に見ていた所へ戻る・進む。
 // 右の本体はタブと分割（Panes.tsx）。⇧← / ⇧→ でとなりのタブへ。
 // 左のタブは切り替えても消さずに隠すだけにする（ツリーの開き具合・検索の結果を残す）。
+import { startDrag } from "../../lib/drag.ts";
+import { showReviewSection } from "../changes/ChangesPage.tsx";
+import { canOpenReview, openReview } from "../changes/ReviewThreadView.tsx";
 import { ChangesPage } from "../changes/ChangesPage.tsx";
 import { UsageMeter } from "../learn/UsageMeter.tsx";
 import { WalkPanel } from "../walk/WalkPanel.tsx";
@@ -26,6 +29,9 @@ import { TourPlayer } from "../learn/TourPlayer.tsx";
 import { PageQuestions } from "../threads/PageQuestions.tsx";
 import { SelectionAsk } from "../threads/SelectionAsk.tsx";
 import { useAnnotationsShown, useFileBarShown, useJaAllToggle } from "../viewer/preferences.ts";
+import { parseGitDiffKey } from "../git/diff-rows.ts";
+import { GitDiffView } from "../git/GitDiffView.tsx";
+import { GitPanel } from "../git/GitPanel.tsx";
 import { NavPanel } from "../nav/NavPanel.tsx";
 import { focusTreeSearch } from "../files/tree-search.ts";
 import { useNav } from "../nav/useNav.ts";
@@ -40,12 +46,14 @@ import { ProjectHome } from "./ProjectHome.tsx";
 import { ConvertView } from "../convert/ConvertView.tsx";
 import { parseConvertKey } from "../../../shared/convert.ts";
 import { Panes } from "./Panes.tsx";
-import { MDPREV, routeOfKey } from "./panes.ts";
+import { liveShells } from "../terminal/shells.ts";
+import { TermSlot } from "../terminal/TermSlot.tsx";
+import { allPanes, isTerm, MDPREV, parseLayout, routeOfKey, TERM_EVENT, termId, termKeys, type TermChange } from "./panes.ts";
 import { useProjectData } from "./useProjectData.ts";
 
-type Tab = "files" | "walk" | "changes" | "search" | "refs" | "threads" | "notes";
+type Tab = "files" | "walk" | "changes" | "git" | "search" | "refs" | "threads" | "notes";
 // 並び（ファイル・検索・質問・メモ・参照）。「変更」は差分があるときだけ、ファイルの次に出す
-const TABS: Record<Tab, string> = { files: "ファイル", walk: "たどる", changes: "変更", search: "検索", threads: "質問", notes: "メモ", refs: "参照" };
+const TABS: Record<Tab, string> = { files: "ファイル", walk: "たどる", changes: "変更", git: "Git", search: "検索", threads: "質問", notes: "メモ", refs: "参照" };
 
 type ProjectRoute = Extract<Route, { page: "project" }>;
 
@@ -56,10 +64,11 @@ const goForward = () => canGoForward() && history.forward();
 
 /** 左の欄のはじめの幅（境目のダブルクリックでも、この幅に戻す） */
 const SIDE_DEFAULT = 320;
+const sideMax = () => Math.max(160, innerWidth - 320);
 
 /** ⌘B のキーの受け口から、今の値を見るため（受け口は 1 度だけ付ける） */
 const sideHiddenRef = { v: false };
-const shellOpenRef = { v: false };
+const toggleShellRef = { v: () => {} };
 
 const KEYS: [string, string][] = [
   [`${MOD}P`, "左のツリーの検索欄へ（ファイル名・関数や型の名前で探す）"],
@@ -68,7 +77,7 @@ const KEYS: [string, string][] = [
   [`${MOD}G / ⇧${MOD}G`, "ファイルの中の次・前の当たり（F3 でも）"],
   [`⇧${MOD}F`, "フォルダ全体を探す（「検索」タブ）"],
   [`${MOD}B`, "左の欄を隠す・出す"],
-  [`${MOD}J`, "下のターミナルを出す・隠す（シェルは動いたまま。⌃` でも）"],
+  [`${MOD}J`, "ターミナルを出す・隠す（シェルは動いたまま。⌃` でも）"],
   ["⌥H / ⌥L", "戻る・進む（マウスの戻る・進むのボタンでも）"],
   ["⇧← / ⇧→", "となりのタブへ"],
   [`${MOD}+クリック`, "定義へ移る"],
@@ -124,7 +133,7 @@ function LazyMapView(props: MapProps) {
 }
 
 /** ターミナル（xterm.js は大きいので、出したときに初めて読み込む） */
-type DockProps = { onHide: () => void };
+type DockProps = { /** 下の欄に出しているか */ bottom: boolean; /** ペインのタブにあるもの・そのうち手前に出ているもの（id） */ tabs: string[]; fronts: string[]; onHide: () => void; onMove: () => void };
 let dockMod: Promise<{ TerminalDock: (p: DockProps) => ComponentChildren }> | null = null;
 function LazyTerminalDock(props: DockProps) {
   const [Dock, setDock] = useState<((p: DockProps) => ComponentChildren) | null>(null);
@@ -136,13 +145,22 @@ function LazyTerminalDock(props: DockProps) {
       alive = false;
     };
   }, []);
-  return Dock ? <Dock {...props} /> : <section class="term-dock term-loading sub">ターミナルを読み込んでいます…</section>;
+  return Dock ? <Dock {...props} /> : props.bottom ? <section class="term-dock term-loading sub">ターミナルを読み込んでいます…</section> : null;
 }
+
+/** 今の並びの、ターミナルのタブ（id）と、そのうち手前に出ているもの */
+const readTermTabs = (raw: string | null): { tabs: string[]; fronts: string[] } => {
+  if (!raw?.includes('"term:')) return { tabs: [], fronts: [] };
+  const l = parseLayout(raw);
+  return { tabs: termKeys(l).map(termId), fronts: allPanes(l).map((p) => p.active).filter(isTerm).map(termId) };
+};
+
 export function Workspace({ route }: { route: ProjectRoute }) {
   const data = useProjectData(route.id);
   const [tab, setTab] = useState<Tab>("files");
-  const fileSet = useMemo(() => new Set(data.files), [data.files]);
-  const dirSet = useMemo(() => new Set(data.files.flatMap((f) => f.split("/").slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join("/")))), [data.files]);
+  // 開けるファイル。外したファイルは、ツリーに出しているときだけ入る
+  const fileSet = useMemo(() => new Set([...data.files, ...data.ignored.files]), [data.files, data.ignored.files]);
+  const dirSet = useMemo(() => new Set([...fileSet].flatMap((f) => f.split("/").slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join("/")))), [fileSet]);
   const changedFiles = useMemo(() => new Map((data.changes?.files ?? []).map((f) => [f.path, f])), [data.changes]);
   // タブの題: 取り出したものなら「#12 題」・ブランチ名、そうでなければフォルダの名前
   const co = data.project?.checkout;
@@ -167,11 +185,32 @@ export function Workspace({ route }: { route: ProjectRoute }) {
   const [termFocus, setTermFocus] = useState<WorkspaceCtx["termFocus"]>(null);
   const termIndex = useMemo(() => buildTermIndex(data.primer, data.glossary.entries), [data.primer, data.glossary.entries]);
   const [sideHidden, setSideHidden] = useStored("icv.sideHidden", (raw) => raw === "1", (v) => (v ? "1" : "0"));
-  const [sideWidth, setSideWidth] = useStored("icv.sideWidth", (raw) => Math.min(800, Math.max(160, Number(raw) || SIDE_DEFAULT)));
+  const [sideWidth, setSideWidth] = useStored("icv.sideWidth", (raw) => Math.min(sideMax(), Math.max(160, Number(raw) || SIDE_DEFAULT)));
   const [showKeys, setShowKeys] = useState(false);
-  // 下の欄のターミナル（出しているか）。⌃` でも切り替える
+  // ターミナル。下の欄（shellOpen）か、ペインのタブ（terms。並びが持つ）に出す。最後に選んだ場所を覚える
   const [shellOpen, setShellOpen] = useStored("icv.termOpen", (raw) => raw === "1", (v) => (v ? "1" : "0"));
-  shellOpenRef.v = shellOpen;
+  const [termPlace, setTermPlace] = useStored<"bottom" | "pane">("icv.termPlace", (raw) => (raw === "pane" ? "pane" : "bottom"));
+  // 並びが変わっても、ターミナルのタブが同じなら描き直さないよう、文字で比べる
+  const [termTabs] = useStored(`icv.layout.${route.id}`, (raw) => JSON.stringify(readTermTabs(raw)));
+  const terms = useMemo(() => JSON.parse(termTabs) as ReturnType<typeof readTermTabs>, [termTabs]);
+  const inPane = terms.tabs.length > 0;
+  const atBottom = shellOpen && !inPane;
+  const termShown = atBottom || terms.fronts.length > 0;
+  const sendTerm = (c: TermChange) => window.dispatchEvent(new CustomEvent(TERM_EVENT, { detail: c }));
+  const hideShells = () => (sendTerm({ type: "hide" }), setShellOpen(false));
+  const toBottom = () => (setTermPlace("bottom"), sendTerm({ type: "hide" }), setShellOpen(true));
+  const sayRef = useRef<(m: string) => void>(() => {});
+  const toPanes = async (beside = false) => {
+    try {
+      sendTerm({ type: "show", ids: await liveShells(route.id), beside });
+      setShellOpen(false);
+    } catch (e) {
+      sayRef.current(`ターミナルを開けませんでした: ${(e as Error).message}`);
+    }
+  };
+  // ペインのタブの裏にいるなら、そのタブを手前に出す
+  const toggleShell = () => void (termShown ? hideShells() : inPane || termPlace === "pane" ? toPanes() : setShellOpen(true));
+  toggleShellRef.v = toggleShell;
   const [jaAll, toggleJaAll] = useJaAllToggle();
   const [fileBar, setFileBar] = useFileBarShown();
   const [annotations, setAnnotations] = useAnnotationsShown();
@@ -179,7 +218,8 @@ export function Workspace({ route }: { route: ProjectRoute }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = (e.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]");
-      if (e.altKey && !e.metaKey && !e.ctrlKey && !typing && (e.code === "KeyH" || e.code === "KeyL")) {
+      // ターミナルの中では、⌥H・⌥L は文字として渡していない（term-keys.ts）ので、ここで受ける
+      if (e.altKey && !e.metaKey && !e.ctrlKey && (!typing || typing.closest(".term-view")) && (e.code === "KeyH" || e.code === "KeyL")) {
         e.preventDefault();
         if (e.code === "KeyH") goBack();
         else goForward();
@@ -224,7 +264,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
       if (!toggle) return;
       e.preventDefault();
       e.stopPropagation();
-      if (!e.repeat) setShellOpen(!shellOpenRef.v);
+      if (!e.repeat) toggleShellRef.v();
     };
     // ⌘（Ctrl）を押している間は、コードの上を指の形にする
     const onMod = (e: KeyboardEvent) => document.body.classList.toggle("mod-down", e.metaKey || e.ctrlKey);
@@ -255,23 +295,14 @@ export function Workspace({ route }: { route: ProjectRoute }) {
 
   /** 左の幅を、境目をドラッグして変える */
   const startResize = (e: PointerEvent) => {
-    e.preventDefault();
     const x0 = e.clientX;
     const w0 = sideWidth;
     let w = w0;
     const move = (m: PointerEvent) => {
-      w = Math.min(Math.max(160, innerWidth - 320), Math.max(160, w0 + m.clientX - x0));
+      w = Math.min(sideMax(), Math.max(160, w0 + m.clientX - x0));
       document.documentElement.style.setProperty("--side", `${w}px`);
     };
-    const up = () => {
-      removeEventListener("pointermove", move);
-      removeEventListener("pointerup", up);
-      document.body.classList.remove("resizing");
-      setSideWidth(w);
-    };
-    document.body.classList.add("resizing");
-    addEventListener("pointermove", move);
-    addEventListener("pointerup", up);
+    startDrag(e, "x", move, () => setSideWidth(w));
   };
   useEffect(() => {
     document.documentElement.style.setProperty("--side", `${sideWidth}px`);
@@ -281,6 +312,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
   const openMap: WorkspaceCtx["openMap"] = (which) => navigate({ page: "project", id: route.id, file: null, lines: null, map: which });
   // 参照・呼び出し階層は左の「参照」タブに出す。左の欄を隠していたら出す
   const nav = useNav(route.id, openFile, () => (setTab("refs"), setSideHidden(false)));
+  sayRef.current = nav.say;
   const features = useFeatures(route.id, data.filesVersion);
   const ctx: WorkspaceCtx = {
     ...data,
@@ -340,6 +372,10 @@ export function Workspace({ route }: { route: ProjectRoute }) {
 
   // タブの数は、解決したものも含めた全部（利用者に確かめて決めた）
   const openNotes = data.notes.length;
+  // 取り出した PR/MR・ブランチは、ブランチから切り離してあるので、コミットできない
+  const hasGit = !!data.project?.isGit && !data.project.checkout;
+  // 両方に出るファイルは 1 つと数える
+  const gitCount = new Set(data.git?.files.map((f) => f.path)).size;
 
   return (
     <WorkspaceContext.Provider value={ctx}>
@@ -407,8 +443,8 @@ export function Workspace({ route }: { route: ProjectRoute }) {
           >
             日本語訳 {jaAll ? "オン" : "オフ"}
           </button>
-          <button class="toggle" aria-pressed={shellOpen} onClick={() => setShellOpen(!shellOpen)} title={`下にターミナル（このフォルダで、ふだんのシェル）を出す・隠す（${MOD}J）。隠してもシェルは動いたまま`}>
-            ターミナル {shellOpen ? "オン" : "オフ"}
+          <button class="toggle" aria-pressed={termShown} onClick={toggleShell} title={`ターミナル（このフォルダで、ふだんのシェル）を出す・隠す（${MOD}J）。隠してもシェルは動いたまま`}>
+            ターミナル {termShown ? "オン" : "オフ"}
           </button>
           <span class="keys-wrap">
             <button class="link" aria-expanded={showKeys} onClick={() => setShowKeys(!showKeys)} title="キーボードの操作の一覧">
@@ -419,10 +455,11 @@ export function Workspace({ route }: { route: ProjectRoute }) {
         </header>
         <aside class="side">
           <nav class="tabs">
-            {(Object.keys(TABS) as Tab[]).filter((k) => k !== "changes" || data.changes).map((k) => (
+            {(Object.keys(TABS) as Tab[]).filter((k) => (k !== "changes" || data.changes) && (k !== "git" || hasGit)).map((k) => (
               <button key={k} aria-selected={tab === k} onClick={() => setTab(k)}>
                 {TABS[k]}
                 {k === "notes" && openNotes > 0 && <small> {openNotes}</small>}
+                {k === "git" && gitCount > 0 && <small> {gitCount}</small>}
                 {k === "changes" && data.changes && <small> {data.changes.files.length}</small>}
               </button>
             ))}
@@ -439,6 +476,11 @@ export function Workspace({ route }: { route: ProjectRoute }) {
                 <ChangesPanel current={route.file} />
               </div>
             )}
+            {hasGit && (
+              <div class="side-pane" hidden={tab !== "git"}>
+                <GitPanel current={route.map ?? null} />
+              </div>
+            )}
             <div class="side-pane" hidden={tab !== "search"}>
               <SearchPanel />
             </div>
@@ -451,6 +493,14 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             <div class="side-pane" hidden={tab !== "threads"}>
               <ThreadList
                 onPick={(t) => {
+                  // PR/MR の指摘への質問は、コードの、その指摘の付いている所へ。開けないもの（全体へのコメントなど）は「変更」タブへ
+                  const rv = data.review?.threads.find((r) => data.reviewQuestions.get(r.id)?.includes(t));
+                  if (rv && canOpenReview(ctx, rv) && !/\.html?$/i.test(rv.path!)) {
+                    openReview(ctx, rv);
+                    focusCard(t.id);
+                    return;
+                  }
+                  if (rv) showReviewSection(rv);
                   if (t.path) {
                     ctx.openFile(t.path, t.startLine ? { start: t.startLine, end: t.endLine ?? t.startLine } : null);
                     // PDF は、質問のページ（選んで聞いたなら、その文）へ移る
@@ -470,15 +520,19 @@ export function Workspace({ route }: { route: ProjectRoute }) {
               />
             </div>
           </div>
-          <div class="side-resize" onPointerDown={startResize} onDblClick={() => setSideWidth(SIDE_DEFAULT)} title="ドラッグで幅を変える（ダブルクリックで元の幅）" />
+          <div class="side-resize" onMouseDown={(e) => e.preventDefault()} onPointerDown={startResize} onDblClick={() => setSideWidth(SIDE_DEFAULT)} title="ドラッグで幅を変える（ダブルクリックで元の幅）" />
         </aside>
         <div class="main-col">
         <Panes
           route={route}
+          onTermDown={toBottom}
           render={(key, lines, md, mdBeside) => {
+            if (isTerm(key)) return <TermSlot key={key} id={termId(key)} />;
             if (key === MDPREV) return md ? <CodeView key={`md:${md}`} path={md} lines={null} forcePreview /> : <p class="pane-empty">.md のファイルを開くと、ここにプレビューを出します。</p>;
             const r = routeOfKey(key);
             if (r.map === "changes") return <ChangesPage />;
+            const gd = r.map ? parseGitDiffKey(r.map) : null;
+            if (gd) return <GitDiffView key={r.map} path={gd.path} staged={gd.staged} />;
             const conv = r.map ? parseConvertKey(r.map) : null;
             if (conv) return <ConvertView key={r.map} kind={conv.kind} path={conv.path} />;
             if (r.map) return <LazyMapView key={r.map} which={r.map} />;
@@ -487,7 +541,7 @@ export function Workspace({ route }: { route: ProjectRoute }) {
             return <ProjectHome />;
           }}
         />
-        {shellOpen && <LazyTerminalDock onHide={() => setShellOpen(false)} />}
+        {(atBottom || inPane) && <LazyTerminalDock bottom={atBottom} tabs={terms.tabs} fronts={terms.fronts} onHide={hideShells} onMove={() => (setTermPlace("pane"), toPanes(true))} />}
         </div>
       </div>
       <TourPlayer />

@@ -6,6 +6,8 @@ import { highlight } from "../../lib/highlight.ts";
 import { markInHtml, type MarkRange } from "../../lib/mark.ts";
 import { wordDiff, type CharRange } from "../../lib/word-diff.ts";
 import { useWorkspace } from "../workspace/context.ts";
+import { reviewLines } from "./review-place.ts";
+import { splitDiff, type SplitDiff } from "./split-diff.ts";
 
 export type FileDiffView = {
   /** 足した・変えた行 */
@@ -14,6 +16,8 @@ export type FileDiffView = {
   removedAfter: Map<number, { text: string; html: string }[]>;
   /** 足した行の中で、変わった所（単語の単位）。印（wd-add）は画面の側で付ける */
   addedWords: Map<number, CharRange[]>;
+  /** 左右に分けて出すときの、行の組み合わせ */
+  split: SplitDiff;
 };
 
 const wordMarks = (rs: CharRange[], cls: string): MarkRange[] => rs.map((r) => ({ ...r, tag: { name: "span", attrs: `class="${cls}"` } }));
@@ -24,10 +28,12 @@ export const markAddedWords = (html: string, rs: CharRange[] | undefined) => (rs
 /**
  * lines: 今のファイルの行（足した行の中身。消した行と組にして、行の中の差分を出すのに使う）
  */
-export function useFileDiff(path: string, enabled: boolean, lines: string[] | null): FileDiffView | null {
+export function useFileDiff(path: string, enabled: boolean, lines: string[] | null): { view: FileDiffView | null; /** まだ読んでいる途中か */ pending: boolean } {
   const ws = useWorkspace();
   const changed = ws.changedFiles.get(path);
   const [diff, setDiff] = useState<FileDiff | null>(null);
+  /** 読み終えた（読めなかった）ファイル */
+  const [done, setDone] = useState("");
   const want = enabled && !!changed && changed.status !== "deleted" && !changed.binary;
 
   useEffect(() => {
@@ -39,14 +45,15 @@ export function useFileDiff(path: string, enabled: boolean, lines: string[] | nu
     api
       .fileDiff(ws.id, path)
       .then((d) => alive && setDiff(d))
-      .catch(() => alive && setDiff(null));
+      .catch(() => alive && setDiff(null))
+      .finally(() => alive && setDone(path));
     return () => {
       alive = false;
     };
     // ws.changes が変われば（ファイルが変わった・取り直した）読み直す
   }, [ws.id, path, want, ws.changes]);
 
-  return useMemo(() => {
+  const view = useMemo(() => {
     if (!diff || diff.path !== path) return null;
     const removedAfter = new Map<number, { text: string; html: string }[]>();
     const addedWords = new Map<number, CharRange[]>();
@@ -62,22 +69,41 @@ export function useFileDiff(path: string, enabled: boolean, lines: string[] | nu
       });
       removedAfter.set(r.after, [...(removedAfter.get(r.after) ?? []), ...rows]);
     }
-    return { added: new Set(diff.added), removedAfter, addedWords };
+    return { added: new Set(diff.added), removedAfter, addedWords, split: splitDiff(diff, lines?.length ?? 0) };
   }, [diff, path, lines]);
+  return { view, pending: enabled && (!ws.changesReady || (want && done !== path)) };
 }
 
-/** そのファイルの、今の行に付いた PR/MR のコメント（行 → スレッド）。古いもの・消した行へのものは左の「変更」タブで見る */
-/** このファイルへの指摘。byLine は今の行に付くもの、top はファイルの上に出すもの（ファイル全体・古いコード・変わる前の行への指摘） */
-export function useReviewByLine(path: string): { byLine: Map<number, ReviewThread[]>; top: ReviewThread[] } {
+const NO_REVIEWS: ReviewThread[] = [];
+
+/**
+ * このファイルへの指摘。
+ * - byLine: 行の下に出すもの（古い指摘も、だいたいの行が分かればそこに出す）
+ * - byRemoved: 差分の消した行（"after:index"）の下に出すもの。差分を出していなければ byLine に入れる
+ * - top: ファイルの上に出すもの（ファイル全体への指摘・行が分からない指摘）
+ * - marked: 指摘の付いている行（何行かへの指摘なら、その全部）
+ */
+export function useReviewByLine(path: string, diff: FileDiffView | null = null, deleted = false) {
   const ws = useWorkspace();
+  const threads = ws.review?.threads ?? NO_REVIEWS;
   return useMemo(() => {
     const byLine = new Map<number, ReviewThread[]>();
+    const byRemoved = new Map<string, ReviewThread[]>();
     const top: ReviewThread[] = [];
-    for (const t of ws.review?.threads ?? []) {
+    const marked = new Set<number>();
+    const push = <K,>(m: Map<K, ReviewThread[]>, k: K, t: ReviewThread) => m.set(k, [...(m.get(k) ?? []), t]);
+    for (const t of threads) {
       if (t.path !== path) continue;
-      if (!t.line || t.outdated || t.side === "old") top.push(t);
-      else byLine.set(t.line, [...(byLine.get(t.line) ?? []), t]);
+      const at = reviewLines(t, deleted);
+      const rm = deleted ? undefined : t.removed;
+      // 比べる元が指摘のときと違うと、消した行の場所がずれるので、文字も確かめる
+      const row = rm && diff?.removedAfter.get(rm.after)?.[rm.index];
+      if (rm && row && row.text === t.snippet?.split("\n").at(-1)) push(byRemoved, `${rm.after}:${rm.index}`, t);
+      else if (at) {
+        push(byLine, at.end, t);
+        if (!t.outdated && (deleted || t.side !== "old")) for (let n = at.start; n <= at.end; n++) marked.add(n);
+      } else top.push(t);
     }
-    return { byLine, top };
-  }, [ws.review, path]);
+    return { byLine, byRemoved, top, marked };
+  }, [threads, path, diff, deleted]);
 }

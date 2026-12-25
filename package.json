@@ -12,11 +12,14 @@
     "dev": "node --watch src/server/main.ts --dev & vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --test 'test/**/*.test.ts'"
+    "test": "node --test 'test/**/*.test.ts'",
+    "usage:on": "node scripts/claude-statusline.mjs install",
+    "usage:off": "node scripts/claude-statusline.mjs uninstall"
   },
   "packageManager": "pnpm@11.29.0",
   "dependencies": {
     "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-serialize": "0.14.0",
     "@xterm/xterm": "6.0.0",
     "node-pty": "1.1.0",
     "pdfjs-dist": "6.5.438",

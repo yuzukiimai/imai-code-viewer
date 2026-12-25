@@ -17,11 +17,15 @@
 /* 質問・メモのある行の番号は目立たせる */
 .line.has-thread .ln { color: var(--accent); font-weight: 700; }
 .line code { white-space: pre-wrap; word-break: break-all; tab-size: 2; }
+/* 短いファイルでも、コードの欄をペインの下まで伸ばす（横のスクロールバーが、途中に浮かないように） */
+.code:has(> .code-body) { display: flex; flex-direction: column; min-height: 100%; }
+.code:has(> .code-body) > * { flex: none; }
+.code:has(> .code-body) > .code-body { flex: 1 0 auto; }
 /* 長い行は折り返さずに横にスクロールする（日本語訳を並べるときは折り返す） */
-.code-body:not(.with-ja) { overflow-x: auto; }
-.code-body:not(.with-ja) .line { width: max-content; min-width: 100%; grid-template-columns: 22px 5ch max-content; }
-.code-body:not(.with-ja) .line code { white-space: pre; word-break: normal; }
-.code-body:not(.with-ja) > .inline-block { position: sticky; left: 0; }
+.code-body:not(.with-ja, .split) { overflow-x: auto; }
+.code-body:not(.with-ja, .split) .line { width: max-content; min-width: 100%; grid-template-columns: 22px 5ch max-content; }
+.code-body:not(.with-ja, .split) .line code { white-space: pre; word-break: normal; }
+.code-body:not(.with-ja, .split) > .inline-block { position: sticky; left: 0; }
 /* ⌘（Ctrl）を押している間は、名前が押せる（定義へ移る）ことを指の形で知らせる */
 body.mod-down .code-body .line code { cursor: pointer; }
 
@@ -176,7 +180,12 @@ mark.find-hit.current { background: var(--orange); color: var(--bar); }
 .pdf-wrap { display: flex; flex-direction: column; height: 100%; }
 /* HTML のプレビュー。欄の残りいっぱいに枠を出す。背景はブラウザで開いたときと同じ白 */
 .html-wrap { display: flex; flex-direction: column; height: 100%; }
-.html-preview { flex: 1; min-height: 70vh; width: 100%; border: 0; background: #fff; }
+.html-blank { flex: none; padding: 10px 14px; border-left: 3px solid var(--orange); background: var(--bg); font-size: var(--fs-sm); }
+.html-blank p { margin: 4px 0 0; }
+.html-body { flex: 1; min-height: 70vh; display: flex; }
+.html-side { width: 380px; max-width: 50%; flex: none; overflow: auto; padding: 10px 12px; border-left: 1px solid var(--line); background: var(--bg); }
+.html-side .inline-block { margin: 0 0 12px; max-width: none; }
+.html-preview { flex: 1; min-width: 0; border: 0; background: #fff; }
 .pdf-body { flex: 1; min-height: 70vh; display: flex; }
 /* PDF のページ。灰色の地に、白いページを縦に並べる */
 .pdf-pages { flex: 1; min-width: 0; height: calc(100vh - 140px); overflow: auto; padding: 16px; background: var(--bar); }

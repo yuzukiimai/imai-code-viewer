@@ -7,6 +7,7 @@ import type {
   JaStates,
   ChangeSummary,
   ChangesResult,
+  GitStatus,
   GlossaryState,
   PrimerCategory,
   ModelOption,
@@ -19,7 +20,13 @@ import type {
   Tour,
 } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
+import { useShowIgnored } from "../viewer/preferences.ts";
+import { questionsByReview } from "../changes/review-place.ts";
 import { openWhileVisible } from "../../lib/visible-sse.ts";
+
+/** .gitignore で外したファイル。set は files と同じもの */
+export type Ignored = { files: string[]; set: Set<string>; capped: boolean; busy: boolean; error: string };
+const NO_IGNORED: Ignored = { files: [], set: new Set(), capped: false, busy: false, error: "" };
 
 export type Live = { text: string; activity: string };
 
@@ -42,14 +49,21 @@ export function useProjectData(id: string) {
   const [convertTicks, setConvertTicks] = useState<Record<string, number>>({});
   /** 比べる元からの差分。差分を出さないフォルダなら null */
   const [changes, setChanges] = useState<ChangesResult | null>(null);
+  const [changesReady, setChangesReady] = useState(false);
+  /** 「Git」タブの、ステージ・ブランチの様子 */
+  const [git, setGit] = useState<GitStatus | null>(null);
   /** PR/MR のコメント。PR/MR を取り出したものでなければ null */
   const [review, setReview] = useState<ReviewComments | null>(null);
+  /** 指摘ごとの、Claude への質問（指摘の id → 質問） */
+  const reviewQuestions = useMemo(() => questionsByReview(threads, review?.threads ?? []), [threads, review]);
   const [reviewBusy, setReviewBusy] = useState(false);
   /** Claude が作った変更のまとめ */
   const [changeSummary, setChangeSummary] = useState<ChangeSummary>({ status: "none" });
   const [error, setError] = useState("");
   /** ファイルが変わるたびに増やす。開いているファイルの読み直しに使う */
   const [filesVersion, setFilesVersion] = useState(0);
+  /** 最後に変わったファイル。null は、どれか分からない */
+  const [lastChanged, setLastChanged] = useState<{ paths: string[] | null }>({ paths: [] });
   /** まとめて日本語化の様子が変わるたびに増える（JaBatchSection が読み直す） */
   const [jaBatchVersion, setJaBatchVersion] = useState(0);
   /** 地図の説明の直し（反映・直し案）が変わるたびに増える（設計のページが読み直す） */
@@ -70,10 +84,11 @@ export function useProjectData(id: string) {
   const reloadJaPaths = useCallback(() => api.jaStates(id).then(setJaStates).catch(() => {}), [id]);
   const reloadFiles = useCallback(() => api.files(id).then(setFiles).catch(() => {}), [id]);
   const reloadChanges = useCallback(() => {
-    api.changes(id).then(setChanges).catch(() => setChanges(null));
+    api.changes(id).then(setChanges).catch(() => setChanges(null)).finally(() => setChangesReady(true));
     // 変更が変わると、まとめが古くなることがある
     api.changeSummary(id).then(setChangeSummary).catch(() => {});
   }, [id]);
+  const reloadGit = useCallback(() => api.gitStatus(id).then(setGit).catch(() => {}), [id]);
   /** refresh: ホスト（gh・glab）から読み直す */
   const reloadReview = useCallback(
     (refresh: boolean) => {
@@ -88,17 +103,20 @@ export function useProjectData(id: string) {
   );
 
   useEffect(() => {
+    let isRequest = false;
     // 全部を読む（はじめと、裏に回っていたタブが見えたとき。裏の間は知らせを受けていないため）
     const loadAll = () => {
       api
         .project(id)
         .then((p) => {
           setProject(p);
-          if (p.checkout?.kind === "request") reloadReview(false);
+          isRequest = p.checkout?.kind === "request";
+          if (isRequest) reloadReview(false);
         })
         .catch((e) => setError(e.message));
       reloadFiles();
       reloadChanges();
+      reloadGit();
       reloadThreads();
       reloadNotes();
       reloadReads();
@@ -139,20 +157,55 @@ export function useProjectData(id: string) {
         setProfileDraftVersion((v) => v + 1);
       } else if (e.type === "live") {
         setLive((l) => ({ ...l, [e.id]: { text: e.text, activity: e.activity } }));
+      } else if (e.type === "git-changed") {
+        reloadGit();
+        reloadChanges();
       } else if (e.type === "files-changed") {
+        setLastChanged({ paths: e.paths ?? null });
         reloadFiles();
         reloadChanges();
+        reloadGit();
         // 行の付け直しがあるかもしれない
         reloadThreads();
         reloadNotes();
+        // 指摘の行も付け直す（ホストには聞かない）。読めなければ、今のものを出したままにする
+        if (isRequest) api.review(id, false).then(setReview).catch(() => {});
         setFilesVersion((v) => v + 1);
         reloadLayout();
         // 中身が変わると、訳が古くなるかもしれない
         reloadJaPaths();
       }
     };
-    return openWhileVisible(api.eventsUrl(id), onEvent, loadAll);
-  }, [id, reloadFiles, reloadChanges, reloadReview, reloadThreads, reloadNotes, reloadReads, reloadTours, reloadGlossary, reloadJaPaths]);
+    return openWhileVisible(api.eventsUrl(id), onEvent, () => {
+      loadAll();
+      // 裏に回っていた間に変わったファイルも、読み直す
+      setLastChanged({ paths: null });
+      setFilesVersion((v) => v + 1);
+    });
+  }, [id, reloadFiles, reloadChanges, reloadGit, reloadReview, reloadThreads, reloadNotes, reloadReads, reloadTours, reloadGlossary, reloadJaPaths]);
+
+  // .gitignore で外したファイル。切り替えがオンのときだけ読む。
+  // dist などの中の変化はサーバーが見張らないので、タブが見えたときにも読み直す
+  const [showIgnored] = useShowIgnored();
+  const [ignored, setIgnored] = useState<Ignored>(NO_IGNORED);
+  const [seen, setSeen] = useState(0);
+  useEffect(() => {
+    const on = () => document.visibilityState === "visible" && setSeen((v) => v + 1);
+    document.addEventListener("visibilitychange", on);
+    return () => document.removeEventListener("visibilitychange", on);
+  }, []);
+  useEffect(() => {
+    if (!showIgnored) return setIgnored(NO_IGNORED);
+    let alive = true;
+    setIgnored((v) => ({ ...v, busy: true }));
+    api
+      .ignoredFiles(id)
+      .then((r) => alive && setIgnored({ ...r, set: new Set(r.files), busy: false, error: "" }))
+      .catch((e) => alive && setIgnored({ ...NO_IGNORED, error: e.message }));
+    return () => {
+      alive = false;
+    };
+  }, [id, showIgnored, filesVersion, seen]);
 
   // 回答が終わった質問の途中経過は捨てる
   useEffect(() => {
@@ -166,6 +219,7 @@ export function useProjectData(id: string) {
   return {
     project,
     files,
+    ignored,
     threads,
     notes,
     reads,
@@ -179,14 +233,19 @@ export function useProjectData(id: string) {
     models,
     error,
     filesVersion,
+    lastChanged,
     jaBatchVersion,
     mapFixVersion,
     profileDraftVersion,
     layout,
     reloadThreads,
     changes,
+    changesReady,
     reloadChanges,
+    git,
+    reloadGit,
     review,
+    reviewQuestions,
     reviewBusy,
     changeSummary,
     reloadReview,

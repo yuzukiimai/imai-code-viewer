@@ -1,0 +1,48 @@
+/* 「Git」タブ（左）と、その差分（真ん中） */
+.git-panel { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.git-branch { display: flex; align-items: center; gap: 6px; padding: 8px 10px 4px; }
+.git-branch b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cyan); }
+.git-branch small { white-space: nowrap; font-family: var(--mono); }
+.git-branch button, .git-row button { white-space: nowrap; }
+.git-panel button:disabled { opacity: .45; cursor: default; }
+.git-commit { padding: 4px 10px 8px; border-bottom: 1px solid var(--bar); }
+.git-commit textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; }
+.git-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.git-msg { margin: 6px 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-sm); max-height: 30vh; overflow: auto; }
+.git-msg.ok { color: var(--green); }
+.git-panel .warn { color: var(--orange); }
+.git-plan { margin: 4px 10px 8px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); overflow-wrap: anywhere; }
+.git-plan p { margin: 0 0 6px; }
+.git-plan ul { margin: 0; padding: 0; list-style: none; max-height: 30vh; overflow: auto; font-size: var(--fs-sm); }
+.git-plan li { padding: 1px 0; }
+.git-plan li code { color: var(--sub); }
+.git-lists { flex: 1; min-height: 0; overflow: auto; padding-bottom: 16px; }
+.git-sec-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px 2px; }
+.git-none { margin: 2px 10px; font-size: var(--fs-sm); }
+.git-file { display: flex; align-items: center; padding-right: 6px; }
+.git-file:hover { background: var(--bg); }
+.git-file.current { background: var(--line); }
+.git-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 4px 0 10px; border: 0; border-radius: 0; background: none; text-align: left; white-space: nowrap; }
+.git-secret { flex: none; color: var(--orange); }
+.git-side { padding: 0 8px; border-radius: 8px; background: var(--line); font-size: var(--fs-sm); white-space: nowrap; }
+.git-side.staged { background: var(--green); color: var(--bar); }
+
+.gd-hunk { border-bottom: 1px solid var(--line); overflow-x: auto; font-family: var(--mono); }
+.gd-title { position: sticky; left: 0; padding: 3px 12px; background: var(--bg2); color: var(--sub); font-size: var(--fs-sm); }
+.gd-row { display: grid; grid-template-columns: 5ch 5ch 2ch max-content; width: max-content; min-width: 100%; }
+.gd-row code { white-space: pre; tab-size: 2; padding-right: 12px; }
+.gd-row .ln, .gd-half .ln { color: var(--sub); text-align: right; padding-right: 8px; user-select: none; }
+.gd-sign { color: var(--sub); text-align: center; user-select: none; }
+.gd-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.gd-half { display: grid; grid-template-columns: 5ch minmax(0, 1fr); }
+.gd-half:first-child { border-right: 1px solid var(--line); }
+.gd-half code { white-space: pre-wrap; word-break: break-all; tab-size: 2; }
+.gd-half.blank { background: var(--bg2); }
+.gd-row.add, .gd-half.add { background: #50fa7b1a; box-shadow: inset 3px 0 0 var(--green); }
+.gd-row.del, .gd-half.del { background: #ff55551f; box-shadow: inset 3px 0 0 var(--red); }
+[data-side="new"] .gd-half:first-child, [data-side="old"] .gd-half:last-child { user-select: none; }
+
+/* 差分で、変わっていない所をたたんだ帯（viewer/Fold.tsx） */
+.fold-bar { position: sticky; left: 0; display: flex; align-items: center; gap: 14px; box-sizing: border-box; width: 100%; padding: 3px 12px; background: var(--bg2); color: var(--sub); font-size: var(--fs-sm); user-select: none; }
+.fold-bar .link { flex: none; white-space: nowrap; }
+.fold-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }

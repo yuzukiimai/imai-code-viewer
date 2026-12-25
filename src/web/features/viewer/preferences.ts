@@ -10,6 +10,9 @@ const flag = (key: string, initial: boolean) =>
     (v) => (v ? "1" : "0"),
   );
 
+/** ツリーに、.gitignore で外したファイルも出すか（はじめは出さない） */
+export const useShowIgnored = () => flag("icv.treeIgnored", false);
+
 /** .md をプレビューで出すか（はじめはプレビュー） */
 export const useMdPreview = () => flag("icv.mdPreview", true);
 
@@ -65,6 +68,12 @@ export function useJaAllToggle(): [boolean, () => void] {
 
 /** 変わったファイルで、差分（足した行・消した行）の色を出すか（はじめは出す） */
 export const useDiffView = () => flag("icv.diffView", true);
+
+/** 差分を左右に分けて出すか（左が変わる前、右が今。はじめは 1 列） */
+export const useDiffSplit = () => flag("icv.diffSplit", false);
+
+/** 差分で、変わっていない所をたたむか（「変更だけ」）。選ぶまでは、「Git」の差分はたたみ、ファイルの全部を読む画面（コード・変換）はたたまない */
+export const useDiffFold = (initial: boolean) => flag("icv.diffFold", initial);
 
 /** 日本語訳の細かさ */
 export const GRAIN_LABEL: Record<JaGrain, string> = { fine: "細かい（1〜3行ごと）", normal: "ふつう（まとまりごと）" };

@@ -97,6 +97,61 @@ export type ChangedFile = {
   binary?: boolean;
 };
 
+/** 「Git」タブの 1 行。同じファイルが、ステージ済みと変更の両方に出ることがある */
+export type GitFile = {
+  path: string;
+  oldPath?: string;
+  status: ChangedFile["status"];
+  staged: boolean;
+  untracked?: boolean;
+  /** 秘匿ファイル（.env など）。中身は見せず、「全部」ではステージに入れない */
+  secret?: boolean;
+  added?: number;
+  removed?: number;
+};
+export type GitStatus = {
+  /** 使えないわけ（取り出したもの・git でないフォルダなど）。使えるなら無い */
+  reason?: string;
+  /** ブランチに居なければ null */
+  branch: string | null;
+  head: string | null;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  files: GitFile[];
+  /** files は多すぎると途中までなので、全部の数 */
+  total: { staged: number; work: number };
+  conflicts: string[];
+  /** 途中の作業（merge・rebase など） */
+  operation?: string;
+  /** まだ送っていないコミットか、送り先に無いブランチがある */
+  canPush: boolean;
+};
+export type GitDiff = Partial<Omit<GitFile, "path" | "staged">> & {
+  path: string;
+  staged: boolean;
+  /** もう差分が無い（コミットした・ステージを変えたなど） */
+  gone?: boolean;
+  binary: boolean;
+  truncated?: boolean;
+  /** hunks が、ファイルの全部の行を 1 つにまとめたものか（変わっていない所をたたむ・開くのは画面の側）。長すぎるファイルは、変わった所の前後だけ */
+  whole?: boolean;
+  /** lines は先頭の 1 字が、変わらない行（空白）・足した行（+）・消した行（-）・注（\\） */
+  hunks: { oldStart: number; newStart: number; title: string; lines: string[] }[];
+};
+export type PushPlan = {
+  remote: string;
+  branch: string;
+  head: string;
+  /** 送り先に、まだこのブランチが無い */
+  fresh: boolean;
+  /** みんなで使うブランチ（develop・main・master） */
+  shared: boolean;
+  count: number;
+  /** 新しいものから 50 個まで */
+  commits: CommitInfo[];
+};
+
 export type CommitInfo = { sha: string; subject: string; author: string; date: string };
 
 export type ChangesResult = {
@@ -138,8 +193,16 @@ export type ReviewThread = {
   side?: "new" | "old";
   /** 書いたあとにコードが変わり、今の行が分からないもの */
   outdated?: boolean;
+  /** 何行かへの指摘なら、はじめの行（line と同じ数え方） */
+  startLine?: number;
+  /** 今の行が分からない指摘（outdated・消した行）を、コードの中で出す場所のめやす（今の行） */
+  near?: number;
+  /** 消した行への指摘の、差分の中での場所。after の行の後ろに出る消した行の、index 番目（0 から） */
+  removed?: { after: number; index: number };
   /** 指摘した時点の、その行のコード（分かるときだけ） */
   snippet?: string;
+  /** 前後の行も入れたコード。今の行が分かれば今のコード、分からなければ（outdated・消した行）指摘した時点のコード。start は lines の最初の行番号、from〜to が指摘の付いた行 */
+  excerpt?: { start: number; lines: string[]; from: number; to: number };
   /** コードが動いたので付け直したとき、書いたときの行 */
   movedFrom?: number;
   url: string;
@@ -221,6 +284,8 @@ export type Thread = Anchored & {
   ref?: string;
   /** 変更の画面で、どの変わったファイルについてか */
   file?: string;
+  /** PR/MR の指摘への質問なら、その指摘（ReviewThread の id）。その指摘の下に出す */
+  review?: string;
   /** PDF への質問で、ページを決めたときのページ（1 から） */
   pdfPage?: number;
   /** PDF の文字を選んで聞いたときの、選んだ文（質問を押したとき、そこへ移って色を付けるため） */
@@ -247,6 +312,7 @@ export type NewThreadBody = {
   /** 画面に出ている、その部分の文 */
   secText?: string;
   file?: string;
+  review?: string;
   path?: string;
   startLine?: number;
   endLine?: number;
@@ -393,7 +459,10 @@ export type ServerEvent =
   | { type: "summary-changed" }
   | { type: "ja-batch-changed" }
   | { type: "live"; id: string; text: string; activity: string }
-  | { type: "files-changed" };
+  /** paths: 変わったファイル。多すぎるときは無い（どれが変わったか分からない） */
+  | { type: "files-changed"; paths?: string[] }
+  /** ステージ・コミット・ブランチが変わった */
+  | { type: "git-changed" };
 
 // ---- コードの変換（TypeScript → JavaScript・やさしい書き方） ----
 

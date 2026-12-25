@@ -1,9 +1,12 @@
 // 上の帯の Claude の使用量（5 時間・7 日間の枠）。まとめて日本語化の表示を小さくしたもの。
-// 使用量は Claude を使うたびに覚える（サーバーの usage.json）ので、質問・訳などが変わったときと、1 分ごとに読み直す。
+// 使用量は Claude を使うたびに、サーバーが覚える（ターミナルの claude の分は、ステータスラインが書く。scripts/claude-statusline.mjs）。
+// ここでは、タブが見えている間、数秒ごとに読む（自分のサーバーの小さなファイルを読むだけで、Claude には聞かない）。
 import { useEffect, useState } from "preact/hooks";
 import type { ClaudeUsage, UsageWindow } from "../../../shared/types.ts";
 import { api } from "../../api/client.ts";
 import { useWorkspace } from "../workspace/context.ts";
+
+const POLL_MS = 5000;
 
 /** まとめて日本語化が止まる使用率。これ以上は赤 */
 const WARN = 0.9;
@@ -41,8 +44,13 @@ export function UsageMeter() {
   useEffect(() => {
     const load = () => api.claudeUsage().then((r) => setU(r.usage), () => {});
     load();
-    const t = setInterval(load, 60_000);
-    return () => clearInterval(t);
+    const t = setInterval(() => document.hidden || load(), POLL_MS);
+    const onShow = () => document.hidden || load();
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onShow);
+    };
   }, [ws.threads, ws.jaStates, ws.jaBatchVersion]);
   if (!u || (!u.fiveHour && !u.sevenDay)) return null;
   return (

@@ -34,7 +34,7 @@ src/
     notes/               メモ
     reads/               読んだ記録
     anchoring/           質問・メモを、コードが変わったあとも正しい行に付け直す
-    claude/              claude の起動、出力の読み取り、指示文、使用量（usage.ts。保存データの場所の usage.json）
+    claude/              claude の起動、出力の読み取り、指示文、使用量（usage.ts。保存データの場所の usage.json と、ターミナルの claude の分の usage-terminal.json）
     search/              全文検索
     learn/               日本語訳・まとめて日本語化・コードツアー・用語集・地図の説明の直し（Claude に JSON で作らせる）。
                          コードの変換（convert-service.ts。TS → JS は AI なしで ts-to-js.ts、やさしい書き方は Claude）と、そのルールの md の読み書き（convert-rules.ts）。
@@ -43,12 +43,12 @@ src/
     code/                import のつながり（code-service.ts）、import の書き方をファイルの場所に直す（resolve.ts。tsconfig の paths・パッケージ・profile の importAliases）、よく使うライブラリの説明（libs.ts）、組み込み・ライブラリの関数と早見表の書き方の使われ方（usage.ts）、起動の入口と入口からの道・層のつながり（entries.ts）、読み手（readers.ts。URL の一覧・テーブル・画面・画面が呼ぶ URL）、データの流れ（signals.ts。同じ名前で結ばれた送る側と受け取る側）、import した名前とまとめ役を通した使い方（import-names.ts）
     lsp/                 言語サーバー（LSP）との通信、定義・参照・ホバー・名前で探す・呼び出し階層。無い言語は文字の検索で代わりに探す。
                          処理の流れ（flow.ts。URL・画面から、呼び出し階層と実装をたどる）。ホバーの「部品の出どころ（DI）」（di.ts）
-    git/                 git・gh・glab を動かす道具（run.ts）と、ref を調べる道具（refs.ts）、行の変更履歴（blame.ts）
+    git/                 git・gh・glab を動かす道具（run.ts）と、ref を調べる道具（refs.ts）、行の変更履歴（blame.ts）。「Git」タブの操作（git-service.ts。見ているフォルダの git を書き換えるのはここだけ。道は routes/git.ts）と、状態の読み取り（status-parse.ts）
     hosts/               PR（GitHub の gh）・MR（GitLab の glab）を同じ形（Host）で読む。detect.ts がどちらかを決める
     checkouts/           ブランチ・PR/MR の一覧と、git worktree での取り出し・取り直し・片付け
     （routes/pdfjs.ts は、pdf.js が PDF を描くときに読みに来る付属のファイル（文字の対応表・基本の字の形など）を node_modules/pdfjs-dist から返す）
     （routes/site.ts は、HTML のプレビュー用に、フォルダの中のファイルを /api/projects/:id/site/<パス> の形で返す。どれにも CSP の sandbox を付ける。道の最後を "/*" にすると残りが params.rest に入る）
-    terminal/            下の欄のターミナル（node-pty でシェルを動かす。出力はプロジェクトごとに 1 本の SSE、入力・大きさは POST。道は routes/terminal.ts）
+    terminal/            下の欄のターミナル（node-pty でシェルを動かす。出力はプロジェクトごとに 1 本の SSE、入力・大きさは POST。道は routes/terminal.ts。つなぎ直した画面に送る「今の画面」は screen.ts）
     changes/             差分（diff-parse.ts は git の出力を読む純粋な関数）、PR/MR のコメント、質問に足す変更の情報と、まとめの指示（change-prompt.ts）、変更のまとめ（summary-service.ts）
   web/
     main.tsx             画面の入口
@@ -61,11 +61,12 @@ src/
     features/learn/      日本語訳の列、まとめて日本語化、コードツアー（一覧・再生）、用語集、前提知識、組み込み・ライブラリの関数。
                          説明の中の言葉から前提知識・用語集へのリンクは lib/term-links.ts
     features/nav/        ホバーの説明、定義へ移動・参照（左の「参照」タブ）。名前で探すのは、ツリーの検索欄（files/tree-search.ts）
-    features/terminal/   下の欄のターミナル（TerminalDock.tsx。xterm.js で描く。出したときに初めて読み込む）
+    features/terminal/   ターミナル（下の欄か、ペインのタブ。TerminalDock.tsx。xterm.js で描く。出したときに初めて読み込む）
     features/walk/       左の欄の「たどる」。入口から 1 つずつ先へ進む（WalkPanel.tsx）。進める先の決め方はサーバーの code/walk.ts
     features/convert/    コードの変換の結果のタブ（ConvertView.tsx。map=conv:js:<path>）とルールの編集。見出しのボタン（JS にする・やさしく・JS＋やさしく）は viewer/ConvertButtons.tsx
     features/syntax/     文法の早見表と、辞書の項目の表示
-    features/changes/    ブランチ・PR/MR: 上の帯の一覧（BranchMenu）、真ん中の「変更」タブ（ChangesPage。タブの名前は map:changes）、左の「変更」タブ（ファイルの一覧）、コードの差分の色、PR/MR のコメント
+    features/git/        左の「Git」タブ（GitPanel.tsx）と、真ん中の差分（GitDiffView.tsx。map=git:staged:<パス>・git:work:<パス>。行の組み立ては diff-rows.ts。変わっていない所をたたむのは、コード・変換と共通の viewer/Fold.tsx と lib/fold.ts）
+    features/changes/    ブランチ・PR/MR: 上の帯の一覧（BranchMenu）、真ん中の「変更」タブ（ChangesPage。タブの名前は map:changes）、左の「変更」タブ（ファイルの一覧）、コードの差分の色、PR/MR のコメント（ReviewThreadView。出す行と、指摘への質問の結びつけは review-place.ts）
     lib/                 機能をまたいで使う、画面に依存しない道具（エスケープ、色付け、Markdown の変換）
     lib/markdown/        parse（ブロックに分け、元の行の番号を持たせる）→ render（HTML の文字にする）
     features/feature-scope/ 機能で絞る（ツリーの上のメニュー・読む順・「変更」タブの「この変更が効くところ」）。機能の一覧はサーバーの code/code-service.ts が作る
@@ -77,7 +78,7 @@ src/
     public/icons/        ファイルのアイコン（Material Icon Theme）。scripts/import-icons.ts で取り込む
     styles/              CSS。色は theme.css の変数だけで変える
 rules/                   やさしい書き方への変換のルール（easy.md）。全部のプロジェクトで共通。git で管理する（環境変数 ICV_RULES で替えられる）
-scripts/                 開発の道具（アイコンの取り込みなど）。node scripts/〇〇.ts で動かす
+scripts/                 開発の道具（アイコンの取り込みなど）。node scripts/〇〇.ts で動かす。claude-statusline.mjs は、ターミナルの claude の使用量を伝えるステータスライン
 test/
   server/                API のテスト（handler を直接呼ぶ。偽の claude を使う）
   web/                   画面側の、DOM を使わない関数のテスト

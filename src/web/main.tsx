@@ -9,6 +9,7 @@ import "./styles/markdown.css";
 import "./styles/learn.css";
 import "./styles/nav.css";
 import "./styles/changes.css";
+import "./styles/git.css";
 import "./styles/map.css";
 
 render(<App />, document.getElementById("app")!);

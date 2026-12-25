@@ -35,7 +35,7 @@ const COMMENTS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $c
       reviewThreads(first: 100, after: $t) {
         pageInfo { hasNextPage endCursor }
         nodes {
-          id isResolved isOutdated path line originalLine diffSide subjectType
+          id isResolved isOutdated path line originalLine startLine originalStartLine diffSide subjectType
           comments(first: 50) { nodes { author { login } body createdAt url originalCommit { oid } } }
         }
       }
@@ -122,10 +122,12 @@ export function createGithubHost({ root, command }: HostDeps): Host {
         const old = str(o.diffSide) === "LEFT";
         const outdated = !!o.isOutdated || o.line == null;
         const line = Number(outdated ? o.originalLine : o.line) || undefined;
+        const start = Number(outdated ? o.originalStartLine : o.startLine) || undefined;
         const wrote = str(obj(obj(nodes[0]).originalCommit).oid);
         out.push({
           ...base,
           line,
+          ...(start && line && start < line ? { startLine: start } : {}),
           side: old ? "old" : "new",
           // 今の行は最新のコミットでの行。古い指摘は、書いたときのコミットでの行。変わる前の行は、比べる元での行
           lineSha: old ? "base" : outdated ? (SHA_RE.test(wrote) ? wrote : undefined) : detail.headSha ?? undefined,

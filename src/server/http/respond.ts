@@ -23,6 +23,8 @@ const MAX_BODY = 100_000;
 /** 本文を JSON のオブジェクトとして読む */
 export async function readJsonBody<T = Record<string, unknown>>(req: IncomingMessage): Promise<T> {
   let raw = "";
+  // 文字の途中で切れて届いても、崩れないようにする
+  req.setEncoding("utf8");
   for await (const chunk of req) {
     raw += chunk;
     if (raw.length > MAX_BODY) throw new HttpError(413, "本文が大きすぎます（100KB まで）");

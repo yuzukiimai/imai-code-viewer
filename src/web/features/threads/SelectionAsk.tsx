@@ -5,7 +5,8 @@
 // - Markdown のプレビュー: 選んだかたまりの元の行
 // - ファイルの上（パス・帯）: ファイル全体への質問
 // - 質問のカード（答えの中など）: そのスレッドの返信欄（解決済みなら未解決に戻す）
-// - メモ・レビューの指摘・ツアーの案内: その行への質問。「メモ「…」について。」のように、どこについてかを添える
+// - レビューの指摘: その指摘への質問欄
+// - メモ・ツアーの案内: その行への質問。「メモ「…」について。」のように、どこについてかを添える
 // - 用語・まとめなど「質問」ボタンのある部分: その部分への質問欄
 // - 地図・全体への質問・変更の画面（data-pq-page の中）の段落など: その段落の下の質問欄（PageQuestions）
 // また、回答・メモ・レビューの指摘・ツアーの案内・ファイルのパスと、地図などの画面の段落にマウスを置くと、左に「+」を出す。
@@ -31,6 +32,10 @@ function fillReply(id: string, q: string, tries = 20) {
     if (tries > 0) requestAnimationFrame(() => fillReply(id, q, tries - 1));
     return;
   }
+  fillText(ta, q);
+}
+
+function fillText(ta: HTMLTextAreaElement, q: string) {
   ta.value = q;
   ta.dispatchEvent(new Event("input", { bubbles: true }));
   ta.focus();
@@ -62,14 +67,16 @@ function actionFor(ws: WorkspaceCtx, ends: (Node | null)[], q: string): Action |
     if (!n) return null;
     return ask(n.path, n.startLine, n.endLine, `メモ「${short(n.text)}」について。${q}`);
   }
-  // レビューの指摘: 今の行が分かればその行へ、分からなければファイル全体へ
+  // レビューの指摘: その指摘の下の質問欄へ（開いていれば、その欄に入れる）
   const rc = near(".thread.review[data-review]");
   if (rc) {
-    const t = ws.review?.threads.find((x) => x.id === rc.dataset.review);
-    if (!t?.path || !ws.fileSet.has(t.path)) return null;
-    const draft = `レビューの指摘「${short(t.notes[0]?.body ?? "")}」について。${q}`;
-    if (t.line && !t.outdated && t.side !== "old") return ask(t.path, t.line, t.line, draft);
-    return ask(t.path, 0, 0, `${t.snippet ? `（指摘が付いていた行: ${short(t.snippet, 200)}）` : ""}${draft}`);
+    const box = rc.closest(".review-box");
+    return () => {
+      const btn = box?.querySelector(".ask-about");
+      if (btn) return void btn.dispatchEvent(new CustomEvent(ASK_ABOUT_EVENT, { detail: q }));
+      const ta = box?.querySelector<HTMLTextAreaElement>(".ask-about-form textarea");
+      if (ta) fillText(ta, ta.value ? `${ta.value}\n${q}` : q);
+    };
   }
   // ツアーの案内: 今の手順の行へ
   if (near(".tour-player")) {
@@ -111,6 +118,12 @@ function actionFor(ws: WorkspaceCtx, ends: (Node | null)[], q: string): Action |
   // コード: 選んだ行。消した行は、すぐ後（無ければすぐ前）の行にする
   let old = false;
   const lineOf = (n: Node | null) => {
+    // 左右に分けた差分の左側（変わる前の行）
+    const left = elOf(n)?.closest<HTMLElement>(".split-old[data-near]");
+    if (left) {
+      if (left.dataset.del) old = true;
+      return Number(left.dataset.near);
+    }
     const row = elOf(n)?.closest<HTMLElement>(".line");
     if (!row || row.closest(".inline-block")) return 0;
     if (row.dataset.line) return Number(row.dataset.line);
